@@ -53,14 +53,16 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.edit.Crop
-import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Histogram
 import io.github.lsk0522.gyeol.core.edit.Picture
 import io.github.lsk0522.gyeol.core.edit.Placement
 import io.github.lsk0522.gyeol.core.edit.WhiteBalance
+import io.github.lsk0522.gyeol.core.edit.placement
+import io.github.lsk0522.gyeol.core.edit.placementOfAll
 import io.github.lsk0522.gyeol.edit.EditorSession
 import io.github.lsk0522.gyeol.edit.Look
 import io.github.lsk0522.gyeol.edit.PhotoPreview
+import io.github.lsk0522.gyeol.edit.Region
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import io.github.lsk0522.gyeol.library.loadPhoto
 import kotlinx.coroutines.withTimeoutOrNull
@@ -145,12 +147,16 @@ private fun LivePhoto(
         else -> zoom.area(shape, view.toSize())
     }
     val placement =
-        if (crops) crop.placementOfAll(photo.width, photo.height) else crop.placement(photo.width, photo.height)
+        if (crops) edits.placementOfAll(photo.width, photo.height) else edits.placement(photo.width, photo.height)
+    val (seenWidth, seenHeight) = if (crops) crop.turnedSize(photo.width, photo.height) else width to height
     val look = Look(
-        edits = if (showsOriginal) Edits().with(crop) else edits,
+        edits = if (showsOriginal) edits.framing() else edits,
         placement = placement,
+        width = seenWidth,
+        height = seenHeight,
         area = area,
         showsSurroundings = crops,
+        frame = if (crops) crop.frame else Region.All,
         background = Triple(surroundings.red, surroundings.green, surroundings.blue),
         warnings = warnings && !showsOriginal,
     )
@@ -297,3 +303,6 @@ private fun HistogramKey(histogram: Histogram, on: Boolean, onChange: (Boolean) 
 }
 
 private val HistogramColors = listOf(Color(0xFFFF5A52), Color(0xFF4FD66A), Color(0xFF4C8DFF))
+
+/** Where the kept part lies among all of the photo. */
+private val Crop.frame get() = Region(0.5f + x - width / 2, 0.5f + y - height / 2, width, height)

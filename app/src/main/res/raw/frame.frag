@@ -1,11 +1,12 @@
 #version 300 es
-// Cuts, turns and scales: fetches one region of the result from the photo.
+// Cuts, turns, tilts and scales: fetches one region of the result from the photo.
 precision highp float;
 
+#pragma placement
+
 uniform sampler2D photo;
-uniform mat3 placement;   // from the result to the photo, both 0 to 1
-uniform vec4 region;      // the part of the result to draw: left, top, width, height
 uniform vec4 loaded;      // the part of the photo that is in the texture
+uniform vec2 fringe;      // how much larger red and blue are read than green, to undo what the lens did
 in vec2 place;
 out vec4 color;
 
@@ -21,13 +22,22 @@ vec3 blended(vec2 spot) {
     return mix(upper, lower, part.y);
 }
 
-void main() {
-    vec2 at = (placement * vec3(region.xy + place * region.zw, 1.0)).xy;
-    vec2 beyond = abs(at - 0.5) - 0.5;
+vec3 read(vec2 at, bool shrinks) {
     vec2 inside = (at - loaded.xy) / loaded.zw;
-    vec2 spot = inside * vec2(textureSize(photo, 0)) - 0.5;
     // Drawn smaller, the photo needs the averages that the chip keeps of it.
+    return shrinks ? texture(photo, inside).rgb : blended(inside * vec2(textureSize(photo, 0)) - 0.5);
+}
+
+void main() {
+    vec3 found = placeInPhoto(place);
+    vec2 at = found.xy;
+    vec2 spot = (at - loaded.xy) / loaded.zw * vec2(textureSize(photo, 0));
     bool shrinks = max(length(dFdx(spot)), length(dFdy(spot))) > 1.01;
-    vec3 found = shrinks ? texture(photo, inside).rgb : blended(spot);
-    color = vec4(found, max(beyond.x, beyond.y) > 1e-5 ? 0.0 : 1.0);
+    vec3 value = read(at, shrinks);
+    if (fringe != vec2(0.0)) {
+        value.r = read(0.5 + (at - 0.5) * (1.0 + fringe.x), shrinks).r;
+        value.b = read(0.5 + (at - 0.5) * (1.0 + fringe.y), shrinks).b;
+    }
+    vec2 beyond = abs(at - 0.5) - 0.5;
+    color = vec4(value, found.z <= 0.0 || max(beyond.x, beyond.y) > 1e-5 ? 0.0 : 1.0);
 }

@@ -12,14 +12,16 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.graphics.createBitmap
+import io.github.lsk0522.gyeol.core.edit.ColorCube
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.LocalMaps
 import io.github.lsk0522.gyeol.core.edit.Placement
+import io.github.lsk0522.gyeol.core.edit.placement
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import java.util.concurrent.Executors
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
@@ -29,9 +31,14 @@ import kotlinx.coroutines.withContext
 /**
  * Makes edited copies of photos without a screen, one at a time.
  *
+ * @param colorFiles finds a colour file that the user has opened
  * @param maxPart the largest piece that is drawn in one go, in pixels each way
  */
-class PhotoEngine(private val resources: Resources, private val maxPart: Int = 2048) {
+class PhotoEngine(
+    private val resources: Resources,
+    private val colorFiles: (String) -> ColorCube? = { null },
+    private val maxPart: Int = 2048,
+) {
     // OpenGL is tied to a thread, so all of its work stays on this one.
     private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "photo engine") }.asCoroutineDispatcher()
     private var context: GlContext? = null
@@ -70,21 +77,26 @@ class PhotoEngine(private val resources: Resources, private val maxPart: Int = 2
     ): Bitmap {
         val renderer = renderer ?: connect()
         try {
-            maps?.let(renderer::setMaps)
+            maps?.let { renderer.setMaps(it, photo.picture) }
             val (fullWidth, fullHeight) = edits.crop.resultSize(photo.width, photo.height)
             val width = Math.round(fullWidth * scale).coerceAtLeast(1)
             val height = Math.round(fullHeight * scale).coerceAtLeast(1)
-            val placement = edits.crop.placement(photo.width, photo.height)
+            val placement = edits.placement(photo.width, photo.height)
             val result = emptyLike(photo.bitmap, width, height)
             val canvas = Canvas(result)
-            val parts = partsOf(width, height, edge = minOf(maxPart, renderer.largestTexture / 2))
+            val limit = renderer.largestTexture
+            val parts = partsOf(width, height, edge = minOf(maxPart, limit / 2)).flatMap {
+                it.splitFor(limit) { part -> sourceOf(part.withRim(width, height), placement, photo.bitmap, width, height) }
+            }
             parts.forEachIndexed { index, part ->
                 currentCoroutineContext().ensureActive()
                 drawPart(renderer, photo.bitmap, edits, placement, part, width, height, scale, canvas)
                 onProgress((index + 1f) / parts.size)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                photo.bitmap.gainmap?.let { result.gainmap = it.placed(placement, width, height) }
+                photo.bitmap.gainmap?.let {
+                    result.gainmap = it.placed(placement, width, height, maxOf(photo.width, photo.height) * scale)
+                }
             }
             return result
         } finally {
@@ -95,7 +107,7 @@ class PhotoEngine(private val resources: Resources, private val maxPart: Int = 2
     private fun connect(): PhotoRenderer {
         disconnect()
         context = GlContext()
-        val made = PhotoRenderer(resources)
+        val made = PhotoRenderer(resources, colorFiles)
         if (made.largestTexture < SMALLEST_LIMIT) throw GlException("OpenGL ES 3 does not work here")
         renderer = made
         return made
@@ -112,15 +124,12 @@ class PhotoEngine(private val resources: Resources, private val maxPart: Int = 2
         part: Rect, width: Int, height: Int, scale: Float, canvas: Canvas,
     ) {
         // Sharpening and noise reduction look at neighbours, so a rim is drawn too and then left out.
-        val drawn = Rect(
-            maxOf(0, part.left - RIM), maxOf(0, part.top - RIM),
-            minOf(width, part.right + RIM), minOf(height, part.bottom + RIM),
-        )
+        val drawn = part.withRim(width, height)
         val region = Region(
             drawn.left.toFloat() / width, drawn.top.toFloat() / height,
             drawn.width().toFloat() / width, drawn.height().toFloat() / height,
         )
-        val from = sourceOf(region, placement, photo.width, photo.height)
+        val from = sourceOf(drawn, placement, photo, width, height)
         val source = Bitmap.createBitmap(photo, from.left, from.top, from.width(), from.height())
         renderer.setPhoto(
             source,
@@ -128,6 +137,8 @@ class PhotoEngine(private val resources: Resources, private val maxPart: Int = 2
                 from.left.toFloat() / photo.width, from.top.toFloat() / photo.height,
                 from.width().toFloat() / photo.width, from.height().toFloat() / photo.height,
             ),
+            // Tilting makes the far side smaller.
+            shrinks = !placement.isFlat,
         )
         if (source !== photo) source.recycle()
         renderer.draw(edits, Tile(placement, region, drawn.width(), drawn.height(), scale))
@@ -138,22 +149,42 @@ class PhotoEngine(private val resources: Resources, private val maxPart: Int = 2
         piece.recycle()
     }
 
-    /** The pixels of the photo that [region] is made from, with a little around them for smooth edges. */
-    private fun sourceOf(region: Region, placement: Placement, width: Int, height: Int): Rect {
-        val xs = ArrayList<Float>(4)
-        val ys = ArrayList<Float>(4)
-        for (x in listOf(region.left, region.left + region.width)) {
-            for (y in listOf(region.top, region.top + region.height)) {
-                xs += placement.x(x, y) * width
-                ys += placement.y(x, y) * height
-            }
+    private fun Rect.withRim(width: Int, height: Int) =
+        Rect(maxOf(0, left - RIM), maxOf(0, top - RIM), minOf(width, right + RIM), minOf(height, bottom + RIM))
+
+    /** Quarters, if it is made from more of the photo than fits into [limit] pixels. */
+    private fun Rect.splitFor(limit: Int, source: (Rect) -> Rect): List<Rect> {
+        val from = source(this)
+        if (maxOf(from.width(), from.height()) <= limit || minOf(width(), height()) < SMALLEST_PART) return listOf(this)
+        val x = centerX()
+        val y = centerY()
+        return listOf(Rect(left, top, x, y), Rect(x, top, right, y), Rect(left, y, x, bottom), Rect(x, y, right, bottom))
+            .flatMap { it.splitFor(limit, source) }
+    }
+
+    /** The pixels of [photo] that [drawn] is made from, with a little around them for smooth edges. */
+    private fun sourceOf(drawn: Rect, placement: Placement, photo: Bitmap, width: Int, height: Int): Rect {
+        val xs = ArrayList<Float>()
+        val ys = ArrayList<Float>()
+        // The corners say it all for a plain cut. A bent part can bulge between them.
+        val steps = if (placement.isFlat) 1 else 8
+        for (row in 0..steps) for (column in 0..steps) {
+            val x = (drawn.left + drawn.width() * column / steps.toFloat()) / width
+            val y = (drawn.top + drawn.height() * row / steps.toFloat()) / height
+            xs += placement.x(x, y) * photo.width
+            ys += placement.y(x, y) * photo.height
         }
-        val left = (floor(xs.min()).toInt() - 2).coerceIn(0, width - 1)
-        val top = (floor(ys.min()).toInt() - 2).coerceIn(0, height - 1)
+        // Red and blue can come from a little further away than green.
+        val around = 2 + maxOf(photo.width, photo.height) / 900 +
+            if (placement.isFlat) 0 else (maxOf(xs.max() - xs.min(), ys.max() - ys.min()) / 50).toInt()
+        // On multiples of 8, so that the smaller copies made by the chip agree between parts.
+        fun before(value: Float) = floor(value).toInt().minus(around).floorDiv(8) * 8
+        fun after(value: Float) = -(-ceil(value).toInt() - around).floorDiv(8) * 8
+        val left = before(xs.min()).coerceIn(0, photo.width - 1)
+        val top = before(ys.min()).coerceIn(0, photo.height - 1)
         return Rect(
             left, top,
-            (ceil(xs.max()).toInt() + 2).coerceIn(left + 1, width),
-            (ceil(ys.max()).toInt() + 2).coerceIn(top + 1, height),
+            after(xs.max()).coerceIn(left + 1, photo.width), after(ys.max()).coerceIn(top + 1, photo.height),
         )
     }
 
@@ -167,6 +198,9 @@ class PhotoEngine(private val resources: Resources, private val maxPart: Int = 2
     private companion object {
         /** Every chip with OpenGL ES 3 can do at least this. */
         const val SMALLEST_LIMIT = 2048
+
+        /** A part this small is drawn from as much of the photo as fits. */
+        const val SMALLEST_PART = 64
 
         /** As far as four rounds of noise reduction and the widest sharpening can see. */
         const val RIM = 40
@@ -183,26 +217,41 @@ private fun emptyLike(photo: Bitmap, width: Int, height: Int): Bitmap {
  * The extra brightness that HDR screens add, cut and turned like the photo it belongs to.
  *
  * It says how much brighter each place gets, so it still fits after the light and colours have changed.
+ *
+ * @param longest the longer side of the whole photo at the size of the result
  */
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-private fun Gainmap.placed(placement: Placement, width: Int, height: Int): Gainmap {
+private fun Gainmap.placed(placement: Placement, width: Int, height: Int, longest: Float): Gainmap {
     val old = gainmapContents
     // As fine as it was, for the part that is left.
-    val across = hypot(placement.a * old.width, placement.d * old.height).toInt().coerceAtLeast(1)
-    val down = (across.toLong() * height / width).toInt().coerceAtLeast(1)
+    val fineness = maxOf(old.width, old.height) / longest
+    val across = (width * fineness).roundToInt().coerceAtLeast(1)
+    val down = (height * fineness).roundToInt().coerceAtLeast(1)
     val contents = Bitmap.createBitmap(across, down, old.config ?: Bitmap.Config.ARGB_8888)
-    // The placement goes from the result to the photo, and drawing needs the way back.
-    val toPhoto = Matrix().apply {
-        setValues(
-            floatArrayOf(
-                placement.a * old.width / across, placement.b * old.width / down, placement.c * old.width,
-                placement.d * old.height / across, placement.e * old.height / down, placement.f * old.height,
-                0f, 0f, 1f,
-            ),
-        )
+    if (placement.bend == 0f) {
+        // The placement goes from the result to the photo, and drawing needs the way back.
+        val toPhoto = Matrix().apply {
+            setValues(
+                floatArrayOf(
+                    placement.a * old.width / across, placement.b * old.width / down, placement.c * old.width,
+                    placement.d * old.height / across, placement.e * old.height / down, placement.f * old.height,
+                    placement.g / across, placement.h / down, 1f,
+                ),
+            )
+        }
+        val fromPhoto = Matrix().also(toPhoto::invert)
+        Canvas(contents).drawBitmap(old, fromPhoto, Paint(Paint.FILTER_BITMAP_FLAG))
+    } else {
+        // A canvas cannot bend. This map is small and smooth, so the nearest place will do.
+        val from = IntArray(old.width * old.height).also { old.getPixels(it, 0, old.width, 0, 0, old.width, old.height) }
+        val to = IntArray(across * down) {
+            val x = (it % across + 0.5f) / across
+            val y = (it / across + 0.5f) / down
+            val column = (placement.x(x, y) * old.width).toInt().coerceIn(0, old.width - 1)
+            from[(placement.y(x, y) * old.height).toInt().coerceIn(0, old.height - 1) * old.width + column]
+        }
+        contents.setPixels(to, 0, across, 0, 0, across, down)
     }
-    val fromPhoto = Matrix().also(toPhoto::invert)
-    Canvas(contents).drawBitmap(old, fromPhoto, Paint(Paint.FILTER_BITMAP_FLAG))
     return Gainmap(contents).also { new ->
         ratioMin.let { new.setRatioMin(it[0], it[1], it[2]) }
         ratioMax.let { new.setRatioMax(it[0], it[1], it[2]) }

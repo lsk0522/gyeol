@@ -203,30 +203,3 @@ fun ValueSlider(
 
 /** About how much of the line is track, next to the name and value. Close enough for the thumb to stay under the finger. */
 private const val TRACK_PART = 0.56f
-
-internal val Adjustment.label: Int
-    get() = when (this) {
-        Adjustment.EXPOSURE -> R.string.adjust_exposure
-        Adjustment.CONTRAST -> R.string.adjust_contrast
-        Adjustment.HIGHLIGHTS -> R.string.adjust_highlights
-        Adjustment.SHADOWS -> R.string.adjust_shadows
-        Adjustment.WHITES -> R.string.adjust_whites
-        Adjustment.BLACKS -> R.string.adjust_blacks
-        Adjustment.TEMPERATURE -> R.string.adjust_temperature
-        Adjustment.TINT -> R.string.adjust_tint
-        Adjustment.VIBRANCE -> R.string.adjust_vibrance
-        Adjustment.SATURATION -> R.string.adjust_saturation
-        Adjustment.TEXTURE -> R.string.adjust_texture
-        Adjustment.CLARITY -> R.string.adjust_clarity
-        Adjustment.DEHAZE -> R.string.adjust_dehaze
-        Adjustment.SHARPEN -> R.string.adjust_sharpen
-        Adjustment.SHARPEN_RADIUS -> R.string.adjust_sharpen_radius
-        Adjustment.SHARPEN_DETAIL -> R.string.adjust_sharpen_detail
-        Adjustment.SHARPEN_MASK -> R.string.adjust_sharpen_mask
-        Adjustment.NOISE -> R.string.adjust_noise
-        Adjustment.NOISE_DETAIL -> R.string.adjust_noise_detail
-        Adjustment.NOISE_CONTRAST -> R.string.adjust_noise_contrast
-        Adjustment.COLOR_NOISE -> R.string.adjust_color_noise
-        Adjustment.COLOR_NOISE_DETAIL -> R.string.adjust_color_noise_detail
-        Adjustment.COLOR_NOISE_SMOOTH -> R.string.adjust_color_noise_smooth
-    }

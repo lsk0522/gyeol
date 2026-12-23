@@ -7,6 +7,7 @@ import android.os.HandlerThread
 import android.util.Log
 import android.view.Surface
 import androidx.compose.ui.geometry.Rect
+import io.github.lsk0522.gyeol.core.edit.ColorCube
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Histogram
 import io.github.lsk0522.gyeol.core.edit.Picture
@@ -16,7 +17,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,15 +26,20 @@ import kotlinx.coroutines.flow.asStateFlow
  * What the preview should look like.
  *
  * @property placement where the picture comes from in the photo
+ * @property width how many pixels of the full photo the picture is wide
  * @property area where all of the picture lies on the surface, in pixels. It can reach past the surface when zoomed in.
  * @property showsSurroundings whether the photo is also drawn outside of [area], for choosing a crop
+ * @property frame the part of the picture that is kept then
  * @property background red, green and blue around the photo
  */
 data class Look(
     val edits: Edits,
     val placement: Placement,
+    val width: Int,
+    val height: Int,
     val area: Rect,
     val showsSurroundings: Boolean = false,
+    val frame: Region = Region.All,
     val background: Triple<Float, Float, Float> = Triple(0f, 0f, 0f),
     val warnings: Boolean = false,
 )
@@ -44,7 +49,11 @@ data class Look(
  *
  * When changes come faster than they can be drawn, only the newest is.
  */
-class PhotoPreview(private val resources: Resources, private val photo: EditablePhoto) {
+class PhotoPreview(
+    private val resources: Resources,
+    private val photo: EditablePhoto,
+    private val colorFiles: (String) -> ColorCube? = { null },
+) {
     private val thread = HandlerThread("photo preview").apply { start() }
     private val handler = Handler(thread.looper)
     private val wanted = AtomicReference<Look?>()
@@ -74,10 +83,10 @@ class PhotoPreview(private val resources: Resources, private val photo: Editable
     init {
         onThread {
             context = GlContext()
-            renderer = PhotoRenderer(resources).also { it.setPhoto(photo.bitmap, shrinks = true) }
+            renderer = PhotoRenderer(resources, colorFiles).also { it.setPhoto(photo.bitmap, shrinks = true) }
             drawLatest()
             // The photo can already be seen while its surroundings are being measured.
-            renderer!!.setMaps(photo.maps)
+            renderer!!.setMaps(photo.maps, photo.picture)
             last?.let(::draw)
         }
     }
@@ -150,12 +159,12 @@ class PhotoPreview(private val resources: Resources, private val photo: Editable
             seen.width / area.width, seen.height / area.height,
         )
         // Zoomed in past the photo's own pixels, drawing more of them would show nothing new.
-        val scale = area.width / look.fullWidth
+        val scale = area.width / look.width
         val shrink = minOf(1f, photo.bitmap.width.toFloat() / photo.width / scale)
         val tile = Tile(
             look.placement, region,
             (seen.width * shrink).roundToInt().coerceAtLeast(1), (seen.height * shrink).roundToInt().coerceAtLeast(1),
-            scale * shrink,
+            scale * shrink, look.frame,
         )
         context.use(window)
         renderer.draw(look.edits, tile)
@@ -168,22 +177,15 @@ class PhotoPreview(private val resources: Resources, private val photo: Editable
         handler.postDelayed(measure, MEASURE_DELAY)
     }
 
-    /** Pixels of the full photo across the picture. */
-    private val Look.fullWidth: Float
-        get() = hypot(placement.a * photo.width, placement.d * photo.height)
-
-    private val Look.fullHeight: Float
-        get() = hypot(placement.b * photo.width, placement.e * photo.height)
-
     private val measure = Runnable {
         guarded {
             val look = last ?: return@guarded
             val renderer = renderer ?: return@guarded
             if (look.showsSurroundings || measured == look.edits to look.placement) return@guarded
             measured = look.edits to look.placement
-            val scale = MEASURE_EDGE / maxOf(look.fullWidth, look.fullHeight)
-            val width = (look.fullWidth * scale).roundToInt().coerceAtLeast(1)
-            val height = (look.fullHeight * scale).roundToInt().coerceAtLeast(1)
+            val scale = MEASURE_EDGE / maxOf(look.width, look.height)
+            val width = (look.width * scale).roundToInt().coerceAtLeast(1)
+            val height = (look.height * scale).roundToInt().coerceAtLeast(1)
             renderer.draw(look.edits, Tile(look.placement, Region.All, width, height, scale))
             val bytes = renderer.read()
             val pixels = IntArray(width * height) {

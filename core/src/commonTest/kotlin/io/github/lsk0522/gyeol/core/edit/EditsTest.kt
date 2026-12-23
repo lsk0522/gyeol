@@ -20,7 +20,7 @@ class EditsTest {
 
     @Test
     fun unknownAndBrokenPartsAreSkipped() {
-        val edits = Edits.decode("glow=12;exposure=35;contrast=x;curve=0,0;curve_red=9,9 3,3;crop=1,2;;=")
+        val edits = Edits.decode("sparkle=12;exposure=35;contrast=x;curve=0,0;curve_red=9,9 3,3;crop=1,2;;=")
         assertEquals(Edits().with(Adjustment.EXPOSURE, 35), edits)
         assertEquals(100, Edits.decode("contrast=9999")[Adjustment.CONTRAST])
     }

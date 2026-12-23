@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -59,6 +60,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val PREVIEW_EDGE = 1200
+
+/** Below this many dp a name and three choices no longer fit in one line. */
+private const val NARROW = 360
 
 /** How the edited photo is saved or handed on. */
 @Composable
@@ -236,7 +240,7 @@ private fun <T> Choice(
     title: Int, options: List<T>, selected: T, name: @Composable (T) -> String, enabled: Boolean, onSelect: (T) -> Unit,
 ) {
     val segments = @Composable { Segments(options, selected, name) { if (enabled && it != selected) onSelect(it) } }
-    if (hasLargeText()) {
+    if (hasLargeText() || LocalConfiguration.current.screenWidthDp < NARROW) {
         Column(Modifier.fillMaxWidth().padding(horizontal = RowSpace, vertical = 10.dp)) {
             Text(stringResource(title), Modifier.padding(bottom = 6.dp))
             BarTextScale(segments)

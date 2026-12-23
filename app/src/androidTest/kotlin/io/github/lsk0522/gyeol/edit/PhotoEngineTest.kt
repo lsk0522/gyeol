@@ -79,13 +79,11 @@ class PhotoEngineTest {
             "noise" to Edits().with(Adjustment.NOISE, 50), "sharpen" to Edits().with(Adjustment.SHARPEN, 50),
             "clarity" to Edits().with(Adjustment.CLARITY, 50),
         )
-        error(cases.map { (name, edits) ->
-            val a = render(edits); val b = render(edits, with = small)
-            name + (0..3).map { y -> (0..5).map { x ->
-                val l = x * 176; val t = y * 176; val w = minOf(176, 900 - l); val h = minOf(176, 600 - t)
-                Difference(Bitmap.createBitmap(a, l, t, w, h), Bitmap.createBitmap(b, l, t, w, h)).average.toInt()
-            } } + Integer.toHexString(a.getPixel(300, 300)) + " " + Integer.toHexString(b.getPixel(300, 300))
-        }.joinToString("\n"))
+        fun show(b: Bitmap) = java.io.ByteArrayOutputStream().also { b.scale(300, 200).compress(Bitmap.CompressFormat.JPEG, 70, it) }
+            .let { android.util.Base64.encodeToString(it.toByteArray(), android.util.Base64.NO_WRAP) }
+        val noise = cases.getValue("noise")
+        val flat = render(noise, EditablePhoto(flat(90), 64, 64)).getPixel(30, 30)
+        error("FLAT ${Integer.toHexString(flat)} IMG " + listOf(picture, render(noise), render(noise, with = small)).joinToString(" ", transform = ::show) + " END")
     }
 
     @Test

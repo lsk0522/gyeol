@@ -17,5 +17,5 @@ for f in sorted(glob.glob('app/build/outputs/device/gyeol-screens/*.png')):
     for i in range(0,len(t),3000): print('SCREEN',f.split('/')[-1],i,t[i:i+3000])
 PY
 [ $status = 0 ] && exit 0
-find app/build/outputs/androidTest-results -name '*.xml' -exec grep -A 12 -h -E '<(failure|error)' {} + | cut -c1-400
+find app/build/outputs/androidTest-results -name '*.xml' -exec grep -A 12 -h -E '<(failure|error)' {} + | cut -c1-60000
 exit $status

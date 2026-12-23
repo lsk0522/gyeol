@@ -102,3 +102,21 @@ jobs:
           path: |
             app/build/reports/androidTests
             app/build/outputs/device
+
+  # A version is published once, when it first reaches main and every check above has passed.
+  release:
+    needs: [secrets-scan, build, android]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: gyeol-apk
+          path: apk
+      - name: Publish the APK if this version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/publish-release.sh apk/app-release.apk

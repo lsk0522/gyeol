@@ -176,7 +176,7 @@ private fun Review(
                 BarTextScale {
                     Segments(
                         listOf(null) + Style.entries, session.style,
-                        { stringResource(it?.shortLabel ?: R.string.batch_each) }, fills = true, session::choose,
+                        { stringResource(it?.shortLabel ?: R.string.batch_each) }, fills = true, onSelect = session::choose,
                     )
                 }
             }

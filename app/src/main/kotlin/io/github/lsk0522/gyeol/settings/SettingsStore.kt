@@ -22,6 +22,7 @@ import io.github.lsk0522.gyeol.core.edit.SaveFormat
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
 import io.github.lsk0522.gyeol.core.edit.SaveQuality
 import io.github.lsk0522.gyeol.core.edit.SaveSize
+import io.github.lsk0522.gyeol.core.edit.ToolList
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -99,6 +100,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
                 learns = saved[AUTO_LEARNS] ?: true,
                 taste = Taste.decode(saved[AUTO_TASTE].orEmpty()),
             ),
+            tools = ToolList.decode(saved[TOOLS]),
         )
     }
 
@@ -120,6 +122,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
             prefs[AUTO_STYLE] = settings.auto.style?.id.orEmpty()
             prefs[AUTO_LEARNS] = settings.auto.learns
             prefs[AUTO_TASTE] = settings.auto.taste.encode()
+            prefs[TOOLS] = settings.tools.encode()
             Scene.entries.forEach { scene ->
                 val color = settings.sceneColors.custom[scene]
                 if (color == null) prefs.remove(sceneKey(scene)) else prefs[sceneKey(scene)] = color.toHex()
@@ -144,6 +147,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
         val AUTO_STYLE = stringPreferencesKey("auto_style")
         val AUTO_LEARNS = booleanPreferencesKey("auto_learns")
         val AUTO_TASTE = stringPreferencesKey("auto_taste")
+        val TOOLS = stringPreferencesKey("tools")
         fun sceneKey(scene: Scene) = stringPreferencesKey("scene_color_${scene.id}")
     }
 }

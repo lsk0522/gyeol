@@ -1,17 +1,20 @@
 package io.github.lsk0522.gyeol.ui
 
 import android.graphics.Bitmap
-import android.text.format.DateFormat
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -19,29 +22,56 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.lsk0522.gyeol.R
-import io.github.lsk0522.gyeol.core.edit.Crop
-import io.github.lsk0522.gyeol.core.edit.Edits
+import io.github.lsk0522.gyeol.core.MediaKind
 import io.github.lsk0522.gyeol.edit.Draft
 import io.github.lsk0522.gyeol.edit.DraftStore
-import java.text.SimpleDateFormat
-import java.util.Date
+import io.github.lsk0522.gyeol.edit.EditorTools
+import io.github.lsk0522.gyeol.library.LibraryStore
+import io.github.lsk0522.gyeol.library.uri
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+
+/** The expert tab with the page of presets behind it. */
+@Composable
+internal fun ExpertPages(tools: EditorTools, library: LibraryStore, onEdit: (Edited) -> Unit) {
+    var showsPresets by rememberSaveable { mutableStateOf(false) }
+    AnimatedContent(
+        showsPresets,
+        transitionSpec = {
+            val side = if (targetState) 1 else -1
+            slideInHorizontally(tween(220)) { side * it / 8 } + fadeIn(tween(180)) togetherWith
+                slideOutHorizontally(tween(220)) { -side * it / 8 } + fadeOut(tween(140))
+        },
+        label = "expert",
+    ) { presets ->
+        if (presets) {
+            PresetsScreen(tools, { tools.newestPhoto(library) }) { showsPresets = false }
+        } else {
+            ExpertScreen(tools.drafts, onEdit) { showsPresets = true }
+        }
+    }
+}
+
+/** The photo that was edited last, or else the last one that was taken. */
+private suspend fun EditorTools.newestPhoto(library: LibraryStore): Uri? =
+    drafts.drafts.filterNotNull().first().firstOrNull()?.uri
+        ?: library.library(MediaKind.PHOTO).filterNotNull().first().items.firstOrNull()?.uri
 
 /** Where editing starts: with a new photo, or with one that is not finished. */
 @Composable
-fun ExpertScreen(drafts: DraftStore, onEdit: (Edited) -> Unit) {
+private fun ExpertScreen(drafts: DraftStore, onEdit: (Edited) -> Unit, onPresets: () -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onEdit(Edited(uri))
     }
@@ -63,11 +93,10 @@ fun ExpertScreen(drafts: DraftStore, onEdit: (Edited) -> Unit) {
             }
             GroupNote(stringResource(R.string.expert_continue_note))
         }
+        Group(Modifier.padding(top = 20.dp)) { LinkRow(stringResource(R.string.panel_presets), onClick = onPresets) }
         GroupTitle(stringResource(R.string.coming_soon))
         Group {
             ListRow(stringResource(R.string.expert_video), enabled = false)
-            Divider(start = RowSpace)
-            ListRow(stringResource(R.string.expert_presets), enabled = false)
         }
     }
 }
@@ -88,39 +117,11 @@ private fun DraftRow(draft: Draft, drafts: DraftStore, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(6.dp)).background(colors.field)) {
-            picture?.let {
-                Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            }
-        }
+        Thumb(picture, Modifier.size(52.dp).clip(RoundedCornerShape(6.dp)))
         Column(Modifier.weight(1f)) {
             Text(whenEdited(draft.editedAt), maxLines = 1)
-            Text(summary(draft.edits), size = 14.sp, color = colors.muted, maxLines = 1)
+            Text(changedNames(draft.edits), size = 14.sp, color = colors.muted, maxLines = 1)
         }
         LinkArrow()
     }
-}
-
-/** Such as "오늘 오전 9:41", or only the day when it was longer ago. */
-@Composable
-private fun whenEdited(millis: Long): String {
-    val today = epochDay(System.currentTimeMillis())
-    val day = epochDay(millis)
-    val name = dayName(day, today)
-    if (day < today - 1) return name
-    val locale = LocalConfiguration.current.language
-    val hours = if (DateFormat.is24HourFormat(LocalContext.current)) "Hm" else "hm"
-    val time = SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, hours), locale).format(Date(millis))
-    return "$name $time"
-}
-
-/** The names of what was changed. */
-@Composable
-private fun summary(edits: Edits): String {
-    val names = buildList {
-        edits.changed.forEach { add(stringResource(it.label)) }
-        if (!edits.curves.isStraight) add(stringResource(R.string.panel_curve))
-        if (edits.crop != Crop()) add(stringResource(R.string.tool_crop))
-    }
-    return names.joinToString()
 }

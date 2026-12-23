@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.edit.Adjustment
+import io.github.lsk0522.gyeol.core.edit.HueBand
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -49,6 +51,10 @@ import kotlin.math.roundToInt
 internal fun Adjustment.format(value: Int): String = when {
     this == Adjustment.EXPOSURE && value == 0 -> "0"
     this == Adjustment.EXPOSURE -> String.format(Locale.ROOT, "%+.2f", value / 100f)
+    this == Adjustment.WARP_ROTATE && value == 0 || this == Adjustment.GLOW_ANGLE && value == 0 -> "0°"
+    this == Adjustment.WARP_ROTATE -> String.format(Locale.ROOT, "%+.1f°", value / 10f)
+    this == Adjustment.GLOW_ANGLE -> "%+d°".format(Locale.ROOT, value)
+    this == Adjustment.WARP_SCALE -> "$value%"
     this == Adjustment.SHARPEN_RADIUS -> String.format(Locale.ROOT, "%.1f", value / 10f)
     range.first < 0 && value > 0 -> "+$value"
     else -> "$value"
@@ -61,8 +67,33 @@ private val Adjustment.step get() = if (this == Adjustment.EXPOSURE) 5 else 1
 private val Adjustment.trackColors: List<Color>?
     get() = when (this) {
         Adjustment.TEMPERATURE -> listOf(Color(0xFF3F7FF0), Color(0xFFC4C4C9), Color(0xFFF0B030))
-        Adjustment.TINT -> listOf(Color(0xFF3DAA55), Color(0xFFC4C4C9), Color(0xFFD04FC0))
+        Adjustment.TINT, Adjustment.PRIMARY_SHADOW_TINT ->
+            listOf(Color(0xFF3DAA55), Color(0xFFC4C4C9), Color(0xFFD04FC0))
+        in Adjustment.MIX_RED_HUE..Adjustment.MONO_MAGENTA -> HueBand.entries.firstNotNullOfOrNull { band ->
+            when (this) {
+                band.shift -> listOf(band.next(-1).color, band.color, band.next(1).color)
+                band.saturation -> listOf(Color(0xFF9A9AA1), band.color)
+                band.brightness -> listOf(lerp(Color.Black, band.color, 0.3f), band.color, lerp(band.color, Color.White, 0.75f))
+                band.mono -> listOf(Color(0xFF222222), band.color, Color(0xFFEEEEEE))
+                else -> null
+            }
+        }
         else -> null
+    }
+
+private fun HueBand.next(by: Int) = HueBand.entries[(ordinal + by).mod(HueBand.entries.size)]
+
+/** How the colour is shown to choose it. */
+internal val HueBand.color: Color
+    get() = when (this) {
+        HueBand.RED -> Color(0xFFD8353F)
+        HueBand.ORANGE -> Color(0xFFE57F22)
+        HueBand.YELLOW -> Color(0xFFDDB210)
+        HueBand.GREEN -> Color(0xFF2E9E4B)
+        HueBand.AQUA -> Color(0xFF17A3A8)
+        HueBand.BLUE -> Color(0xFF2F6FD6)
+        HueBand.PURPLE -> Color(0xFF7B4AC9)
+        HueBand.MAGENTA -> Color(0xFFC93A9B)
     }
 
 @Composable

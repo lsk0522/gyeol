@@ -30,15 +30,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -46,75 +45,34 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.edit.Adjustment
-import io.github.lsk0522.gyeol.core.edit.Crop
-import io.github.lsk0522.gyeol.core.edit.Curves
 import io.github.lsk0522.gyeol.core.edit.Edits
+import io.github.lsk0522.gyeol.core.edit.Presets
+import io.github.lsk0522.gyeol.core.edit.ToolList
 import io.github.lsk0522.gyeol.core.edit.WhiteBalance
 import io.github.lsk0522.gyeol.edit.EditorSession
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** What the sliders area shows. */
-internal enum class Panel(@StringRes val label: Int, vararg val adjustments: Adjustment) {
-    LIGHT(
-        R.string.panel_basic,
-        Adjustment.EXPOSURE, Adjustment.CONTRAST, Adjustment.HIGHLIGHTS,
-        Adjustment.SHADOWS, Adjustment.WHITES, Adjustment.BLACKS,
-    ),
-    CURVE(R.string.panel_curve),
-    COLOR(
-        R.string.panel_basic,
-        Adjustment.TEMPERATURE, Adjustment.TINT, Adjustment.VIBRANCE, Adjustment.SATURATION,
-    ),
-    EFFECT(R.string.panel_basic, Adjustment.TEXTURE, Adjustment.CLARITY, Adjustment.DEHAZE),
-    SHARPEN(
-        R.string.panel_sharpen,
-        Adjustment.SHARPEN, Adjustment.SHARPEN_RADIUS, Adjustment.SHARPEN_DETAIL, Adjustment.SHARPEN_MASK,
-    ),
-    NOISE(
-        R.string.panel_noise,
-        Adjustment.NOISE, Adjustment.NOISE_DETAIL, Adjustment.NOISE_CONTRAST,
-        Adjustment.COLOR_NOISE, Adjustment.COLOR_NOISE_DETAIL, Adjustment.COLOR_NOISE_SMOOTH,
-    ),
-    CROP(R.string.group_crop),
-    ;
-
-    fun reset(edits: Edits): Edits = when (this) {
-        CURVE -> edits.with(Curves())
-        CROP -> edits.with(Crop())
-        else -> edits.reset(adjustments.asList())
-    }
-}
-
-/** The tools at the bottom. Those without panels are not built yet. */
-internal enum class ToolGroup(
-    @StringRes val label: Int, @DrawableRes val icon: Int, @DrawableRes val selectedIcon: Int, vararg val panels: Panel,
-) {
-    LIGHT(R.string.group_light, R.drawable.ic_sun, R.drawable.ic_sun_fill, Panel.LIGHT, Panel.CURVE),
-    COLOR(R.string.group_color, R.drawable.ic_drop, R.drawable.ic_drop_fill, Panel.COLOR),
-    EFFECT(R.string.group_effect, R.drawable.ic_sparkle, R.drawable.ic_sparkle_fill, Panel.EFFECT),
-    DETAIL(R.string.group_detail, R.drawable.ic_triangle, R.drawable.ic_triangle_fill, Panel.SHARPEN, Panel.NOISE),
-    CROP(R.string.group_crop, R.drawable.ic_crop, R.drawable.ic_crop_fill, Panel.CROP),
-    MASK(R.string.group_mask, R.drawable.ic_selection_plus, R.drawable.ic_selection_plus),
-    ERASE(R.string.group_erase, R.drawable.ic_eraser, R.drawable.ic_eraser),
-}
-
 /** One photo with everything that can be changed about it. */
 @Composable
-fun EditorScreen(session: EditorSession, @StringRes backTo: Int, onBack: () -> Unit, onSave: () -> Unit) {
+internal fun EditorScreen(
+    session: EditorSession,
+    state: EditorState,
+    tools: ToolList,
+    @StringRes backTo: Int,
+    onBack: () -> Unit,
+    onOpen: (EditorPage) -> Unit,
+) {
     BackHandler(onBack = onBack)
-    var group by rememberSaveable { mutableStateOf(ToolGroup.LIGHT) }
-    var panel by rememberSaveable { mutableStateOf(Panel.LIGHT) }
-    var picksGrey by rememberSaveable { mutableStateOf(false) }
     val photo = session.photo
 
     val preview = @Composable { modifier: Modifier ->
         EditorPreview(
-            session, panel, picksGrey,
-            onPicked = { picksGrey = false },
+            session, state,
             onForget = {
                 session.forget()
                 onBack()
@@ -122,17 +80,33 @@ fun EditorScreen(session: EditorSession, @StringRes backTo: Int, onBack: () -> U
             modifier,
         )
     }
-    val tools = @Composable { panelModifier: Modifier ->
-        PanelTabs(session, group, panel) { panel = it }
-        Column(panelModifier.verticalScroll(rememberScrollState()).padding(horizontal = SideSpace)) {
-            if (photo != null) PanelContent(session, photo, panel, picksGrey) { picksGrey = it }
+    val controls = @Composable { panelModifier: Modifier ->
+        PanelTabs(session, state) { onOpen(EditorPage.TOOLS) }
+        Column(panelModifier) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                // Each panel starts at its top.
+                if (photo != null) key(state.panel) { PanelContent(session, photo, state, tools, onOpen) }
+            }
+            when (state.panel) {
+                Panel.MIX -> RubRow(state)
+                Panel.WARP -> FillRow(session)
+                else -> Unit
+            }
         }
-        GroupBar(group) {
-            group = it
-            panel = it.panels.first()
-            picksGrey = false
-        }
+        GroupBar(state.group, state::open)
     }
+    Box(Modifier.fillMaxSize()) {
+        EditorFrame(session, state, backTo, onBack, onOpen, preview, controls)
+        if (photo != null) EditorSheets(session, state)
+    }
+}
+
+@Composable
+private fun EditorFrame(
+    session: EditorSession, state: EditorState, @StringRes backTo: Int, onBack: () -> Unit, onOpen: (EditorPage) -> Unit,
+    preview: @Composable (Modifier) -> Unit, controls: @Composable (Modifier) -> Unit,
+) {
+    val photo = session.photo
     Column(
         Modifier
             .fillMaxSize()
@@ -141,49 +115,45 @@ fun EditorScreen(session: EditorSession, @StringRes backTo: Int, onBack: () -> U
     ) {
         TopBar(
             start = { BackKey(onBack, backTo) },
-            end = { TextKey(stringResource(R.string.edit_save), onSave, enabled = photo != null) },
+            end = { TextKey(stringResource(R.string.edit_save), { onOpen(EditorPage.SAVE) }, enabled = photo != null) },
         ) {
             StepKey(R.drawable.ic_arrow_u_up_left, R.string.edit_undo, session.history.canUndo, session::undo)
             StepKey(R.drawable.ic_arrow_u_up_right, R.string.edit_redo, session.history.canRedo, session::redo)
+            StepKey(R.drawable.ic_clock_counter_clockwise, R.string.edit_history, photo != null) {
+                session.commit()
+                state.open(SheetKind.HISTORY)
+            }
         }
         BoxWithConstraints(Modifier.weight(1f)) {
             if (maxWidth > maxHeight) {
                 Row(Modifier.fillMaxSize()) {
                     preview(Modifier.weight(1f).fillMaxHeight())
-                    Column(Modifier.width(380.dp).fillMaxHeight()) { tools(Modifier.weight(1f)) }
+                    Column(Modifier.width(380.dp).fillMaxHeight()) { controls(Modifier.weight(1f)) }
                 }
             } else {
-                // The photo keeps its size while moving between sliders, and never loses more than half the screen.
-                val height = minOf(panel.height, maxHeight * 0.45f)
+                // The photo never loses more than half the screen.
+                val height = minOf(state.panel.height, maxHeight * 0.45f)
                 Column(Modifier.fillMaxSize()) {
                     preview(Modifier.weight(1f).fillMaxWidth())
-                    tools(Modifier.height(height))
+                    controls(Modifier.height(height))
                 }
             }
         }
     }
 }
 
-private val Panel.height: Dp
-    get() = when (this) {
-        Panel.CURVE -> 312.dp
-        Panel.CROP -> 172.dp
-        else -> 276.dp
-    }
-
 @Composable
 private fun StepKey(@DrawableRes icon: Int, @StringRes name: Int, enabled: Boolean, onClick: () -> Unit) {
-    BareKey(onClick, Modifier.width(60.dp), enabled) {
+    BareKey(onClick, Modifier.width(52.dp), enabled) {
         Icon(icon, color = LocalColors.current.tint, description = stringResource(name))
     }
 }
 
-/** The panels of a group, or the shapes of a crop, next to the way back to how it was. */
+/** The panels of a group, next to the way back to how it was. */
 @Composable
-private fun PanelTabs(session: EditorSession, group: ToolGroup, panel: Panel, onSelect: (Panel) -> Unit) {
+private fun PanelTabs(session: EditorSession, state: EditorState, onPickTools: () -> Unit) {
     val colors = LocalColors.current
     val edits = session.edits
-    val photo = session.photo
     BarTextScale {
         Row(
             Modifier
@@ -193,43 +163,52 @@ private fun PanelTabs(session: EditorSession, group: ToolGroup, panel: Panel, on
                 .padding(end = SideSpace),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 5.dp).selectableGroup(),
-            ) {
-                if (panel == Panel.CROP) {
-                    OfferedRatios.forEach { offered ->
-                        val on = edits.crop.ratio == offered || edits.crop.ratio == offered.turned
-                        TabKey(ratioName(if (on) edits.crop.ratio else offered), on, enabled = photo != null) {
-                            // Pressing the chosen shape again lays it on its side.
-                            val next = if (on) edits.crop.ratio.turned else offered
-                            if (photo != null) {
-                                session.apply(edits.with(edits.crop.withRatio(next, photo.width, photo.height)))
-                            }
-                        }
-                    }
-                } else {
-                    group.panels.forEach { TabKey(stringResource(it.label), it == panel) { onSelect(it) } }
+            Row(Modifier.weight(1f).scrollsSideways().padding(start = 5.dp).selectableGroup()) {
+                state.group.panels.forEach { TabKey(stringResource(it.label), it == state.panel) { state.open(it) } }
+            }
+            when (state.panel) {
+                Panel.PRESETS -> {
+                    val presets by session.tools.presets.presets.collectAsStateWithLifecycle()
+                    Text(
+                        stringResource(R.string.preset_count, presets?.all?.size ?: 0, Presets.LIMIT),
+                        Modifier.padding(start = 8.dp), size = 16.sp, color = colors.muted,
+                    )
+                }
+                Panel.MINE -> TextKey(stringResource(R.string.tools_pick), onPickTools, Modifier.padding(start = 8.dp))
+                else -> {
+                    val reset = state.panel.reset(edits)
+                    TextKey(
+                        stringResource(R.string.edit_reset), { session.apply(reset) },
+                        Modifier.padding(start = 8.dp), enabled = session.photo != null && reset != edits,
+                    )
                 }
             }
-            val reset = panel.reset(edits)
-            TextKey(
-                stringResource(R.string.edit_reset), { session.apply(reset) },
-                Modifier.padding(start = 8.dp), enabled = photo != null && reset != edits,
-            )
         }
     }
 }
 
+/** Follows the finger to the sides when there is more than fits. */
 @Composable
-private fun TabKey(name: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    val colors = LocalColors.current
+internal fun Modifier.scrollsSideways(): Modifier = horizontalScroll(rememberScrollState())
+
+@Composable
+private fun TabKey(name: String, on: Boolean, onClick: () -> Unit) =
+    ChoiceWord(name, on, LocalColors.current.tint, 48.dp, onClick)
+
+/** One of the short words of a [WordRow]. */
+@Composable
+internal fun WordKey(name: String, on: Boolean, onClick: () -> Unit) =
+    ChoiceWord(name, on, LocalColors.current.ink, 40.dp, onClick)
+
+@Composable
+private fun ChoiceWord(name: String, on: Boolean, color: Color, height: Dp, onClick: () -> Unit) {
     val touch = rememberTouch()
     Box(
         Modifier
-            .selectable(on, touch.interaction, indication = null, enabled = enabled, role = Role.Tab, onClick = onClick)
+            .selectable(on, touch.interaction, indication = null, role = Role.Tab, onClick = onClick)
             .fades(touch)
             .shrinks(touch)
-            .heightIn(min = 48.dp)
+            .heightIn(min = height)
             .padding(horizontal = 11.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -237,34 +216,58 @@ private fun TabKey(name: String, on: Boolean, enabled: Boolean = true, onClick: 
             name,
             size = 16.sp,
             weight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (on) colors.tint else colors.muted,
+            color = if (on) color else LocalColors.current.muted,
             maxLines = 1,
         )
     }
 }
 
+/** Keeps what is inside away from the sides of the screen. */
 @Composable
-private fun ColumnScope.PanelContent(
-    session: EditorSession, photo: EditablePhoto, panel: Panel, picksGrey: Boolean, onPickGrey: (Boolean) -> Unit,
+internal fun Padded(content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().padding(horizontal = SideSpace), content = content)
+
+/** The slider for one value of the photo. */
+@Composable
+internal fun EditSlider(
+    session: EditorSession, adjustment: Adjustment, name: String = stringResource(adjustment.label),
+) = AdjustSlider(
+    name, adjustment, session.edits[adjustment],
+    { session.change(session.edits.with(adjustment, it)) }, session::commit,
+)
+
+@Composable
+private fun PanelContent(
+    session: EditorSession, photo: EditablePhoto, state: EditorState, tools: ToolList, onOpen: (EditorPage) -> Unit,
 ) {
-    val edits = session.edits
+    val panel = state.panel
+    val histogram = @Composable { session.preview?.histogram?.collectAsState()?.value }
     when (panel) {
-        Panel.CURVE -> {
-            val histogram = session.preview?.histogram?.collectAsState()?.value
-            CurveEditor(edits.curves, histogram, { session.change(session.edits.with(it)) }, session::commit)
+        Panel.FILTERS -> FilterPanel(session)
+        Panel.PRESETS -> PresetPanel(session, state)
+        Panel.MINE -> MyToolsPanel(session, tools)
+        Panel.CURVE -> Padded {
+            CurveEditor(session.edits.curves, histogram(), { session.change(session.edits.with(it)) }, session::commit)
         }
-        Panel.CROP -> CropPanel(
-            edits.crop, photo.width, photo.height, { session.change(session.edits.with(it)) }, session::commit,
-        )
-        else -> {
-            if (panel == Panel.COLOR) BalanceRow(session, photo, picksGrey, onPickGrey)
-            panel.adjustments.forEach { adjustment ->
-                AdjustSlider(
-                    stringResource(adjustment.label), adjustment, edits[adjustment],
-                    { session.change(session.edits.with(adjustment, it)) }, session::commit,
-                )
-            }
+        Panel.ZONES -> Padded {
+            ZoneGraph(session.edits, histogram())
+            panel.adjustments.forEach { EditSlider(session, it) }
         }
+        Panel.COLOR -> Padded {
+            BalanceRow(session, photo, state)
+            panel.adjustments.forEach { EditSlider(session, it) }
+        }
+        Panel.MIX -> MixPanel(session, state)
+        Panel.PICK -> PickPanel(session, state)
+        Panel.GRADE -> GradePanel(session, state)
+        Panel.MONO -> MonoPanel(session)
+        Panel.PROFILE -> ProfilePanel(session, state)
+        Panel.GLOW -> GlowPanel(session)
+        Panel.CROP -> FramePanel(session, photo)
+        Panel.WARP -> WarpPanel(session) { onOpen(EditorPage.GUIDES) }
+        Panel.LENS -> LensPanel(session)
+        Panel.LIGHT, Panel.TEXTURE, Panel.VIGNETTE, Panel.GRAIN, Panel.SHARPEN, Panel.NOISE,
+        -> Padded { panel.adjustments.forEach { EditSlider(session, it) } }
     }
 }
 
@@ -276,7 +279,8 @@ internal fun Edits.with(balance: WhiteBalance): Edits =
     with(Adjustment.TEMPERATURE, balance.temperature).with(Adjustment.TINT, balance.tint)
 
 @Composable
-private fun BalanceRow(session: EditorSession, photo: EditablePhoto, picks: Boolean, onPick: (Boolean) -> Unit) {
+private fun BalanceRow(session: EditorSession, photo: EditablePhoto, state: EditorState) {
+    val picks = state.picks == Picks.GREY
     val edits = session.edits
     val automatic by produceState<WhiteBalance?>(null, photo) {
         value = withContext(Dispatchers.Default) { WhiteBalance.automatic(photo.picture) }
@@ -298,7 +302,7 @@ private fun BalanceRow(session: EditorSession, photo: EditablePhoto, picks: Bool
             }
             TextKey(
                 stringResource(if (picks) R.string.balance_cancel else R.string.balance_pick),
-                { onPick(!picks) },
+                { state.picks = if (picks) null else Picks.GREY },
                 icon = R.drawable.ic_eyedropper,
             )
         }
@@ -337,7 +341,7 @@ private fun GroupBar(selected: ToolGroup, onSelect: (ToolGroup) -> Unit) {
                     Text(
                         stringResource(group.label),
                         Modifier.padding(top = 2.dp),
-                        size = 12.sp, color = color, align = TextAlign.Center, maxLines = 1,
+                        size = 11.5.sp, color = color, align = TextAlign.Center, maxLines = 1,
                     )
                 }
             }

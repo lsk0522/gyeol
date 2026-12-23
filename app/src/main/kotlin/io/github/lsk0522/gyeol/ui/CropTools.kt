@@ -204,18 +204,17 @@ fun ratioName(ratio: CropRatio): String = when (ratio) {
 }
 
 @Composable
-fun CropPanel(crop: Crop, photoWidth: Int, photoHeight: Int, onChange: (Crop) -> Unit, onDone: () -> Unit) {
-    fun apply(crop: Crop) {
-        onChange(crop)
-        onDone()
-    }
+fun CropPanel(
+    crop: Crop, photoWidth: Int, photoHeight: Int, onChange: (Crop) -> Unit, onDone: () -> Unit,
+    onTurn: (right: Boolean) -> Unit, onMirror: (upDown: Boolean) -> Unit,
+) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         AngleRuler(crop.angle, { onChange(crop.straightened(it, photoWidth, photoHeight)) }, onDone)
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Tool(R.drawable.ic_arrow_counter_clockwise, stringResource(R.string.crop_left)) { apply(crop.turned(right = false)) }
-            Tool(R.drawable.ic_arrow_clockwise, stringResource(R.string.crop_right)) { apply(crop.turned(right = true)) }
-            Tool(R.drawable.ic_flip_horizontal, stringResource(R.string.crop_mirror)) { apply(crop.mirroredSideways()) }
-            Tool(R.drawable.ic_flip_vertical, stringResource(R.string.crop_upside_down)) { apply(crop.mirroredUpDown()) }
+            Tool(R.drawable.ic_arrow_counter_clockwise, stringResource(R.string.crop_left)) { onTurn(false) }
+            Tool(R.drawable.ic_arrow_clockwise, stringResource(R.string.crop_right)) { onTurn(true) }
+            Tool(R.drawable.ic_flip_horizontal, stringResource(R.string.crop_mirror)) { onMirror(false) }
+            Tool(R.drawable.ic_flip_vertical, stringResource(R.string.crop_upside_down)) { onMirror(true) }
         }
     }
 }

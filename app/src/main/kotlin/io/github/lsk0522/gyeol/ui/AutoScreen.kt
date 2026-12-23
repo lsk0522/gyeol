@@ -3,19 +3,12 @@ package io.github.lsk0522.gyeol.ui
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -65,7 +58,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -121,7 +113,7 @@ internal fun AutoScreen(
     session: AutoSession, settings: AppSettings, @StringRes backTo: Int, end: AutoEnd, onBack: () -> Unit,
 ) {
     var explains by rememberSaveable { mutableStateOf(false) }
-    BackHandler { if (explains) explains = false else onBack() }
+    BackHandler(onBack = onBack)
     val plan = session.plan
     SceneTint(plan?.reading?.scene, settings.sceneColors) {
         Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
@@ -427,39 +419,16 @@ private fun Reasons(
     isOpen: Boolean, plan: Plan?, session: AutoSession, sceneColors: SceneColors, onClose: () -> Unit,
 ) {
     val colors = LocalColors.current
-    val close = stringResource(R.string.auto_why_done)
-    AnimatedVisibility(isOpen, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
-        Spacer(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f))
-                .clickable(remember { MutableInteractionSource() }, null, onClickLabel = close, onClick = onClose),
-        )
-    }
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        AnimatedVisibility(
-            isOpen, enter = slideInVertically(tween(260)) { it }, exit = slideOutVertically(tween(200)) { it },
-        ) {
-            val title = stringResource(R.string.auto_why)
-            Column(
-                Modifier
-                    .widthIn(max = 600.dp)
-                    .fillMaxWidth()
-                    .heightIn(max = this@BoxWithConstraints.maxHeight * 0.86f)
-                    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
-                    .background(if (colors.isDark) colors.cell else colors.background)
-                    // Keeps touches from reaching what is behind.
-                    .clickable(remember { MutableInteractionSource() }, null, enabled = false) {}
-                    .semantics { paneTitle = title }
-                    .verticalScroll(rememberScrollState())
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(start = SideSpace, end = SideSpace, bottom = 12.dp),
-            ) {
+    Sheet(isOpen, onClose, if (colors.isDark) colors.cell else colors.background) {
+        SheetPage(
+            stringResource(R.string.auto_why),
+            bar = { title ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(title, Modifier.weight(1f).semantics { heading() }, weight = FontWeight.SemiBold)
-                    TextKey(close, onClose)
+                    TextKey(stringResource(R.string.auto_why_done), onClose)
                 }
-                if (plan != null) ReasonsContent(plan, session, sceneColors)
-            }
-        }
+            },
+        ) { if (plan != null) ReasonsContent(plan, session, sceneColors) }
     }
 }
 

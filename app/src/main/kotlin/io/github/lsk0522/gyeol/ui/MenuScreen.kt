@@ -55,7 +55,7 @@ fun MenuScreen(bar: BottomBar, onOpen: (Destination) -> Unit) {
     val search = rememberTextFieldState()
     val query = search.text.trim()
     Screen(stringResource(R.string.tab_menu)) {
-        SearchField(search)
+        SearchField(search, stringResource(R.string.menu_search))
         // Tabs already in the bar are one touch away, so they only show up when searched for.
         val screens = if (query.isEmpty()) {
             bar.available - Destination.AUTO
@@ -105,9 +105,8 @@ private fun matches(@StringRes label: Int, query: CharSequence) =
     stringResource(label).contains(query, ignoreCase = true)
 
 @Composable
-private fun SearchField(state: TextFieldState) {
+internal fun SearchField(state: TextFieldState, hint: String) {
     val colors = LocalColors.current
-    val hint = stringResource(R.string.menu_search)
     BasicTextField(
         state,
         Modifier.fillMaxWidth().semantics { contentDescription = hint },

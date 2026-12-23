@@ -47,7 +47,7 @@ import io.github.lsk0522.gyeol.core.AppSettings
 import io.github.lsk0522.gyeol.core.BottomBar
 import io.github.lsk0522.gyeol.core.Destination
 import io.github.lsk0522.gyeol.core.MediaKind
-import io.github.lsk0522.gyeol.edit.DraftStore
+import io.github.lsk0522.gyeol.edit.EditorTools
 import io.github.lsk0522.gyeol.library.LibraryStore
 import io.github.lsk0522.gyeol.library.Thumbnails
 import io.github.lsk0522.gyeol.library.uri
@@ -88,6 +88,7 @@ fun GyeolRoot(
     CompositionLocalProvider(
         LocalTouchVibration provides settings.touchVibration,
         LocalThumbnails provides thumbnails,
+        LocalColorFiles provides tools.editor.colorFiles.files.collectAsState().value,
     ) {
         val top = when {
             !settings.welcomed -> Top.Welcome
@@ -131,7 +132,7 @@ fun GyeolRoot(
                 )
                 Top.Saving -> BatchSavingScreen(tools.saver)
                 is Top.Editor -> EditorPages(
-                    shown.edited, tools.editor, settings.saveOptions,
+                    shown.edited, tools.editor, settings.saveOptions, settings.tools,
                     backTo = when {
                         corrected != null -> R.string.tab_auto
                         viewed != null -> R.string.tab_photo
@@ -144,11 +145,12 @@ fun GyeolRoot(
                         viewed = null
                     },
                     onOptions = { options -> update { it.copy(saveOptions = options) } },
+                    onTools = { change -> update { it.copy(tools = change(it.tools)) } },
                 )
                 // Keeps the tab and how far it was scrolled for when the viewer closes.
                 Top.Tabs -> saved.SaveableStateProvider("tabs") {
                     Tabs(
-                        settings, library, tools.editor.drafts, selection,
+                        settings, library, tools.editor, selection,
                         { viewed = it }, { edited = it }, { corrected = it }, { batch = it }, update,
                     )
                 }
@@ -175,7 +177,7 @@ private sealed interface Top {
 private fun Tabs(
     settings: AppSettings,
     library: LibraryStore,
-    drafts: DraftStore,
+    tools: EditorTools,
     selection: GallerySelection,
     onView: (Viewed) -> Unit,
     onEdit: (Edited) -> Unit,
@@ -211,7 +213,10 @@ private fun Tabs(
                         }
                         Destination.VIDEO -> GalleryScreen(MediaKind.VIDEO, library, onView)
                         Destination.MENU -> MenuScreen(bar, open)
-                        Destination.EXPERT -> ExpertScreen(drafts, onEdit)
+                        Destination.EXPERT -> ExpertPages(tools, library, onEdit)
+                        Destination.FILTER -> FilterStartScreen(
+                            onBack = { open(previous) }.takeIf { current !in bar.tabs }, onEdit,
+                        )
                         Destination.SETTINGS -> SettingsPages(place.page, { page = it }, settings, update)
                         Destination.AUTO -> AutoStartScreen(
                             onBack = { open(previous) }.takeIf { current !in bar.tabs }, onCorrect, onCorrectMany,

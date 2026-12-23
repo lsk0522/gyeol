@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.opengl.GLES30
 import android.opengl.GLUtils
 import androidx.annotation.RawRes
+import androidx.compose.ui.geometry.Rect
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.edit.ABERRATION_STEP
 import io.github.lsk0522.gyeol.core.edit.Adjustment
@@ -267,8 +268,32 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
             int("isWide", if (isWide) 1 else 0)
             int("warnings", if (warnings) 1 else 0)
             int("toScreen", 1)
+            float("corner", 0f)
         }
         checkGl("show")
+    }
+
+    /** Lays the last drawn tile over what is there, in [area] of a window that is [height] pixels high. */
+    fun showOnTop(height: Int, area: Rect, corner: Float, background: FloatArray, isWide: Boolean) {
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        GLES30.glViewport(
+            area.left.roundToInt(), height - area.bottom.roundToInt(), area.width.roundToInt(), area.height.roundToInt(),
+        )
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFuncSeparate(
+            GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA, GLES30.GL_ZERO, GLES30.GL_ONE,
+        )
+        show.draw("photo" to checkNotNull(result) { "Nothing drawn" }) {
+            region("area", Region.All)
+            floats("background", background)
+            int("isWide", if (isWide) 1 else 0)
+            int("warnings", 0)
+            int("toScreen", 1)
+            float("corner", corner)
+            floats("shape", floatArrayOf(area.width, area.height))
+        }
+        GLES30.glDisable(GLES30.GL_BLEND)
+        checkGl("show on top")
     }
 
     /** The last drawn tile as pixels, row by row from the top, four bytes each: red, green, blue, alpha. */
@@ -283,6 +308,7 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
             floats("background", floatArrayOf(1f, 1f, 1f))
             int("isWide", 0)
             int("warnings", 0)
+            float("corner", 0f)
         }
         checkGl("round")
         val pixels = ByteBuffer.allocateDirect(drawn.width * drawn.height * 4).order(ByteOrder.nativeOrder())

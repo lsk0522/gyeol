@@ -19,6 +19,9 @@ data class EditHistory(
     /** Which of [steps] is shown. */
     val position: Int get() = past.size
 
+    /** The last step, without what a finger is changing right now. */
+    val settled: Edits get() = committed
+
     val canUndo: Boolean get() = past.isNotEmpty() || current != committed
     val canRedo: Boolean get() = future.isNotEmpty() && current == committed
 

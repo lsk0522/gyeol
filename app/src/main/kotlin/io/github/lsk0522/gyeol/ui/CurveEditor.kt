@@ -1,5 +1,6 @@
 package io.github.lsk0522.gyeol.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
@@ -10,13 +11,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lsk0522.gyeol.R
@@ -45,13 +47,16 @@ import io.github.lsk0522.gyeol.core.edit.Curve
 import io.github.lsk0522.gyeol.core.edit.CurveChannel
 import io.github.lsk0522.gyeol.core.edit.CurvePoint
 import io.github.lsk0522.gyeol.core.edit.Curves
+import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Histogram
+import io.github.lsk0522.gyeol.core.edit.ToneTable
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val HISTOGRAM_COLUMNS = 64
 
-private val CurveChannel.label: Int
+@get:StringRes
+internal val CurveChannel.label: Int
     get() = when (this) {
         CurveChannel.ALL -> R.string.curve_all
         CurveChannel.RED -> R.string.curve_red
@@ -207,46 +212,13 @@ private fun CurveGraph(
                 }
             }
             .drawBehind {
-                val rim = Rim.toPx()
-                val wide = size.width - 2 * rim
-                val high = size.height - 2 * rim
-                fun place(input: Float, output: Float) = Offset(rim + input * wide, rim + (1 - output) * high)
-
-                if (heights != null) {
-                    val path = Path().apply {
-                        moveTo(rim, rim + high)
-                        heights.forEachIndexed { i, height ->
-                            place(i / (HISTOGRAM_COLUMNS - 1f), height * 0.92f).let { lineTo(it.x, it.y) }
-                        }
-                        lineTo(rim + wide, rim + high)
-                        close()
-                    }
-                    drawPath(path, colors.faint, alpha = 0.45f)
-                }
-                val line = hairline()
-                for (part in 0..4) {
-                    val at = part / 4f
-                    drawLine(colors.line, place(at, 0f), place(at, 1f), line)
-                    drawLine(colors.line, place(0f, at), place(1f, at), line)
-                }
-                val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
-                drawLine(colors.faint, place(0f, 0f), place(1f, 1f), 1.dp.toPx(), pathEffect = dash)
-
-                fun draw(curve: Curve, color: Color, width: Float, alpha: Float) {
-                    val steps = (wide / 3.dp.toPx()).roundToInt().coerceAtLeast(2)
-                    val path = Path()
-                    for (step in 0..steps) {
-                        val input = step / steps.toFloat()
-                        val at = place(input, curve(input))
-                        if (step == 0) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y)
-                    }
-                    drawPath(path, color, alpha, Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                }
+                val frame = GraphFrame(this, size)
+                grid(frame, heights, colors)
                 CurveChannel.entries.filter { it != channel && !curves[it].isStraight }
-                    .forEach { draw(curves[it], lineColors.getValue(it), 1.5.dp.toPx(), 0.75f) }
-                draw(curves[channel], lineColors.getValue(channel), 2.5.dp.toPx(), 1f)
+                    .forEach { line(frame, lineColors.getValue(it), 1.5.dp.toPx(), 0.75f, curves[it]::invoke) }
+                line(frame, lineColors.getValue(channel), 2.5.dp.toPx(), 1f, curves[channel]::invoke)
                 curves[channel].points.forEachIndexed { index, point ->
-                    val at = place(point.input / 255f, point.output / 255f)
+                    val at = frame.place(point.input / 255f, point.output / 255f)
                     val on = index == picked
                     val radius = if (on) 8.dp.toPx() else 6.dp.toPx()
                     drawCircle(if (on) colors.background else lineColors.getValue(channel), radius, at)
@@ -258,3 +230,63 @@ private fun CurveGraph(
 
 /** Room around the graph for the points at its corners. */
 private val Rim = 9.dp
+
+/** Where things are in a graph, with black at the bottom left. */
+private class GraphFrame(density: Density, size: Size) {
+    private val rim = with(density) { Rim.toPx() }
+    val wide = size.width - 2 * rim
+    private val high = size.height - 2 * rim
+
+    fun place(input: Float, output: Float) = Offset(rim + input * wide, rim + (1 - output) * high)
+}
+
+/** How bright the photo is, under lines for every quarter. */
+private fun DrawScope.grid(frame: GraphFrame, heights: FloatArray?, colors: GyeolColors) {
+    if (heights != null) {
+        val path = Path().apply {
+            frame.place(0f, 0f).let { moveTo(it.x, it.y) }
+            heights.forEachIndexed { i, height ->
+                frame.place(i / (HISTOGRAM_COLUMNS - 1f), height * 0.92f).let { lineTo(it.x, it.y) }
+            }
+            frame.place(1f, 0f).let { lineTo(it.x, it.y) }
+            close()
+        }
+        drawPath(path, colors.faint, alpha = 0.45f)
+    }
+    val line = hairline()
+    for (part in 0..4) {
+        val at = part / 4f
+        drawLine(colors.line, frame.place(at, 0f), frame.place(at, 1f), line)
+        drawLine(colors.line, frame.place(0f, at), frame.place(1f, at), line)
+    }
+    val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+    drawLine(colors.faint, frame.place(0f, 0f), frame.place(1f, 1f), 1.dp.toPx(), pathEffect = dash)
+}
+
+private fun DrawScope.line(frame: GraphFrame, color: Color, width: Float, alpha: Float, output: (Float) -> Float) {
+    val steps = (frame.wide / 3.dp.toPx()).roundToInt().coerceAtLeast(2)
+    val path = Path()
+    for (step in 0..steps) {
+        val input = step / steps.toFloat()
+        val at = frame.place(input, output(input))
+        if (step == 0) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y)
+    }
+    drawPath(path, color, alpha, Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+/** What the sliders for the four zones make of each brightness. */
+@Composable
+internal fun ZoneGraph(edits: Edits, histogram: Histogram?) {
+    val colors = LocalColors.current
+    val zones = Panel.ZONES.adjustments.map { it to edits[it] }
+    val tones = remember(zones) { ToneTable(Edits().with(*zones.toTypedArray())).values }
+    val heights = remember(histogram) { histogram?.let { Histogram.heights(it.brightness, HISTOGRAM_COLUMNS) } }
+    val description = stringResource(R.string.curve_graph)
+    Spacer(
+        Modifier.fillMaxWidth().height(130.dp).semantics { contentDescription = description }.drawBehind {
+            val frame = GraphFrame(this, size)
+            grid(frame, heights, colors)
+            line(frame, colors.ink, 2.5.dp.toPx(), 1f) { tones[(it * (ToneTable.SIZE - 1)).roundToInt() * 4] }
+        },
+    )
+}

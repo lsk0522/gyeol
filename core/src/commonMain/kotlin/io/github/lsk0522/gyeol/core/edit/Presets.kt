@@ -66,10 +66,12 @@ class ColorFile(val id: String, val name: String, val cube: ColorCube) {
     companion object {
         const val PREFIX = "lut-"
 
+        /** Whether [id] can be that of a colour file. It becomes the name of a file, so not everything can. */
+        fun isId(id: String): Boolean = id.startsWith(PREFIX) && id.all { it in 'a'..'z' || it in '0'..'9' || it == '-' }
+
         fun decode(line: String): ColorFile? {
             val (id, name, cube) = line.split('\t').takeIf { it.size == 3 } ?: return null
-            // The id becomes the name of a file.
-            if (!id.startsWith(PREFIX) || !id.all { it in 'a'..'z' || it in '0'..'9' || it == '-' }) return null
+            if (!isId(id)) return null
             val bytes = try {
                 Base64.decode(cube)
             } catch (_: IllegalArgumentException) {

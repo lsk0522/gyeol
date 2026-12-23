@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
+import io.github.lsk0522.gyeol.core.edit.ToolList
 import io.github.lsk0522.gyeol.edit.EditorSession
 import io.github.lsk0522.gyeol.edit.EditorTools
 
@@ -34,28 +35,36 @@ import io.github.lsk0522.gyeol.edit.EditorTools
  *
  * @property takenAt null for a file that was picked
  * @property start edits to begin with. Without them, those that were kept for the photo come back.
+ * @property showsFilters whether the filters are what the user came for
  */
-data class Edited(val uri: Uri, val takenAt: Long? = null, val start: Edits? = null) {
+data class Edited(
+    val uri: Uri, val takenAt: Long? = null, val start: Edits? = null, val showsFilters: Boolean = false,
+) {
     companion object {
         val Saver: Saver<Edited?, Any> = listSaver(
-            save = { edited -> edited?.let { listOf(it.uri.toString(), it.takenAt, it.start?.encode()) }.orEmpty() },
-            restore = { (uri, takenAt, start) ->
-                Edited((uri as String).toUri(), takenAt as Long?, (start as String?)?.let(Edits::decode))
+            save = { edited -> edited?.let { listOf(it.uri.toString(), it.takenAt, it.start?.encode(), it.showsFilters) }.orEmpty() },
+            restore = { (uri, takenAt, start, showsFilters) ->
+                Edited((uri as String).toUri(), takenAt as Long?, (start as String?)?.let(Edits::decode), showsFilters as Boolean)
             },
         )
     }
 }
 
-/** The editor, and the page that saves what it made. */
+/** What the editor consists of. The last one saves what the others made. */
+internal enum class EditorPage { EDIT, GUIDES, TOOLS, SAVE }
+
+/** One photo from opening to saving it. */
 @Composable
 fun EditorPages(
     edited: Edited,
     tools: EditorTools,
     options: SaveOptions,
+    myTools: ToolList,
     @StringRes backTo: Int,
     onBack: () -> Unit,
     onFinish: () -> Unit,
     onOptions: (SaveOptions) -> Unit,
+    onTools: ((ToolList) -> ToolList) -> Unit,
 ) {
     val maxEdge = LocalContext.current.sharpEdge
     // Once Android has closed and reopened the app, the edits that were kept are newer than the first ones.
@@ -64,33 +73,36 @@ fun EditorPages(
         EditorSession(tools, edited.uri, edited.takenAt, edited.start.takeIf { !started }, maxEdge)
     }
     LaunchedEffect(Unit) { started = true }
-    var saves by rememberSaveable { mutableStateOf(false) }
+    val state = rememberEditorState(if (edited.showsFilters) ToolGroup.COLLECTION else ToolGroup.LIGHT)
+    var page by rememberSaveable { mutableStateOf(EditorPage.EDIT) }
     val saved = rememberSaveableStateHolder()
 
     AnimatedContent(
-        saves,
+        page,
         Modifier.fillMaxSize().background(LocalColors.current.background),
         transitionSpec = {
-            val side = if (targetState) 1 else -1
+            val side = if (targetState > initialState) 1 else -1
             slideInHorizontally(tween(220)) { side * it / 8 } + fadeIn(tween(180)) togetherWith
                 slideOutHorizontally(tween(220)) { -side * it / 8 } + fadeOut(tween(140))
         },
         label = "editor",
-    ) { page ->
-        saved.SaveableStateProvider(page) {
-            if (page) {
-                SaveScreen(
+    ) { shown ->
+        saved.SaveableStateProvider(shown) {
+            val toEditor = { page = EditorPage.EDIT }
+            when (shown) {
+                EditorPage.EDIT -> EditorScreen(session, state, myTools, backTo, onBack) {
+                    session.commit()
+                    page = it
+                }
+                EditorPage.GUIDES -> GuideScreen(session, toEditor)
+                EditorPage.TOOLS -> ToolPickerScreen(myTools, toEditor, onTools)
+                EditorPage.SAVE -> SaveScreen(
                     session, options, onOptions, onFinish,
                     onBack = {
                         session.clearSaveState()
-                        saves = false
+                        toEditor()
                     },
                 )
-            } else {
-                EditorScreen(session, backTo, onBack) {
-                    session.commit()
-                    saves = true
-                }
             }
         }
     }

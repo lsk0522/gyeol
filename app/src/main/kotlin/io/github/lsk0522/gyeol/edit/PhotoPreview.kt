@@ -6,12 +6,14 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
 import android.view.Surface
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import io.github.lsk0522.gyeol.core.edit.ColorCube
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Histogram
 import io.github.lsk0522.gyeol.core.edit.Picture
 import io.github.lsk0522.gyeol.core.edit.Placement
+import io.github.lsk0522.gyeol.core.edit.Vectorscope
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicReference
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * @property showsSurroundings whether the photo is also drawn outside of [area], for choosing a crop
  * @property frame the part of the picture that is kept then
  * @property background red, green and blue around the photo
+ * @property loupe a place to show larger, on top of the picture
  */
 data class Look(
     val edits: Edits,
@@ -42,7 +45,18 @@ data class Look(
     val frame: Region = Region.All,
     val background: Triple<Float, Float, Float> = Triple(0f, 0f, 0f),
     val warnings: Boolean = false,
+    val loupe: Loupe? = null,
 )
+
+/**
+ * A close-up of one place.
+ *
+ * @property place in the picture, 0 to 1 each way
+ * @property area where it is on the surface, in pixels
+ * @property scale how many pixels of the surface one pixel of the full photo gets
+ * @property corner how round it is, in pixels
+ */
+data class Loupe(val place: Offset, val area: Rect, val scale: Float, val corner: Float)
 
 /**
  * Draws one photo to the screen as its edits change, on a thread of its own so the screen never waits.
@@ -59,11 +73,15 @@ class PhotoPreview(
     private val wanted = AtomicReference<Look?>()
 
     private val histogramState = MutableStateFlow<Histogram?>(null)
+    private val scopeState = MutableStateFlow<Vectorscope?>(null)
     private val readyState = MutableStateFlow(false)
     private val failedState = MutableStateFlow(false)
 
     /** Of the whole picture as edited. Follows a moment after the picture itself. */
     val histogram: StateFlow<Histogram?> = histogramState.asStateFlow()
+
+    /** The colours of the same picture as [histogram]. */
+    val vectorscope: StateFlow<Vectorscope?> = scopeState.asStateFlow()
 
     /** Whether the surface shows the photo. */
     val isReady: StateFlow<Boolean> = readyState.asStateFlow()
@@ -74,6 +92,7 @@ class PhotoPreview(
     // Everything below belongs to the thread.
     private var context: GlContext? = null
     private var renderer: PhotoRenderer? = null
+    private var surface: Surface? = null
     private var window: EGLSurface? = null
     private var width = 0
     private var height = 0
@@ -93,6 +112,9 @@ class PhotoPreview(
 
     fun attach(surface: Surface, width: Int, height: Int) = onThread {
         val context = context ?: return@onThread
+        // One screen can take over from another before that one is gone.
+        window?.let(context::release)
+        this.surface = surface
         window = context.windowFor(surface).also(context::use)
         this.width = width
         this.height = height
@@ -107,16 +129,19 @@ class PhotoPreview(
     }
 
     /** Returns once the surface is no longer used, because Android takes it away right after. */
-    fun detach() {
+    fun detach(surface: Surface) {
         val done = CountDownLatch(1)
         val posted = handler.postAtFrontOfQueue {
-            try {
-                window?.let { context?.release(it) }
-            } catch (e: GlException) {
-                Log.w("Gyeol", "The surface was already gone", e)
+            if (this.surface === surface) {
+                try {
+                    window?.let { context?.release(it) }
+                } catch (e: GlException) {
+                    Log.w("Gyeol", "The surface was already gone", e)
+                }
+                this.surface = null
+                window = null
+                readyState.value = false
             }
-            window = null
-            readyState.value = false
             done.countDown()
         }
         if (posted) done.await()
@@ -170,11 +195,22 @@ class PhotoPreview(
         renderer.draw(look.edits, tile)
         val place = Region(seen.left / width, seen.top / height, seen.width / width, seen.height / height)
         val (red, green, blue) = look.background
-        renderer.show(width, height, place, floatArrayOf(red, green, blue), photo.isWide, look.warnings)
+        val background = floatArrayOf(red, green, blue)
+        renderer.show(width, height, place, background, photo.isWide, look.warnings)
+        look.loupe?.let { draw(it, look, renderer, background) }
         if (context.present(window)) readyState.value = true
 
         handler.removeCallbacks(measure)
         handler.postDelayed(measure, MEASURE_DELAY)
+    }
+
+    private fun draw(loupe: Loupe, look: Look, renderer: PhotoRenderer, background: FloatArray) {
+        val area = loupe.area
+        val part = Offset(area.width / loupe.scale / look.width, area.height / loupe.scale / look.height)
+        val region = Region(loupe.place.x - part.x / 2, loupe.place.y - part.y / 2, part.x, part.y)
+        val tile = Tile(look.placement, region, area.width.roundToInt(), area.height.roundToInt(), loupe.scale, look.frame)
+        renderer.draw(look.edits, tile)
+        renderer.showOnTop(height, area, loupe.corner, background, photo.isWide)
     }
 
     private val measure = Runnable {
@@ -192,7 +228,9 @@ class PhotoPreview(
                 (bytes[it * 4].toInt() and 0xFF shl 16) or
                     (bytes[it * 4 + 1].toInt() and 0xFF shl 8) or (bytes[it * 4 + 2].toInt() and 0xFF)
             }
-            histogramState.value = Histogram.of(Picture(width, height, pixels))
+            val picture = Picture(width, height, pixels)
+            histogramState.value = Histogram.of(picture)
+            scopeState.value = Vectorscope.of(picture)
         }
     }
 

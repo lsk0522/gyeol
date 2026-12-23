@@ -10,12 +10,15 @@ import kotlin.math.pow
  * [values] holds four numbers for each of [SIZE] steps from black to white:
  * the new red, green and blue for that step, and how much more light a *place* of that brightness gets.
  * The last one lifts shadows and holds back highlights without flattening the detail in them.
+ *
+ * @param headroom how much brighter than white the photo gets, as in [Exposure]
  */
-class ToneTable(edits: Edits) {
+class ToneTable(edits: Edits, headroom: Float = 1f) {
     val values = FloatArray(SIZE * 4)
 
     init {
-        val exposure = Exposure(edits[Adjustment.EXPOSURE])
+        val exposure = Exposure(edits[Adjustment.EXPOSURE], headroom)
+        val unedited = Exposure(0, headroom)
         val highlights = edits.amount(Adjustment.HIGHLIGHTS)
         val shadows = edits.amount(Adjustment.SHADOWS)
         val contrast = edits.amount(Adjustment.CONTRAST)
@@ -29,7 +32,7 @@ class ToneTable(edits: Edits) {
             values[i * 4 + 1] = edits.curves.green(tone)
             values[i * 4 + 2] = edits.curves.blue(tone)
 
-            val exposed = toValue(exposure(toLight(step))).coerceAtLeast(0.004f)
+            val exposed = toValue(exposure(unedited.undo(toLight(step)))).coerceAtLeast(0.004f)
             val wanted = balanced(exposed, highlights, shadows)
             values[i * 4 + 3] = (toLight(wanted) / toLight(exposed)).coerceIn(0f, MAX_LIFT)
         }
@@ -102,12 +105,17 @@ class ToneTable(edits: Edits) {
  * Brightening rolls off towards white, so a bright sky fades out instead of breaking off.
  *
  * @param hundredths of a stop
+ * @param headroom the brightest light in the photo, where 1 is the white of a screen. It ends up as white, unless the
+ * photo is made so much darker that this is not needed.
  */
-class Exposure(hundredths: Int) {
+class Exposure(hundredths: Int, headroom: Float = 1f) {
     val gain = 2f.pow(hundredths / 100f)
 
     /** Used by the renderer in `(1 + rollOff * light^3)^(-1/3)`. Zero when nothing needs holding back. */
-    val rollOff = if (gain > 1) gain.pow(3) - 1 else 0f
+    val rollOff = maxOf(gain.pow(3) - headroom.pow(-3), 0f)
 
     operator fun invoke(light: Float): Float = gain * light / (1 + rollOff * light.pow(3)).pow(1 / 3f)
+
+    /** The light that becomes [light]. */
+    fun undo(light: Float): Float = light / (gain.pow(3) - rollOff * light.pow(3)).coerceAtLeast(1e-9f).pow(1 / 3f)
 }

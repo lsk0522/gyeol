@@ -24,6 +24,7 @@ import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.SaveFormat
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
 import io.github.lsk0522.gyeol.library.openToEdit
+import io.github.lsk0522.gyeol.library.sizeToEdit
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -138,7 +139,7 @@ class PhotoSaver(private val context: Context, private val engine: PhotoEngine) 
 
     private suspend fun develop(uri: Uri, edits: Edits, options: SaveOptions, onProgress: (Float) -> Unit): Bitmap {
         // Opening it no larger than needed saves most of the memory and time for smaller sizes.
-        val full = resolver.openToEdit(uri, maxEdge = 64) ?: throw SaveException(SaveProblem.UNREADABLE)
+        val full = resolver.sizeToEdit(uri) ?: throw SaveException(SaveProblem.UNREADABLE)
         val (width, height) = edits.crop.resultSize(full.width, full.height)
         val scale = options.scale(width, height)
         val edge = ceil(maxOf(full.width, full.height) * scale).toInt()

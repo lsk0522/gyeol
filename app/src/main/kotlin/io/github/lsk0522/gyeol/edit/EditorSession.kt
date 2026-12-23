@@ -12,7 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.retain.RetainObserver
 import androidx.compose.runtime.setValue
-import androidx.core.graphics.scale
 import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.EditHistory
 import io.github.lsk0522.gyeol.core.edit.Edits
@@ -275,7 +274,7 @@ class EditorSession(
         // Many pictures of the same size are asked for in a row.
         val source = small?.takeIf { it.bitmap.width == smallWidth && it.bitmap.height == smallHeight }
             ?: withContext(Dispatchers.Default) {
-                EditablePhoto(photo.bitmap.scale(smallWidth, smallHeight), photo.width, photo.height)
+                photo.shrunk(smallWidth, smallHeight)
             }.also { small = it }
         tools.engine.render(source, edits, scale)
     } catch (e: GlException) {

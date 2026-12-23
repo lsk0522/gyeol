@@ -15,6 +15,9 @@ import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
 import io.github.lsk0522.gyeol.core.edit.LocalMaps
 import io.github.lsk0522.gyeol.core.edit.Picture
+import io.github.lsk0522.gyeol.raw.FinePixels
+import io.github.lsk0522.gyeol.raw.developRaw
+import io.github.lsk0522.gyeol.raw.rawSize
 import java.io.IOException
 import java.io.InputStream
 import kotlin.math.roundToInt
@@ -32,8 +35,9 @@ suspend fun ContentResolver.loadPhoto(uri: Uri, maxEdge: Int): Bitmap? = load(ur
  * A photo whose pixels can be worked on.
  *
  * @property width the size of the full photo once upright, which [bitmap] can be a smaller copy of
+ * @property fine the same pixels with all that a raw photo knows. [bitmap] is then what it looks like before any edit.
  */
-class EditablePhoto(val bitmap: Bitmap, val width: Int, val height: Int) {
+class EditablePhoto(val bitmap: Bitmap, val width: Int, val height: Int, val fine: FinePixels? = null) {
     /** Whether its colours are Display P3. Everything else is turned into sRGB when it is opened. */
     val isWide: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
         bitmap.colorSpace == ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
@@ -45,18 +49,30 @@ class EditablePhoto(val bitmap: Bitmap, val width: Int, val height: Int) {
             (bitmap.width * scale).roundToInt().coerceAtLeast(1),
             (bitmap.height * scale).roundToInt().coerceAtLeast(1),
         )
-        val pixels = IntArray(small.width * small.height)
-        small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
-        Picture(small.width, small.height, pixels)
+        small.toPicture()
     }
 
     /** Takes a moment to work out, so ask for it away from the screen's thread. */
     val maps: LocalMaps by lazy { LocalMaps.of(picture) }
+
+    /** The same photo with fewer pixels to work on. */
+    fun shrunk(width: Int, height: Int) =
+        EditablePhoto(bitmap.scale(width, height), this.width, this.height, fine?.shrunk(width, height))
+}
+
+internal fun Bitmap.toPicture(): Picture {
+    val pixels = IntArray(width * height)
+    getPixels(pixels, 0, width, 0, 0, width, height)
+    return Picture(width, height, pixels)
 }
 
 /** Like [loadPhoto], with everything the editor needs. */
 suspend fun ContentResolver.openToEdit(uri: Uri, maxEdge: Int = Int.MAX_VALUE): EditablePhoto? =
-    load(uri, maxEdge, toEdit = true)
+    developRaw(uri, maxEdge) ?: load(uri, maxEdge, toEdit = true)
+
+/** The size of the full photo once upright, or null when it cannot be opened. */
+suspend fun ContentResolver.sizeToEdit(uri: Uri): Size? =
+    rawSize(uri) ?: load(uri, maxEdge = 64, toEdit = true)?.let { Size(it.width, it.height) }
 
 private suspend fun ContentResolver.load(uri: Uri, maxEdge: Int, toEdit: Boolean) = withContext(Dispatchers.IO) {
     try {

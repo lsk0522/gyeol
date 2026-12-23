@@ -1,5 +1,7 @@
 package io.github.lsk0522.gyeol.core
 
+import io.github.lsk0522.gyeol.core.edit.SaveOptions
+
 data class AppSettings(
     val bottomBar: BottomBar = BottomBar.Default,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -11,4 +13,6 @@ data class AppSettings(
     val liveLibrary: Boolean = true,
     /** Whether the first screen, which asks for the gallery, is done with. */
     val welcomed: Boolean = false,
+    /** How photos were saved the last time. */
+    val saveOptions: SaveOptions = SaveOptions(),
 )

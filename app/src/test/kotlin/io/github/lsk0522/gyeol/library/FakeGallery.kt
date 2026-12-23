@@ -50,6 +50,8 @@ class FakeGallery : ContentProvider() {
                             "datetaken" -> row.taken
                             "date_modified" -> row.modified
                             "duration" -> row.duration
+                            "_display_name" -> "2026_${row.id}.jpg"
+                            "_size" -> 480_000L
                             else -> error("Unknown column $it")
                         }
                     },

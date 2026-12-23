@@ -19,11 +19,10 @@ import io.github.lsk0522.gyeol.core.Destination
 @Composable
 fun PlaceholderScreen(destination: Destination) {
     val message = when (destination) {
-        Destination.EXPERT -> R.string.placeholder_expert
         Destination.FILTER -> R.string.placeholder_filter
         Destination.AUTO -> R.string.placeholder_auto
         Destination.RECENT -> R.string.placeholder_recent
-        Destination.PHOTO, Destination.VIDEO, Destination.MENU, Destination.SETTINGS ->
+        Destination.PHOTO, Destination.VIDEO, Destination.MENU, Destination.EXPERT, Destination.SETTINGS ->
             error("$destination has its own screen")
     }
     Screen(stringResource(destination.label), backdrop = Backdrop.PHOTO) {

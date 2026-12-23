@@ -26,19 +26,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.BottomBar
 import io.github.lsk0522.gyeol.core.Destination
+import io.github.lsk0522.gyeol.core.edit.Adjustment
 
 /** A tool that is not built yet. */
 private class Tool(@StringRes val label: Int, @DrawableRes val icon: Int)
 
 private val UpcomingTools = listOf(
-    Tool(R.string.tool_crop, R.drawable.ic_crop),
     Tool(R.string.tool_erase, R.drawable.ic_eraser),
     Tool(R.string.tool_portrait, R.drawable.ic_user_focus),
     Tool(R.string.tool_blur, R.drawable.ic_aperture),
@@ -47,6 +46,10 @@ private val UpcomingTools = listOf(
     Tool(R.string.tool_speed, R.drawable.ic_speedometer),
     Tool(R.string.tool_stabilize, R.drawable.ic_vibrate),
 )
+
+/** What can be found behind the expert tab. */
+private val ExpertTools =
+    Adjustment.entries.map { it.label } + Panel.entries.map { it.label } + R.string.tool_crop - R.string.panel_basic
 
 @Composable
 fun MenuScreen(bar: BottomBar, onOpen: (Destination) -> Unit) {
@@ -58,11 +61,19 @@ fun MenuScreen(bar: BottomBar, onOpen: (Destination) -> Unit) {
         val screens = if (query.isEmpty()) {
             bar.available - Destination.AUTO
         } else {
-            (Destination.entries - Destination.MENU).filter { matches(it.label, query) }
+            (Destination.entries - Destination.MENU).filter { screen ->
+                matches(screen.label, query) || screen == Destination.EXPERT && ExpertTools.any { matches(it, query) }
+            }
         }
         val tools = UpcomingTools.filter { matches(it.label, query) }
 
-        if (query.isEmpty()) AutoRow { onOpen(Destination.AUTO) }
+        if (query.isEmpty()) {
+            Group(Modifier.padding(top = 18.dp)) {
+                FeatureRow(
+                    R.drawable.ic_magic_wand, stringResource(R.string.tab_auto), stringResource(R.string.menu_auto_detail),
+                ) { onOpen(Destination.AUTO) }
+            }
+        }
         if (screens.isNotEmpty()) {
             Group(Modifier.padding(top = 20.dp)) {
                 screens.forEachIndexed { index, screen ->
@@ -89,34 +100,6 @@ fun MenuScreen(bar: BottomBar, onOpen: (Destination) -> Unit) {
 @Composable
 private fun matches(@StringRes label: Int, query: CharSequence) =
     stringResource(label).contains(query, ignoreCase = true)
-
-/** The app's main feature, larger than the other rows. */
-@Composable
-private fun AutoRow(onClick: () -> Unit) {
-    val colors = LocalColors.current
-    val touch = rememberTouch()
-    Group(Modifier.padding(top = 18.dp)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .touchable(touch, onClick = onClick)
-                .pressedRow(touch)
-                .heightIn(min = 80.dp)
-                .padding(horizontal = RowSpace, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(48.dp).background(colors.tint, RoundedCornerShape(11.dp)), Alignment.Center) {
-                Icon(R.drawable.ic_magic_wand, size = 29.dp, color = colors.onTint)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.tab_auto), weight = FontWeight.SemiBold)
-                Text(stringResource(R.string.menu_auto_detail), size = 14.sp, color = colors.muted)
-            }
-            LinkArrow()
-        }
-    }
-}
 
 @Composable
 private fun SearchField(state: TextFieldState) {

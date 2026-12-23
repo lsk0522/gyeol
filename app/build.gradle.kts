@@ -20,7 +20,7 @@ android {
         targetSdk = 36
         // CI passes its run number so each build installs over the one before it.
         versionCode = providers.environmentVariable("GYEOL_VERSION_CODE").orNull?.toInt() ?: 1
-        versionName = "0.2.0"
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -76,6 +76,7 @@ dependencies {
     implementation(libs.androidx.core)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.animation)

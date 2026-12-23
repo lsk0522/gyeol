@@ -1,0 +1,214 @@
+package io.github.lsk0522.gyeol.ui
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.lsk0522.gyeol.R
+import io.github.lsk0522.gyeol.core.edit.Adjustment
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** How the value is written: "+0.35", "-46", "1.0". */
+internal fun Adjustment.format(value: Int): String = when {
+    this == Adjustment.EXPOSURE && value == 0 -> "0"
+    this == Adjustment.EXPOSURE -> String.format(Locale.ROOT, "%+.2f", value / 100f)
+    this == Adjustment.SHARPEN_RADIUS -> String.format(Locale.ROOT, "%.1f", value / 10f)
+    range.first < 0 && value > 0 -> "+$value"
+    else -> "$value"
+}
+
+/** The smallest change by finger. */
+private val Adjustment.step get() = if (this == Adjustment.EXPOSURE) 5 else 1
+
+/** The colours that a slider leads to, for the ones where a number says little. */
+private val Adjustment.trackColors: List<Color>?
+    get() = when (this) {
+        Adjustment.TEMPERATURE -> listOf(Color(0xFF3F7FF0), Color(0xFFC4C4C9), Color(0xFFF0B030))
+        Adjustment.TINT -> listOf(Color(0xFF3DAA55), Color(0xFFC4C4C9), Color(0xFFD04FC0))
+        else -> null
+    }
+
+/**
+ * One line with a name, a track and a value.
+ *
+ * The thumb moves along with the finger from wherever the finger is, so touching the line never makes it jump.
+ * A double tap sets it back.
+ *
+ * @param onDone called when the finger lifts, and after a change made in one go
+ */
+@Composable
+fun AdjustSlider(name: String, adjustment: Adjustment, value: Int, onChange: (Int) -> Unit, onDone: () -> Unit) {
+    val colors = LocalColors.current
+    val haptics = rememberHaptics()
+    val now by rememberUpdatedState(value)
+    val change by rememberUpdatedState(onChange)
+    val done by rememberUpdatedState(onDone)
+    val range = adjustment.range
+    val length = range.last - range.first
+    val shown = adjustment.format(value)
+    val resetName = stringResource(R.string.edit_reset)
+    val trackPart = if (hasLargeText()) 1f else TRACK_PART
+    val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
+
+    fun reset(): Boolean {
+        if (now == adjustment.default) return false
+        haptics.step()
+        change(adjustment.default)
+        done()
+        return true
+    }
+
+    val touch = Modifier
+        .clearAndSetSemantics {
+            contentDescription = name
+            stateDescription = shown
+            progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), range.first.toFloat()..range.last.toFloat())
+            setProgress { to ->
+                change(to.roundToInt().coerceIn(range))
+                done()
+                true
+            }
+            customActions = listOf(CustomAccessibilityAction(resetName, ::reset))
+        }
+        .pointerInput(adjustment) { detectTapGestures(onDoubleTap = { reset() }) }
+        .pointerInput(adjustment, trackPart) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                // Moving up or down still scrolls the list.
+                var exact = now.toFloat()
+                val track = (size.width * trackPart).coerceAtLeast(1f)
+                fun move(by: Float) {
+                    exact = (exact + (if (mirrored) -by else by) / track * length)
+                        .coerceIn(range.first.toFloat(), range.last.toFloat())
+                    val next = ((exact / adjustment.step).roundToInt() * adjustment.step).coerceIn(range)
+                    // The start is easy to feel and to stop at.
+                    val near = if (abs(next - adjustment.default) <= length / 100) adjustment.default else next
+                    val before = now
+                    if (near == before) return
+                    if (near == adjustment.default || near == range.first || near == range.last) haptics.tick()
+                    change(near)
+                }
+                val start = awaitHorizontalTouchSlopOrCancellation(down.id) { event, _ -> event.consume() }
+                    ?: return@awaitEachGesture
+                haptics.grab()
+                horizontalDrag(start.id) {
+                    move(it.position.x - it.previousPosition.x)
+                    it.consume()
+                }
+                haptics.drop()
+                done()
+            }
+        }
+
+    val track = Modifier.height(if (hasLargeText()) 32.dp else 44.dp).drawBehind {
+        val radius = 11.dp.toPx()
+        val thickness = 4.dp.toPx()
+        fun x(of: Int): Float {
+            val part = (of - range.first).toFloat() / length
+            return radius + (size.width - 2 * radius) * if (mirrored) 1 - part else part
+        }
+        val middle = size.height / 2
+        val top = Offset(radius, middle - thickness / 2)
+        val bar = Size(size.width - 2 * radius, thickness)
+        val round = CornerRadius(thickness / 2)
+        val special = adjustment.trackColors
+        if (special != null) {
+            drawRoundRect(Brush.horizontalGradient(if (mirrored) special.reversed() else special), top, bar, round)
+        } else {
+            drawRoundRect(colors.faint, top, bar, round)
+            val from = minOf(x(adjustment.default), x(value))
+            val to = maxOf(x(adjustment.default), x(value))
+            drawRect(colors.tint, Offset(from, top.y), Size(to - from, thickness))
+        }
+        if (adjustment.default != range.first) {
+            val mark = Size(1.5.dp.toPx(), 12.dp.toPx())
+            drawRect(colors.muted, Offset(x(adjustment.default) - mark.width / 2, middle - mark.height / 2), mark)
+        }
+        drawCircle(colors.background, radius, Offset(x(value), middle))
+        drawCircle(colors.tint, radius - 2.dp.toPx(), Offset(x(value), middle))
+    }
+    val valueColor = if (value == adjustment.default) colors.muted else colors.ink
+
+    if (hasLargeText()) {
+        Column(Modifier.fillMaxWidth().then(touch).padding(vertical = 4.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(name, Modifier.weight(1f), size = 16.sp)
+                Text(shown, size = 16.sp, color = valueColor)
+            }
+            Spacer(track.fillMaxWidth())
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().then(touch), verticalAlignment = Alignment.CenterVertically) {
+            Text(name, Modifier.width(94.dp), size = 16.sp, maxLines = 1)
+            Spacer(track.weight(1f))
+            Text(shown, Modifier.width(52.dp), size = 16.sp, color = valueColor, align = TextAlign.End, maxLines = 1)
+        }
+    }
+}
+
+/** About how much of the line is track, next to the name and value. Close enough for the thumb to stay under the finger. */
+private const val TRACK_PART = 0.56f
+
+internal val Adjustment.label: Int
+    get() = when (this) {
+        Adjustment.EXPOSURE -> R.string.adjust_exposure
+        Adjustment.CONTRAST -> R.string.adjust_contrast
+        Adjustment.HIGHLIGHTS -> R.string.adjust_highlights
+        Adjustment.SHADOWS -> R.string.adjust_shadows
+        Adjustment.WHITES -> R.string.adjust_whites
+        Adjustment.BLACKS -> R.string.adjust_blacks
+        Adjustment.TEMPERATURE -> R.string.adjust_temperature
+        Adjustment.TINT -> R.string.adjust_tint
+        Adjustment.VIBRANCE -> R.string.adjust_vibrance
+        Adjustment.SATURATION -> R.string.adjust_saturation
+        Adjustment.TEXTURE -> R.string.adjust_texture
+        Adjustment.CLARITY -> R.string.adjust_clarity
+        Adjustment.DEHAZE -> R.string.adjust_dehaze
+        Adjustment.SHARPEN -> R.string.adjust_sharpen
+        Adjustment.SHARPEN_RADIUS -> R.string.adjust_sharpen_radius
+        Adjustment.SHARPEN_DETAIL -> R.string.adjust_sharpen_detail
+        Adjustment.SHARPEN_MASK -> R.string.adjust_sharpen_mask
+        Adjustment.NOISE -> R.string.adjust_noise
+        Adjustment.NOISE_DETAIL -> R.string.adjust_noise_detail
+        Adjustment.NOISE_CONTRAST -> R.string.adjust_noise_contrast
+        Adjustment.COLOR_NOISE -> R.string.adjust_color_noise
+        Adjustment.COLOR_NOISE_DETAIL -> R.string.adjust_color_noise_detail
+        Adjustment.COLOR_NOISE_SMOOTH -> R.string.adjust_color_noise_smooth
+    }

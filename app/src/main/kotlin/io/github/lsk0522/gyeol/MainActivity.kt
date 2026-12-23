@@ -30,7 +30,9 @@ class MainActivity : ComponentActivity() {
             settings?.let { current ->
                 val dark = current.themeMode.isDark(isSystemInDarkTheme())
                 LaunchedEffect(dark) { styleSystemBars(dark) }
-                GyeolTheme(dark) { GyeolRoot(current, app.library, app.thumbnails, store::update) }
+                GyeolTheme(dark) { 
+                    GyeolRoot(current, app.library, app.thumbnails, app.editorTools, store::update)
+                 }
             }
         }
     }

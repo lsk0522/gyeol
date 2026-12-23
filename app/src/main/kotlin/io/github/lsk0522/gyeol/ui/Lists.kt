@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -132,11 +134,37 @@ fun LinkRow(
     }
 }
 
+/** The main thing to do on a screen, larger than the other rows. */
+@Composable
+fun FeatureRow(@DrawableRes icon: Int, title: String, detail: String, onClick: () -> Unit) {
+    val colors = LocalColors.current
+    val touch = rememberTouch()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .touchable(touch, onClick = onClick)
+            .pressedRow(touch)
+            .heightIn(min = 80.dp)
+            .padding(horizontal = RowSpace, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(48.dp).background(colors.tint, RoundedCornerShape(11.dp)), Alignment.Center) {
+            Icon(icon, size = 29.dp, color = colors.onTint)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, weight = FontWeight.SemiBold)
+            Text(detail, size = 14.sp, color = colors.muted)
+        }
+        LinkArrow()
+    }
+}
+
 @Composable
 fun LinkArrow() = Icon(R.drawable.ic_caret_right, size = 17.dp, color = LocalColors.current.faint)
 
 @Composable
-fun SwitchRow(title: String, checked: Boolean, @DrawableRes icon: Int? = null, onChange: (Boolean) -> Unit) {
+fun SwitchRow(title: String, checked: Boolean, @DrawableRes icon: Int? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     val touch = rememberTouch(vibrates = false)
     val haptics = rememberHaptics()
     var shown by remember { mutableStateOf(checked) }
@@ -146,9 +174,9 @@ fun SwitchRow(title: String, checked: Boolean, @DrawableRes icon: Int? = null, o
         shown = checked
     }
     val look = Modifier
-        .toggleable(checked, touch.interaction, indication = null, role = Role.Switch, onValueChange = onChange)
+        .toggleable(checked, touch.interaction, null, enabled, Role.Switch, onChange)
         .pressedRow(touch)
-    ListRow(title, look, icon) { Switch(checked, touch) }
+    ListRow(title, look, icon, enabled) { Switch(checked, touch) }
 }
 
 /** The moving part of a [SwitchRow]. The whole row takes the touch. */

@@ -15,6 +15,10 @@ import io.github.lsk0522.gyeol.core.Rgb
 import io.github.lsk0522.gyeol.core.Scene
 import io.github.lsk0522.gyeol.core.SceneColors
 import io.github.lsk0522.gyeol.core.ThemeMode
+import io.github.lsk0522.gyeol.core.edit.SaveFormat
+import io.github.lsk0522.gyeol.core.edit.SaveOptions
+import io.github.lsk0522.gyeol.core.edit.SaveQuality
+import io.github.lsk0522.gyeol.core.edit.SaveSize
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,6 +81,14 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
             icon = IconChoice(AppIcon.decode(saved[ICON]), ThemeMode.decode(saved[ICON_MODE])),
             liveLibrary = saved[LIVE_LIBRARY] ?: true,
             welcomed = saved[WELCOMED] ?: false,
+            saveOptions = SaveOptions().let { default ->
+                SaveOptions(
+                    format = SaveFormat.entries.find { it.id == saved[SAVE_FORMAT] } ?: default.format,
+                    quality = SaveQuality.entries.find { it.id == saved[SAVE_QUALITY] } ?: default.quality,
+                    size = SaveSize.entries.find { it.id == saved[SAVE_SIZE] } ?: default.size,
+                    keepLocation = saved[SAVE_LOCATION] ?: default.keepLocation,
+                )
+            },
         )
     }
 
@@ -89,6 +101,10 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
             prefs[ICON_MODE] = settings.icon.mode.id
             prefs[LIVE_LIBRARY] = settings.liveLibrary
             prefs[WELCOMED] = settings.welcomed
+            prefs[SAVE_FORMAT] = settings.saveOptions.format.id
+            prefs[SAVE_QUALITY] = settings.saveOptions.quality.id
+            prefs[SAVE_SIZE] = settings.saveOptions.size.id
+            prefs[SAVE_LOCATION] = settings.saveOptions.keepLocation
             Scene.entries.forEach { scene ->
                 val color = settings.sceneColors.custom[scene]
                 if (color == null) prefs.remove(sceneKey(scene)) else prefs[sceneKey(scene)] = color.toHex()
@@ -104,6 +120,10 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
         val ICON_MODE = stringPreferencesKey("app_icon_mode")
         val LIVE_LIBRARY = booleanPreferencesKey("live_library")
         val WELCOMED = booleanPreferencesKey("welcomed")
+        val SAVE_FORMAT = stringPreferencesKey("save_format")
+        val SAVE_QUALITY = stringPreferencesKey("save_quality")
+        val SAVE_SIZE = stringPreferencesKey("save_size")
+        val SAVE_LOCATION = booleanPreferencesKey("save_location")
         fun sceneKey(scene: Scene) = stringPreferencesKey("scene_color_${scene.id}")
     }
 }

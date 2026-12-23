@@ -8,8 +8,8 @@ this shows it. It also installs over an older release, because an update must no
 
 Android and the app are used in Korean and in English, in the light and in the dark mode.
 """
+import base64
 import io
-import os
 import re
 import subprocess
 import sys
@@ -325,12 +325,14 @@ def journey(language, folder, dark):
     phone.shoot("auto")
     before = saved()
     phone.tap(words["auto_save"])
-    phone.find(words["auto_undo_save"], seconds=120)
+    phone.find(words["save_done"], seconds=180)
     phone.shoot("auto_saved")
     result = picture(wait_for_new(before))
     if result.size != SIZE:
         sys.exit(f"The photo was saved as {result.size}")
     print(f"{phone.name}: automatic correction saved {result.size}, light {light(result):.0f}")
+    phone.scroll_to(words["auto_undo_save"])
+    phone.shoot("auto_saved_end")
     phone.tap(words["auto_saved_done"])
 
     # By hand, through every group of tools, leaving the app in the middle.
@@ -412,6 +414,33 @@ def journey(language, folder, dark):
         adb("content", "delete", "--uri", f"{IMAGES}/{key}")
 
 
+def show_overview():
+    """Puts all screens, small, into the log, for those who can read it but not download the pictures."""
+    shots = []
+    for file in sorted(SHOTS.glob("*.png"), key=lambda f: f.stat().st_mtime):
+        try:
+            shot = Image.open(file).convert("RGB")
+        except OSError:
+            continue
+        shot.thumbnail((216, 400))
+        shots.append((file.stem, shot))
+    print("Screens, from left to right:", " ".join(name for name, _ in shots))
+    columns = 9
+    for start in range(0, len(shots), columns):
+        row = [shot for _, shot in shots[start:start + columns]]
+        sheet = Image.new("RGB", (sum(s.width + 6 for s in row), max(s.height for s in row)), "red")
+        left = 0
+        for shot in row:
+            sheet.paste(shot, (left, 0))
+            left += shot.width + 6
+        data = io.BytesIO()
+        sheet.save(data, "JPEG", quality=55)
+        text = base64.b64encode(data.getvalue()).decode()
+        print(f"SHEET {start // columns}")
+        for part in range(0, len(text), 4000):
+            print("SHEET=" + text[part:part + 4000])
+
+
 def main():
     new = sys.argv[1]
     old = sys.argv[2] if len(sys.argv) > 2 else None
@@ -428,4 +457,7 @@ def main():
     print("The app people get works from the first start to saved photos")
 
 
-main()
+try:
+    main()
+finally:
+    show_overview()

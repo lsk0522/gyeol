@@ -72,6 +72,23 @@ class PhotoEngineTest {
     }
 
     @Test
+    fun temporaryLook() {
+        val small = PhotoEngine(resources, maxPart = 256)
+        val cases = mapOf(
+            "nothing" to Edits(), "exposure" to Edits().with(Adjustment.EXPOSURE, 30),
+            "noise" to Edits().with(Adjustment.NOISE, 50), "sharpen" to Edits().with(Adjustment.SHARPEN, 50),
+            "clarity" to Edits().with(Adjustment.CLARITY, 50),
+        )
+        error(cases.map { (name, edits) ->
+            val a = render(edits); val b = render(edits, with = small)
+            name + (0..3).map { y -> (0..5).map { x ->
+                val l = x * 176; val t = y * 176; val w = minOf(176, 900 - l); val h = minOf(176, 600 - t)
+                Difference(Bitmap.createBitmap(a, l, t, w, h), Bitmap.createBitmap(b, l, t, w, h)).average.toInt()
+            } } + Integer.toHexString(a.getPixel(300, 300)) + " " + Integer.toHexString(b.getPixel(300, 300))
+        }.joinToString("\n"))
+    }
+
+    @Test
     fun partsMeetWithoutASeam() {
         val whole = render(rich)
         val inParts = render(rich, with = PhotoEngine(resources, maxPart = 256))

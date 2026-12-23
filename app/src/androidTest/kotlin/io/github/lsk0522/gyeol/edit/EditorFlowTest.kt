@@ -64,29 +64,28 @@ class EditorFlowTest {
     @After
     fun tidyUp() {
         shell("rm $file")
+        // Without this it would stay in the gallery's list and disturb the next test.
+        shell("content delete --uri content://media/external/images/media --where _data='$file'")
     }
 
     @Test
     fun aChangeIsSeenKeptAndSaved() {
         val before = screen("1_opened")
-        slide(R.string.adjust_exposure, 150f)
-        Thread.sleep(1500)
-        assertTrue("The picture should be brighter", brightness(screen("2_brighter")) > brightness(before) + 2)
+        slide(R.string.adjust_exposure, -150f)
+        val after = screen("2_darker")
+        assertTrue("From ${brightness(before)} to ${brightness(after)}", brightness(after) < brightness(before) - 10)
         tap(R.string.edit_undo, byDescription = true)
         rule.runOnIdle { }
         tap(R.string.edit_redo, byDescription = true)
 
         tap(R.string.panel_curve)
-        Thread.sleep(500)
         screen("3_curve")
         tap(R.string.group_crop)
         rule.onNode(hasText("1:1")).performClick()
         slide(R.string.crop_angle, 5f)
-        Thread.sleep(1000)
         screen("4_crop")
 
         tap(R.string.edit_save)
-        Thread.sleep(3000)
         screen("5_save")
         val count = savedPhotos().size
         rule.onNode(hasText(text(R.string.save_to_gallery))).performScrollTo().performClick()
@@ -122,6 +121,9 @@ class EditorFlowTest {
 
     /** The whole screen as a person sees it, kept for the report. */
     private fun screen(name: String): Bitmap {
+        rule.waitForIdle()
+        // The graphics chip draws on its own time.
+        Thread.sleep(1500)
         rule.waitForIdle()
         // Kept outside of the app, which is removed after the tests.
         shell("mkdir -p $SCREENS")

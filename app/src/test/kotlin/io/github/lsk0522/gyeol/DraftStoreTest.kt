@@ -86,6 +86,15 @@ class DraftStoreTest {
         assertNull(store.find("content://a/0".toUri()))
     }
 
+    @Test
+    fun theLastOfManyQuickChangesIsKept() = runBlocking<Unit> {
+        val store = DraftStore(directory, scope)
+        repeat(100) { store.put(Draft("content://a/1".toUri(), brighter.with(Adjustment.CONTRAST, it), editedAt = it.toLong())) }
+        store.await { it.singleOrNull()?.editedAt == 99L }
+        delay(100)
+        assertEquals(99, store.drafts.value!!.single().edits[Adjustment.CONTRAST])
+    }
+
     private suspend fun DraftStore.await(condition: (List<Draft>) -> Boolean): List<Draft> =
         withTimeout(TIMEOUT) { drafts.filterNotNull().first(condition) }
 

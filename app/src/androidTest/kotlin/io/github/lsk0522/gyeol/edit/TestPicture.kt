@@ -42,6 +42,8 @@ fun Bitmap.pixels() = IntArray(width * height).also { getPixels(it, 0, width, 0,
 class Difference(one: Bitmap, other: Bitmap) {
     val most: Int
     val average: Float
+    private val width = one.width
+    private var where = 0
 
     init {
         check(one.width == other.width && one.height == other.height) {
@@ -53,12 +55,15 @@ class Difference(one: Bitmap, other: Bitmap) {
         var sum = 0L
         for (i in a.indices) for (shift in intArrayOf(0, 8, 16)) {
             val difference = abs((a[i] shr shift and 0xFF) - (b[i] shr shift and 0xFF))
-            most = maxOf(most, difference)
+            if (difference > most) {
+                most = difference
+                where = i
+            }
             sum += difference
         }
         this.most = most
         average = sum / (3f * a.size)
     }
 
-    override fun toString() = "at most $most, on average $average"
+    override fun toString() = "at most $most at (${where % width}, ${where / width}) of $width, on average $average"
 }

@@ -71,7 +71,12 @@ private const val HOLD_FOR_ORIGINAL = 220L
 /** The photo as edited. In the crop panel, all of it with a frame around what is kept. */
 @Composable
 internal fun EditorPreview(
-    session: EditorSession, panel: Panel, picksGrey: Boolean, onPicked: () -> Unit, modifier: Modifier,
+    session: EditorSession,
+    panel: Panel,
+    picksGrey: Boolean,
+    onPicked: () -> Unit,
+    onForget: () -> Unit,
+    modifier: Modifier,
 ) {
     val colors = LocalColors.current
     val surroundings = if (colors.isDark) colors.bar else colors.page
@@ -81,7 +86,7 @@ internal fun EditorPreview(
         val failed = preview?.hasFailed?.collectAsState()?.value == true
         when {
             session.isUnreadable -> Problem(R.string.viewer_failed) {
-                TextKey(stringResource(R.string.edit_forget), session::forget)
+                TextKey(stringResource(R.string.edit_forget), onForget)
             }
             failed -> Problem(R.string.edit_failed)
             photo == null || preview == null -> QuickPhoto(session, surroundings)

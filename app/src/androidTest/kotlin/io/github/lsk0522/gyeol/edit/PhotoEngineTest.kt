@@ -8,17 +8,23 @@ import android.graphics.Gainmap
 import android.graphics.PixelFormat
 import android.media.ImageReader
 import android.os.SystemClock
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.core.graphics.scale
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import io.github.lsk0522.gyeol.core.edit.Adjustment
+import io.github.lsk0522.gyeol.core.edit.ColorCube
 import io.github.lsk0522.gyeol.core.edit.Crop
 import io.github.lsk0522.gyeol.core.edit.CropRatio
 import io.github.lsk0522.gyeol.core.edit.CurveChannel
 import io.github.lsk0522.gyeol.core.edit.CurvePoint
 import io.github.lsk0522.gyeol.core.edit.Edits
+import io.github.lsk0522.gyeol.core.edit.Filter
+import io.github.lsk0522.gyeol.core.edit.GlowStyle
+import io.github.lsk0522.gyeol.core.edit.LookChoice
+import io.github.lsk0522.gyeol.core.edit.placement
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import kotlin.math.abs
 import kotlin.math.pow
@@ -36,7 +42,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PhotoEngineTest {
     private val resources = ApplicationProvider.getApplicationContext<Context>().resources
-    private val engine = PhotoEngine(resources)
+    private val engine = PhotoEngine(resources, ::colorFile)
     private val picture = drawTestPicture(900, 600)
     private val photo = EditablePhoto(picture, 900, 600)
 
@@ -51,6 +57,25 @@ class PhotoEngineTest {
             val bent = edits.curves[CurveChannel.BLUE].add(128)
             edits.with(edits.curves.with(CurveChannel.BLUE, bent.move(1, CurvePoint(128, 150))))
         }
+
+    /** Something of every expert tool. */
+    private val expert = Edits()
+        .with(
+            Adjustment.ZONE_DARKS to 30, Adjustment.CURVE_SATURATION to -40,
+            Adjustment.MIX_ORANGE_SATURATION to 50, Adjustment.MIX_BLUE_HUE to -40,
+            Adjustment.GRADE_SHADOWS_HUE to 220, Adjustment.GRADE_SHADOWS_STRENGTH to 40,
+            Adjustment.PRIMARY_RED_HUE to 20, Adjustment.VIGNETTE to -60, Adjustment.GRAIN to 50,
+            Adjustment.GLOW to 60, Adjustment.GLOW_STYLE to GlowStyle.STAR.ordinal,
+            Adjustment.WARP_VERTICAL to 40, Adjustment.WARP_DISTORTION to 25, Adjustment.WARP_ROTATE to 20,
+            Adjustment.DEFRINGE_PURPLE to 50,
+        )
+        .withFilter(LookChoice(Filter.FADED_FILM.id, 70))
+        .withProfile(LookChoice(SWAPPED, 50))
+
+    /** Red becomes blue and blue becomes red. */
+    private fun colorFile(id: String): ColorCube? = if (id != SWAPPED) null else ColorCube.parse(
+        "LUT_3D_SIZE 2\n" + List(8) { "${it shr 2} ${it shr 1 and 1} ${it and 1}" }.joinToString("\n"),
+    )
 
     private fun render(edits: Edits, of: EditablePhoto = photo, scale: Float = 1f, with: PhotoEngine = engine) =
         runBlocking { with.render(of, edits, scale) }
@@ -74,7 +99,7 @@ class PhotoEngineTest {
     @Test
     fun partsMeetWithoutASeam() {
         val whole = render(rich)
-        val inParts = render(rich, with = PhotoEngine(resources, maxPart = 256))
+        val inParts = render(rich, with = PhotoEngine(resources, ::colorFile, maxPart = 256))
         val difference = Difference(whole, inParts)
         assertTrue("$difference", difference.most <= 3 && difference.average < 0.2f)
     }
@@ -83,9 +108,28 @@ class PhotoEngineTest {
     fun aCroppedAndTurnedPhotoHasNoSeamsEither() {
         val crop = Crop().withRatio(CropRatio.FOUR_FIVE, 900, 600).straightened(73, 900, 600).turned(right = true)
         val whole = render(rich.with(crop))
-        val difference = Difference(whole, render(rich.with(crop), with = PhotoEngine(resources, maxPart = 256)))
+        val difference = Difference(whole, render(rich.with(crop), with = PhotoEngine(resources, ::colorFile, maxPart = 256)))
         assertEquals(crop.resultSize(900, 600), whole.width to whole.height)
         assertTrue("$difference", difference.most <= 4 && difference.average < 0.3f)
+    }
+
+    @Test
+    fun expertToolsHaveNoSeamsEither() {
+        val whole = render(expert)
+        val difference = Difference(whole, render(expert, with = PhotoEngine(resources, ::colorFile, maxPart = 256)))
+        assertTrue("$difference", difference.most <= 4 && difference.average < 0.3f)
+    }
+
+    @Test
+    fun aColorFileChangesTheColours() {
+        val red = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(200, 90, 20)) }
+        val result = render(Edits().withProfile(LookChoice(SWAPPED)), EditablePhoto(red, 64, 64)).getPixel(32, 32)
+        assertEquals(20f, Color.red(result).toFloat(), 2f)
+        assertEquals(90f, Color.green(result).toFloat(), 2f)
+        assertEquals(200f, Color.blue(result).toFloat(), 2f)
+        // One that was removed changes nothing.
+        val without = render(Edits().withProfile(LookChoice("lut-gone")), EditablePhoto(red, 64, 64)).getPixel(32, 32)
+        assertEquals(200f, Color.red(without).toFloat(), 2f)
     }
 
     @Test
@@ -108,29 +152,47 @@ class PhotoEngineTest {
 
     /** What is saved has to be what was seen. */
     @Test
-    fun thePreviewShowsWhatIsSaved() = runBlocking {
+    fun thePreviewShowsWhatIsSaved() {
         val crop = Crop().withRatio(CropRatio.SQUARE, 900, 600).straightened(30, 900, 600)
-        val edits = rich.with(crop)
-        val (width, height) = crop.resultSize(900, 600)
+        for (edits in listOf(rich.with(crop), expert)) {
+            val difference = Difference(preview(edits), render(edits))
+            assertTrue("$difference", difference.most <= 3 && difference.average < 0.5f)
+        }
+    }
+
+    @Test
+    fun theLoupeLiesOnTopOfThePreview() {
+        val plain = preview(Edits())
+        // The place that is seen larger is the middle of the photo, and its corners are round.
+        val loupe = Loupe(Offset(0.5f, 0.5f), Rect(20f, 30f, 140f, 150f), 3f, 60f)
+        val seen = preview(Edits(), loupe)
+        assertEquals(plain.getPixel(21, 31), seen.getPixel(21, 31))
+        assertEquals(plain.getPixel(300, 90), seen.getPixel(300, 90))
+        fun near(one: Int, other: Int) = listOf(0, 8, 16).all { abs((one shr it and 0xFF) - (other shr it and 0xFF)) < 12 }
+        assertTrue(near(plain.getPixel(450 - 10, 300), seen.getPixel(80 - 30, 90)))
+        assertTrue(near(plain.getPixel(450 + 10, 300), seen.getPixel(80 + 30, 90)))
+    }
+
+    private fun preview(edits: Edits, loupe: Loupe? = null): Bitmap = runBlocking {
+        val (width, height) = edits.crop.resultSize(900, 600)
         val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
-        val preview = PhotoPreview(resources, photo)
+        val preview = PhotoPreview(resources, photo, ::colorFile)
         try {
             val started = SystemClock.elapsedRealtime()
             preview.attach(reader.surface, width, height)
-            preview.show(Look(edits, crop.placement(900, 600), Rect(0f, 0f, width.toFloat(), height.toFloat())))
+            val area = Rect(0f, 0f, width.toFloat(), height.toFloat())
+            preview.show(Look(edits, edits.placement(900, 600), width, height, area, loupe = loupe))
             // Measuring comes last, after the picture was drawn with everything.
             withTimeout(20_000) { preview.histogram.first { it != null } }
             println("The preview was complete after ${SystemClock.elapsedRealtime() - started} ms")
-            val seen = checkNotNull(reader.acquireLatestImage()).use { image ->
+            checkNotNull(reader.acquireLatestImage()).use { image ->
                 val plane = image.planes[0]
                 Bitmap.createBitmap(plane.rowStride / plane.pixelStride, height, Bitmap.Config.ARGB_8888)
                     .apply { copyPixelsFromBuffer(plane.buffer) }
                     .let { Bitmap.createBitmap(it, 0, 0, width, height) }
             }
-            val difference = Difference(seen, render(edits))
-            assertTrue("$difference", difference.most <= 3 && difference.average < 0.5f)
         } finally {
-            preview.detach()
+            preview.detach(reader.surface)
             preview.close()
             reader.close()
         }
@@ -200,4 +262,8 @@ class PhotoEngineTest {
 
     private fun flat(level: Int) =
         Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(level, level, level)) }
+
+    private companion object {
+        const val SWAPPED = "lut-swapped"
+    }
 }

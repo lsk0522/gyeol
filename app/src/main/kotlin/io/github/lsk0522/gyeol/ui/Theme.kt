@@ -30,6 +30,8 @@ data class GyeolColors(
     /** Behind lists, whose groups are drawn in [cell]. */
     val page: Color,
     val cell: Color,
+    /** Like [page], for what slides up over a photo. */
+    val sheet: Color,
     /** Search fields and other places to type in. */
     val field: Color,
     val line: Color,
@@ -47,6 +49,7 @@ val LightColors = GyeolColors(
     bar = Color.White,
     page = Color(0xFFF2F2F5),
     cell = Color.White,
+    sheet = Color(0xFFF2F2F5),
     field = Color(0xFFE6E6EA),
     line = Color(0xFFD3D3D8),
     ink = Color(0xFF0B0B0D),
@@ -62,6 +65,7 @@ val DarkColors = GyeolColors(
     bar = Color(0xFF0E0E10),
     page = Color.Black,
     cell = Color(0xFF1B1B1E),
+    sheet = Color(0xFF111113),
     field = Color(0xFF29292E),
     line = Color(0xFF35353A),
     ink = Color.White,

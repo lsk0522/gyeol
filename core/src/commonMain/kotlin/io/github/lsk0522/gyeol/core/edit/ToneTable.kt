@@ -1,5 +1,7 @@
 package io.github.lsk0522.gyeol.core.edit
 
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.pow
 
 /**
@@ -19,9 +21,10 @@ class ToneTable(edits: Edits) {
         val contrast = edits.amount(Adjustment.CONTRAST)
         val whites = edits.amount(Adjustment.WHITES)
         val blacks = edits.amount(Adjustment.BLACKS)
+        val zones = zones(edits)
         for (i in 0 until SIZE) {
             val step = i / (SIZE - 1f)
-            val tone = edits.curves.all(ends(contrasted(step, contrast), whites, blacks))
+            val tone = edits.curves.all(zones(ends(contrasted(step, contrast), whites, blacks)))
             values[i * 4] = edits.curves.red(tone)
             values[i * 4 + 1] = edits.curves.green(tone)
             values[i * 4 + 2] = edits.curves.blue(tone)
@@ -39,6 +42,45 @@ class ToneTable(edits: Edits) {
         /** Bends around the middle and leaves black and white where they are. */
         private fun contrasted(value: Float, amount: Float): Float =
             value + 0.95f * amount * value * (1 - value) * (2 * value - 1)
+
+        /** The four regions, from dark to bright. A brighter place never ends up darker than a darker one. */
+        private fun zones(edits: Edits): (Float) -> Float {
+            val amounts = Zones.map { (adjustment, _) -> edits.amount(adjustment) }
+            if (amounts.all { it == 0f }) return { it }
+            var highest = 0f
+            val steps = FloatArray(SIZE) { i ->
+                val value = i / (SIZE - 1f)
+                val moved = Zones.indices.fold(value) { sum, zone ->
+                    sum + ZONE_REACH * amounts[zone] * Zones[zone].second(value)
+                }
+                highest = maxOf(highest, moved)
+                highest.coerceAtMost(1f)
+            }
+            return { value ->
+                val at = value * (SIZE - 1)
+                val low = at.toInt().coerceIn(0, SIZE - 2)
+                steps[low] + (steps[low + 1] - steps[low]) * (at - low)
+            }
+        }
+
+        private const val ZONE_REACH = 0.1f
+
+        private val Zones = listOf(
+            Adjustment.ZONE_SHADOWS to bump(0f, 0.2f, 0.5f),
+            Adjustment.ZONE_DARKS to bump(0.05f, 0.35f, 0.7f),
+            Adjustment.ZONE_LIGHTS to bump(0.3f, 0.65f, 0.95f),
+            Adjustment.ZONE_HIGHLIGHTS to bump(0.5f, 0.8f, 1f),
+        )
+
+        /** 1 at [top], and smoothly down to 0 at both ends. */
+        private fun bump(low: Float, top: Float, high: Float): (Float) -> Float = { value ->
+            if (value <= low || value >= high) {
+                0f
+            } else {
+                val away = if (value < top) (top - value) / (top - low) else (value - top) / (high - top)
+                cos(away * PI.toFloat() / 2).pow(2)
+            }
+        }
 
         /** Moves white and black themselves. */
         private fun ends(value: Float, whites: Float, blacks: Float): Float =

@@ -7,6 +7,8 @@ uniform vec4 area;       // where the region is on the screen, 0 to 1: left, top
 uniform vec3 background;
 uniform bool isWide;     // Display P3 instead of sRGB
 uniform bool warnings;   // marks burnt out places red and black ones blue
+uniform float corner;    // how round the corners are in pixels, for what lies on top of something else
+uniform vec2 shape;      // the size of that in pixels
 in vec2 place;
 out vec4 color;
 
@@ -29,5 +31,10 @@ void main() {
     if (isWide) value = clamp(toValue(wideToScreen * toLight(value)), 0.0, 1.0);
     if (warnings && high > 254.5 / 255.0) value = vec3(1.0, 0.18, 0.18);
     if (warnings && high < 1.5 / 255.0) value = vec3(0.2, 0.45, 1.0);
-    color = vec4(mix(background, value, max(beyond.x, beyond.y) > 0.0 ? 0.0 : found.a), 1.0);
+    float covers = 1.0;
+    if (corner > 0.0) {
+        vec2 outwards = abs(place - 0.5) * shape - (0.5 * shape - corner);
+        covers = clamp(corner + 0.5 - length(max(outwards, 0.0)), 0.0, 1.0);
+    }
+    color = vec4(mix(background, value, max(beyond.x, beyond.y) > 0.0 ? 0.0 : found.a), covers);
 }

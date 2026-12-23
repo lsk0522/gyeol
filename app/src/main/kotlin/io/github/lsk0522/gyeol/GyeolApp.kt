@@ -8,10 +8,13 @@ import io.github.lsk0522.gyeol.auto.BatchSaver
 import io.github.lsk0522.gyeol.auto.PhotoReader
 import io.github.lsk0522.gyeol.auto.SavingService
 import io.github.lsk0522.gyeol.auto.SceneModels
+import io.github.lsk0522.gyeol.edit.ColorFileStore
 import io.github.lsk0522.gyeol.edit.DraftStore
 import io.github.lsk0522.gyeol.edit.EditorTools
+import io.github.lsk0522.gyeol.edit.HistoryStore
 import io.github.lsk0522.gyeol.edit.PhotoEngine
 import io.github.lsk0522.gyeol.edit.PhotoSaver
+import io.github.lsk0522.gyeol.edit.PresetStore
 import io.github.lsk0522.gyeol.library.LibraryStore
 import io.github.lsk0522.gyeol.library.Thumbnails
 import io.github.lsk0522.gyeol.settings.SettingsStore
@@ -36,9 +39,16 @@ class GyeolApp : Application() {
     }
     val thumbnails by lazy { Thumbnails(this) }
     val drafts by lazy { DraftStore(File(filesDir, "drafts"), scope) }
-    val photoEngine by lazy { PhotoEngine(resources) }
+    private val colorFiles by lazy { ColorFileStore(File(filesDir, "colors"), scope) }
+    val presets by lazy { PresetStore(File(filesDir, "presets.txt"), colorFiles, scope) }
+    val photoEngine by lazy { PhotoEngine(resources, colorFiles::cube) }
     val photoSaver by lazy { PhotoSaver(this, photoEngine) }
-    val editorTools by lazy { EditorTools(contentResolver, resources, drafts, photoEngine, photoSaver) }
+    val editorTools by lazy {
+        EditorTools(
+            contentResolver, resources, drafts, photoEngine, photoSaver,
+            HistoryStore(File(filesDir, "history"), scope), presets, colorFiles,
+        )
+    }
     val batchSaver by lazy {
         BatchSaver(
             scope,

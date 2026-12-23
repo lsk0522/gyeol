@@ -8,11 +8,32 @@ import kotlin.math.sin
 
 /**
  * Maps a place in the result to a place in the photo, both from 0 to 1 with the origin at the top left:
- * `x' = a x + b y + c`, `y' = d x + e y + f`.
+ * `x' = (a x + b y + c) / (g x + h y + 1)`, `y' = (d x + e y + f) / (g x + h y + 1)`.
+ *
+ * @property bend how much the lens bent straight lines, applied last. See [bent].
+ * @property aspect width of the photo divided by its height, for [bend]
  */
-data class Placement(val a: Float, val b: Float, val c: Float, val d: Float, val e: Float, val f: Float) {
-    fun x(x: Float, y: Float) = a * x + b * y + c
-    fun y(x: Float, y: Float) = d * x + e * y + f
+data class Placement(
+    val a: Float, val b: Float, val c: Float, val d: Float, val e: Float, val f: Float,
+    val g: Float = 0f, val h: Float = 0f, val bend: Float = 0f, val aspect: Float = 1f,
+) {
+    /** Whether straight lines and sizes stay in proportion, so it can be drawn as a plain cut and turn. */
+    val isFlat: Boolean get() = g == 0f && h == 0f && bend == 0f
+
+    fun x(x: Float, y: Float): Float = straightX(x, y).let { bent(it, straightY(x, y), it) }
+    fun y(x: Float, y: Float): Float = straightY(x, y).let { bent(straightX(x, y), it, it) }
+
+    private fun straightX(x: Float, y: Float) = (a * x + b * y + c) / (g * x + h * y + 1)
+    private fun straightY(x: Float, y: Float) = (d * x + e * y + f) / (g * x + h * y + 1)
+
+    /** Moves [value], which is [x] or [y], away from the middle by the square of its distance. Corners are 1 away. */
+    private fun bent(x: Float, y: Float, value: Float): Float {
+        if (bend == 0f) return value
+        val across = (x - 0.5f) * aspect
+        val down = y - 0.5f
+        val distance = (across * across + down * down) * 4 / (aspect * aspect + 1)
+        return 0.5f + (value - 0.5f) * (1 + bend * distance)
+    }
 }
 
 /** A corner or side of the crop frame: -1 is left or top, 1 is right or bottom, 0 is neither. */
@@ -109,6 +130,18 @@ data class Crop(
     }
 
     private val isCentered get() = abs(x) < 1e-4f && abs(y) < 1e-4f
+
+    /** The same crop for a photo of another shape, as far as it fits there. */
+    fun fittedTo(photoWidth: Int, photoHeight: Int): Crop {
+        val (width, height) = resultSize(photoWidth, photoHeight)
+        val (turnedWidth, turnedHeight) = turnedSize(photoWidth, photoHeight)
+        val keepsShape = ratio == CropRatio.FREE ||
+            abs(width / (height * ratio.of(turnedWidth, turnedHeight)) - 1) < 0.02f
+        if (!keepsShape) return withRatio(ratio, photoWidth, photoHeight)
+        if (largestScale(photoWidth, photoHeight) > 0.999f) return this
+        val middle = copy(x = 0f, y = 0f)
+        return middle.scaled(minOf(1f, middle.largestScale(photoWidth, photoHeight)))
+    }
 
     /** The largest frame with this ratio, in the middle. */
     fun withRatio(ratio: CropRatio, photoWidth: Int, photoHeight: Int): Crop {

@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -184,6 +185,16 @@ fun Modifier.pressShade(touch: Touch): Modifier {
     val focused by touch.interaction.collectIsFocusedAsState()
     val ink = LocalColors.current.ink
     return drawBehind { drawRect(ink, alpha = PRESS_SHADE * if (focused) 1f else touch.shade) }
+}
+
+/** Like [pressShade], on top of a picture. */
+@Composable
+fun Modifier.pressOver(touch: Touch): Modifier {
+    val ink = LocalColors.current.ink
+    return drawWithContent {
+        drawContent()
+        drawRect(ink, alpha = PRESS_SHADE * touch.shade)
+    }
 }
 
 @Composable

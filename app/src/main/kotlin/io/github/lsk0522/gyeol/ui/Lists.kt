@@ -166,6 +166,36 @@ fun LinkArrow() = Icon(R.drawable.ic_caret_right, size = 17.dp, color = LocalCol
 
 @Composable
 fun SwitchRow(title: String, checked: Boolean, @DrawableRes icon: Int? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    val touch = rememberSwitchTouch(checked)
+    ListRow(title, Modifier.switches(checked, touch, enabled, onChange), icon, enabled) { Switch(checked, touch) }
+}
+
+/** A switch between sliders, without a [Group] around it. [middle] can hold what goes with it. */
+@Composable
+fun SwitchLine(
+    title: String, checked: Boolean, onChange: (Boolean) -> Unit, @DrawableRes icon: Int? = null,
+    middle: @Composable () -> Unit = {},
+) {
+    val touch = rememberSwitchTouch(checked)
+    Row(
+        Modifier.fillMaxWidth().switches(checked, touch, true, onChange).heightIn(min = 48.dp).padding(horizontal = SideSpace),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(icon, size = 22.dp, color = LocalColors.current.tint)
+        Text(title, Modifier.weight(1f), size = 15.5.sp, maxLines = 2)
+        middle()
+        Switch(checked, touch)
+    }
+}
+
+@Composable
+private fun Modifier.switches(checked: Boolean, touch: Touch, enabled: Boolean, onChange: (Boolean) -> Unit) =
+    toggleable(checked, touch.interaction, null, enabled, Role.Switch, onChange).pressedRow(touch)
+
+/** Vibrates once the switch has reached its other side. */
+@Composable
+private fun rememberSwitchTouch(checked: Boolean): Touch {
     val touch = rememberTouch(vibrates = false)
     val haptics = rememberHaptics()
     var shown by remember { mutableStateOf(checked) }
@@ -174,13 +204,10 @@ fun SwitchRow(title: String, checked: Boolean, @DrawableRes icon: Int? = null, e
         if (shown != checked) haptics.toggle(checked)
         shown = checked
     }
-    val look = Modifier
-        .toggleable(checked, touch.interaction, null, enabled, Role.Switch, onChange)
-        .pressedRow(touch)
-    ListRow(title, look, icon, enabled) { Switch(checked, touch) }
+    return touch
 }
 
-/** The moving part of a [SwitchRow]. The whole row takes the touch. */
+/** The moving part of a switch. The whole row takes the touch. */
 @Composable
 private fun Switch(checked: Boolean, touch: Touch) {
     val colors = LocalColors.current

@@ -22,10 +22,16 @@ import androidx.compose.ui.unit.sp
  * A few short choices side by side, one of them on. [selected] is null when none of them fits.
  *
  * @param fills whether they take up all of the width
+ * @param isSmall whether they share a line with something else
  */
 @Composable
 fun <T> Segments(
-    options: List<T>, selected: T?, name: @Composable (T) -> String, fills: Boolean = false, onSelect: (T) -> Unit,
+    options: List<T>,
+    selected: T?,
+    name: @Composable (T) -> String,
+    fills: Boolean = false,
+    isSmall: Boolean = false,
+    onSelect: (T) -> Unit,
 ) {
     val colors = LocalColors.current
     val shape = RoundedCornerShape(8.dp)
@@ -45,12 +51,12 @@ fun <T> Segments(
                     .background(if (!on) Color.Transparent else if (colors.isDark) colors.faint else colors.cell)
                     .pressShade(touch)
                     .heightIn(min = 34.dp)
-                    .padding(horizontal = if (fills) 4.dp else 13.dp, vertical = 5.dp),
+                    .padding(horizontal = if (fills) 4.dp else if (isSmall) 7.dp else 13.dp, vertical = 5.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     name(option),
-                    size = 14.5.sp,
+                    size = if (isSmall) 13.sp else 14.5.sp,
                     weight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (on) colors.tint else colors.ink,
                     maxLines = 1,

@@ -5,9 +5,14 @@ import androidx.compose.foundation.AndroidEmbeddedExternalSurface
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +22,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,10 +41,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -47,22 +59,32 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.edit.Crop
-import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Histogram
+import io.github.lsk0522.gyeol.core.edit.HueBand
+import io.github.lsk0522.gyeol.core.edit.PickedColor
 import io.github.lsk0522.gyeol.core.edit.Picture
 import io.github.lsk0522.gyeol.core.edit.Placement
+import io.github.lsk0522.gyeol.core.edit.Vectorscope
 import io.github.lsk0522.gyeol.core.edit.WhiteBalance
+import io.github.lsk0522.gyeol.core.edit.placement
+import io.github.lsk0522.gyeol.core.edit.placementOfAll
+import io.github.lsk0522.gyeol.core.edit.whenPicked
 import io.github.lsk0522.gyeol.edit.EditorSession
 import io.github.lsk0522.gyeol.edit.Look
+import io.github.lsk0522.gyeol.edit.Loupe
 import io.github.lsk0522.gyeol.edit.PhotoPreview
+import io.github.lsk0522.gyeol.edit.Region
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import io.github.lsk0522.gyeol.library.loadPhoto
+import kotlin.math.ln
+import kotlin.math.roundToInt
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** A finger that stays this long wants to see the original, not to tap. */
@@ -72,9 +94,7 @@ private const val HOLD_FOR_ORIGINAL = 220L
 @Composable
 internal fun EditorPreview(
     session: EditorSession,
-    panel: Panel,
-    picksGrey: Boolean,
-    onPicked: () -> Unit,
+    state: EditorState,
     onForget: () -> Unit,
     modifier: Modifier,
 ) {
@@ -90,7 +110,7 @@ internal fun EditorPreview(
             }
             failed -> Problem(R.string.edit_failed)
             photo == null || preview == null -> QuickPhoto(session, surroundings)
-            else -> LivePhoto(session, photo, preview, panel, picksGrey, onPicked, surroundings)
+            else -> LivePhoto(session, photo, preview, state, surroundings)
         }
     }
 }
@@ -120,16 +140,31 @@ private fun QuickPhoto(session: EditorSession, surroundings: Color) {
     }
 }
 
+/** What [preview] draws, with a stand-in until it does. */
+@Composable
+internal fun PreviewSurface(session: EditorSession, preview: PhotoPreview, surroundings: Color) {
+    AndroidEmbeddedExternalSurface(Modifier.fillMaxSize()) {
+        onSurface { surface, startWidth, startHeight ->
+            preview.attach(surface, startWidth, startHeight)
+            surface.onChanged { newWidth, newHeight -> preview.resize(newWidth, newHeight) }
+            surface.onDestroyed { preview.detach(surface) }
+        }
+    }
+    if (!preview.isReady.collectAsState().value) QuickPhoto(session, surroundings)
+}
+
+/** Red, green and blue as the renderer takes them. */
+internal val Color.parts: Triple<Float, Float, Float> get() = Triple(red, green, blue)
+
 @Composable
 private fun LivePhoto(
-    session: EditorSession, photo: EditablePhoto, preview: PhotoPreview, panel: Panel,
-    picksGrey: Boolean, onPicked: () -> Unit, surroundings: Color,
+    session: EditorSession, photo: EditablePhoto, preview: PhotoPreview, state: EditorState, surroundings: Color,
 ) {
     val edits = session.edits
     val crop = edits.crop
+    val panel = state.panel
     val crops = panel == Panel.CROP
     val scope = rememberCoroutineScope()
-    val haptics = rememberHaptics()
     val density = LocalDensity.current
     val cropView = remember(session) { CropView(scope) }
     var view by remember { mutableStateOf(IntSize.Zero) }
@@ -145,26 +180,29 @@ private fun LivePhoto(
         else -> zoom.area(shape, view.toSize())
     }
     val placement =
-        if (crops) crop.placementOfAll(photo.width, photo.height) else crop.placement(photo.width, photo.height)
+        if (crops) edits.placementOfAll(photo.width, photo.height) else edits.placement(photo.width, photo.height)
+    val (seenWidth, seenHeight) = if (crops) crop.turnedSize(photo.width, photo.height) else width to height
+    val loupe = if (panel != Panel.LENS || view == IntSize.Zero) null else with(density) {
+        val edge = LoupeSize.toPx().roundToInt().toFloat()
+        val rim = 10.dp.toPx().roundToInt()
+        Loupe(state.loupe, Rect(Offset(view.width - rim - edge, rim.toFloat()), Size(edge, edge)), LOUPE_SCALE, 8.dp.toPx())
+    }
     val look = Look(
-        edits = if (showsOriginal) Edits().with(crop) else edits,
+        edits = if (showsOriginal) edits.framing() else edits,
         placement = placement,
+        width = seenWidth,
+        height = seenHeight,
         area = area,
         showsSurroundings = crops,
-        background = Triple(surroundings.red, surroundings.green, surroundings.blue),
+        frame = if (crops) crop.frame else Region.All,
+        background = surroundings.parts,
         warnings = warnings && !showsOriginal,
+        loupe = loupe,
     )
     if (view != IntSize.Zero) SideEffect { preview.show(look) }
 
     Box(Modifier.fillMaxSize().onSizeChanged { view = it }) {
-        AndroidEmbeddedExternalSurface(Modifier.fillMaxSize()) {
-            onSurface { surface, startWidth, startHeight ->
-                preview.attach(surface, startWidth, startHeight)
-                surface.onChanged { newWidth, newHeight -> preview.resize(newWidth, newHeight) }
-                surface.onDestroyed { preview.detach() }
-            }
-        }
-        if (!preview.isReady.collectAsState().value) QuickPhoto(session, surroundings)
+        PreviewSurface(session, preview, surroundings)
         if (crops) {
             if (view != IntSize.Zero) {
                 CropFrame(
@@ -175,64 +213,209 @@ private fun LivePhoto(
             return@Box
         }
 
-        val latest = rememberUpdatedState(Spot(area, placement, shape))
-        val picks = rememberUpdatedState(picksGrey)
-        val description = stringResource(R.string.edit_photo)
-        Spacer(
-            Modifier
-                .fillMaxSize()
-                .semantics { contentDescription = description }
-                .pointerInput(session, zoom) {
-                    detectTapGestures(
-                        onDoubleTap = { if (!picks.value) zoom.toggle(latest.value.shape, size.toSize(), it) },
-                        onPress = {
-                            if (picks.value) return@detectTapGestures
-                            if (withTimeoutOrNull(HOLD_FOR_ORIGINAL) { tryAwaitRelease() } != null) {
-                                return@detectTapGestures
-                            }
-                            haptics.grab()
-                            showsOriginal = true
-                            try {
-                                tryAwaitRelease()
-                            } finally {
-                                showsOriginal = false
-                            }
-                            haptics.drop()
-                        },
-                        onTap = { at ->
-                            val color = if (picks.value) latest.value.colorAt(at, photo.picture) else null
-                            if (color != null) {
-                                haptics.step()
-                                val (red, green, blue) = color
-                                session.apply(session.edits.with(WhiteBalance.thatMakesGrey(red, green, blue)))
-                                onPicked()
-                            }
-                        },
-                    )
-                }
-                .zoomedBy(zoom) { latest.value.shape },
-        )
-        if (picksGrey) {
-            Label(stringResource(R.string.balance_hint), onPhoto = true, Modifier.align(Alignment.BottomCenter))
-        } else {
-            val onPhoto = area.bottom > view.height - with(density) { 36.dp.toPx() }
-            Label(stringResource(R.string.edit_original), onPhoto, Modifier.align(Alignment.BottomEnd))
+        if (panel == Panel.WARP) Grid(area)
+        var rub by remember { mutableStateOf<Rub?>(null) }
+        PhotoTouch(session, photo, state, zoom, Spot(area, placement, shape), { showsOriginal = it }) { rub = it }
+        PhotoHint(state, isUnderPhoto = area.bottom <= view.height - with(density) { 36.dp.toPx() })
+        rub?.let { RubMark(it, session) }
+        if (loupe != null) LoupeFrame(Modifier.align(Alignment.TopEnd).padding(10.dp))
+        if (panel != Panel.CURVE && panel != Panel.ZONES && panel != Panel.LENS && panel != Panel.WARP) {
+            Distribution(preview, state, warnings, { warnings = it }, Modifier.align(Alignment.TopEnd).padding(10.dp))
         }
-        if (panel != Panel.CURVE) {
-            preview.histogram.collectAsState().value?.let {
-                HistogramKey(it, warnings, { on -> warnings = on }, Modifier.align(Alignment.TopEnd).padding(10.dp))
+    }
+}
+
+/** A finger that changes the colour it is on. [band] is null where the photo has no colour. */
+private data class Rub(val at: Offset, val band: HueBand?, val value: MixValue)
+
+/** Everything that fingers can do on the photo. */
+@Composable
+private fun PhotoTouch(
+    session: EditorSession, photo: EditablePhoto, state: EditorState, zoom: Zoom, spot: Spot,
+    onOriginal: (Boolean) -> Unit, onRub: (Rub?) -> Unit,
+) {
+    val haptics = rememberHaptics()
+    val latest = rememberUpdatedState(spot)
+    val description = stringResource(R.string.edit_photo)
+    val rubs = state.panel == Panel.MIX && state.rubs
+    val picks = state.picks
+    val tap = rememberUpdatedState { at: Offset ->
+        val color = if (picks == null) null else latest.value.colorAt(at, photo.picture)
+        when {
+            color != null && picks == Picks.GREY -> {
+                val (red, green, blue) = color
+                session.apply(session.edits.with(WhiteBalance.thatMakesGrey(red, green, blue)))
+            }
+            color != null -> {
+                val (red, green, blue) = color
+                val edits = session.edits
+                val picked = PickedColor(edits.whenPicked(red, green, blue, session.tools.colorFiles::cube))
+                state.pickedColor = edits.pickedColors.size
+                session.apply(edits.with(edits.pickedColors + picked))
+            }
+            state.panel == Panel.LENS -> latest.value.placeOf(at)?.let { state.loupe = it }
+        }
+        if (color != null) {
+            haptics.step()
+            state.picks = null
+        }
+    }
+    // Without a double tap to wait for, a colour is picked at once.
+    val canHold = picks == null && !rubs
+    Spacer(
+        Modifier
+            .fillMaxSize()
+            .semantics { contentDescription = description }
+            .pointerInput(session, zoom, canHold) {
+                detectTapGestures(
+                    onDoubleTap = if (!canHold) null else { at -> zoom.toggle(latest.value.shape, size.toSize(), at) },
+                    onPress = {
+                        if (!canHold) return@detectTapGestures
+                        if (withTimeoutOrNull(HOLD_FOR_ORIGINAL) { tryAwaitRelease() } != null) {
+                            return@detectTapGestures
+                        }
+                        haptics.grab()
+                        onOriginal(true)
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            onOriginal(false)
+                        }
+                        haptics.drop()
+                    },
+                    onTap = { tap.value(it) },
+                )
+            }
+            .zoomedBy(zoom) { latest.value.shape }
+            .then(if (rubs) Modifier.rubbed(session, photo, state, latest, haptics, onRub) else Modifier),
+    )
+}
+
+/** One finger moving up or down changes the colour it started on. Two fingers still zoom. */
+private fun Modifier.rubbed(
+    session: EditorSession, photo: EditablePhoto, state: EditorState, spot: State<Spot>, haptics: Haptics, onRub: (Rub?) -> Unit,
+) = pointerInput(session) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val color = spot.value.colorAt(down.position, photo.picture) ?: return@awaitEachGesture
+        val start = awaitVerticalTouchSlopOrCancellation(down.id) { change, _ ->
+            if (currentEvent.changes.count { it.pressed } == 1) change.consume()
+        } ?: return@awaitEachGesture
+        val (red, green, blue) = color
+        // The colour as it was before it was mixed, or it could turn into its neighbour on the way.
+        val seen = session.edits.reset(Panel.MIX.adjustments).whenPicked(red, green, blue, session.tools.colorFiles::cube)
+        fun part(shift: Int) = (seen shr shift and 0xFF) / 255f
+        val band = HueBand.of(part(16), part(8), part(0))
+        if (band != null) state.band = band
+        haptics.grab()
+        val adjustment = band?.let(state.rubbed.of)
+        var exact = adjustment?.let { session.edits[it].toFloat() } ?: 0f
+        onRub(Rub(start.position, band, state.rubbed))
+        verticalDrag(start.id) {
+            if (adjustment != null) {
+                exact = (exact - (it.position.y - it.previousPosition.y) / (size.height * 0.5f) * 100).coerceIn(-100f, 100f)
+                val next = exact.roundToInt()
+                if (next == 0 && session.edits[adjustment] != 0) haptics.tick()
+                if (next != session.edits[adjustment]) session.change(session.edits.with(adjustment, next))
+            }
+            onRub(Rub(it.position, band, state.rubbed))
+            it.consume()
+        }
+        onRub(null)
+        haptics.drop()
+        session.commit()
+    }
+}
+
+/** Shows which colour is changing, next to the finger. */
+@Composable
+private fun RubMark(rub: Rub, session: EditorSession) {
+    val adjustment = rub.band?.let(rub.value.of)
+    val text = adjustment?.let { "${it.fullName()} ${it.format(session.edits[it])}" } ?: stringResource(R.string.mix_no_color)
+    Spacer(
+        Modifier.fillMaxSize().drawBehind {
+            drawCircle(Color.Black, 20.dp.toPx(), rub.at, 0.35f, Stroke(4.5.dp.toPx()))
+            drawCircle(Color.White, 20.dp.toPx(), rub.at, style = Stroke(2.5.dp.toPx()))
+        },
+    )
+    Layout({
+        Text(
+            text,
+            Modifier.background(Color(0xCC16161A), RoundedCornerShape(7.dp)).padding(horizontal = 9.dp, vertical = 5.dp),
+            size = 14.sp, color = Color.White, maxLines = 1,
+        )
+    }) { measurables, constraints ->
+        val label = measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            // Above the finger, which would hide it anywhere else.
+            val x = (rub.at.x - label.width / 2).coerceIn(0f, (constraints.maxWidth - label.width).coerceAtLeast(0).toFloat())
+            val y = (rub.at.y - 64.dp.toPx() - label.height).let { if (it < 0) rub.at.y + 48.dp.toPx() else it }
+            label.place(x.roundToInt(), y.roundToInt())
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.PhotoHint(state: EditorState, isUnderPhoto: Boolean) {
+    val hint = when {
+        state.picks == Picks.GREY -> R.string.balance_hint
+        state.picks == Picks.COLOR -> R.string.pick_hint
+        state.panel == Panel.MIX && state.rubs -> R.string.mix_rub_hint
+        else -> null
+    }
+    if (hint != null) {
+        Label(stringResource(hint), onPhoto = true, Modifier.align(Alignment.BottomCenter))
+    } else {
+        Label(stringResource(R.string.edit_original), !isUnderPhoto, Modifier.align(Alignment.BottomEnd))
+    }
+}
+
+/** Lines to compare walls and horizons with. */
+@Composable
+private fun Grid(area: Rect) = Spacer(
+    Modifier.fillMaxSize().drawBehind {
+        val step = maxOf(area.width, area.height) / GRID_PARTS
+        val line = 1.dp.toPx()
+        clipRect(area.left, area.top, area.right, area.bottom) {
+            for (way in 0..GRID_PARTS) {
+                val x = area.center.x + (way - GRID_PARTS / 2) * step
+                val y = area.center.y + (way - GRID_PARTS / 2) * step
+                drawLine(Color.White, Offset(x, area.top), Offset(x, area.bottom), line, alpha = 0.4f)
+                drawLine(Color.White, Offset(area.left, y), Offset(area.right, y), line, alpha = 0.4f)
             }
         }
+    },
+)
+
+private const val GRID_PARTS = 8
+
+/** How many pixels of the screen a pixel of the photo gets in the close-up. */
+private const val LOUPE_SCALE = 2f
+private val LoupeSize = 124.dp
+
+@Composable
+private fun LoupeFrame(modifier: Modifier) {
+    val description = stringResource(R.string.lens_loupe)
+    Box(
+        modifier.size(LoupeSize).border(2.dp, Color.White, RoundedCornerShape(8.dp)).semantics { contentDescription = description },
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        Text(
+            "200%", Modifier.padding(7.dp).background(Color(0x80000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+            size = 12.5.sp, color = Color.White,
+        )
     }
 }
 
 /** Where the picture is on the screen. */
 private class Spot(val area: Rect, val placement: Placement, val shape: Size) {
+    /** Where [at] lies in the picture, 0 to 1 each way. Null outside of it. */
+    fun placeOf(at: Offset): Offset? = if (!area.contains(at)) null
+    else Offset((at.x - area.left) / area.width, (at.y - area.top) / area.height)
+
     /** Red, green and blue of the original photo at [at], averaged over a few pixels. Null outside of the photo. */
     fun colorAt(at: Offset, picture: Picture): Triple<Float, Float, Float>? {
-        if (!area.contains(at)) return null
-        val x = (at.x - area.left) / area.width
-        val y = (at.y - area.top) / area.height
+        val (x, y) = placeOf(at) ?: return null
         val middleX = (placement.x(x, y) * picture.width).toInt()
         val middleY = (placement.y(x, y) * picture.height).toInt()
         val pixels = buildList {
@@ -256,6 +439,77 @@ private fun Label(text: String, onPhoto: Boolean, modifier: Modifier) {
         modifier.padding(8.dp).then(look).padding(horizontal = 7.dp, vertical = 3.dp),
         size = 13.5.sp, color = if (onPhoto) Color.White else LocalColors.current.muted,
     )
+}
+
+/** How bright the photo is, or in the colour tools which colours it has. */
+@Composable
+private fun Distribution(
+    preview: PhotoPreview, state: EditorState, warnings: Boolean, onWarnings: (Boolean) -> Unit, modifier: Modifier,
+) {
+    val isAboutColor = state.group == ToolGroup.COLOR
+    val showsScope = isAboutColor && (state.showsScope ?: (state.panel == Panel.PICK))
+    val histogram = preview.histogram.collectAsState().value ?: return
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (showsScope) preview.vectorscope.collectAsState().value?.let { Scope(it) }
+        else HistogramKey(histogram, warnings, onWarnings, Modifier)
+        if (isAboutColor) {
+            val touch = rememberTouch()
+            Text(
+                stringResource(if (showsScope) R.string.edit_show_histogram else R.string.edit_show_scope),
+                Modifier
+                    .touchable(touch) { state.showsScope = !showsScope }
+                    .shrinks(touch)
+                    .padding(top = 5.dp)
+                    .background(LocalColors.current.background.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+                    .pressShade(touch)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                size = 13.5.sp, color = LocalColors.current.tint, maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Each colour of the photo as a dot, in its direction from the middle and as far out as it is strong. */
+@Composable
+private fun Scope(scope: Vectorscope) {
+    val description = stringResource(R.string.edit_scope)
+    val dots = remember(scope) { scope.toImage() }
+    Spacer(
+        Modifier
+            .size(92.dp)
+            .semantics { contentDescription = description }
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color(0xFF16161A))
+            .drawBehind {
+                val rim = 4.dp.toPx()
+                val edge = (size.width - 2 * rim).roundToInt()
+                drawImage(
+                    dots, dstOffset = IntOffset(rim.roundToInt(), rim.roundToInt()), dstSize = IntSize(edge, edge),
+                    filterQuality = FilterQuality.Low,
+                )
+                drawCircle(Color.White, edge / 2f, alpha = 0.33f, style = Stroke(1.dp.toPx()))
+                drawLine(Color.White, Offset(center.x, rim), Offset(center.x, size.height - rim), 1.dp.toPx(), alpha = 0.2f)
+                drawLine(Color.White, Offset(rim, center.y), Offset(size.width - rim, center.y), 1.dp.toPx(), alpha = 0.2f)
+            },
+    )
+}
+
+/** Colours that occur often are bright. The steps are uneven, because greys outnumber everything else. */
+private fun Vectorscope.toImage(): ImageBitmap {
+    val most = ln(1f + counts.max())
+    val pixels = IntArray(counts.size) { place ->
+        val x = (place % Vectorscope.SIZE + 0.5f) / Vectorscope.SIZE * 2 - 1
+        val y = 1 - (place / Vectorscope.SIZE + 0.5f) / Vectorscope.SIZE * 2
+        // The other way round from how a colour got to its place.
+        val red = y * 1.4f
+        val blue = x * 1.7f
+        val green = -(0.2126f * red + 0.0722f * blue) / 0.7152f
+        val lift = maxOf(red, green, blue)
+        fun level(value: Float) = (0.35f + 0.65f * (1 + value - lift)).coerceIn(0f, 1f)
+        val color = Color(level(red), level(green), level(blue), if (most == 0f) 0f else (ln(1f + counts[place]) / most))
+        color.toArgb()
+    }
+    return Bitmap.createBitmap(pixels, Vectorscope.SIZE, Vectorscope.SIZE, Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
 private const val HISTOGRAM_COLUMNS = 64
@@ -297,3 +551,6 @@ private fun HistogramKey(histogram: Histogram, on: Boolean, onChange: (Boolean) 
 }
 
 private val HistogramColors = listOf(Color(0xFFFF5A52), Color(0xFF4FD66A), Color(0xFF4C8DFF))
+
+/** Where the kept part lies among all of the photo. */
+private val Crop.frame get() = Region(0.5f + x - width / 2, 0.5f + y - height / 2, width, height)

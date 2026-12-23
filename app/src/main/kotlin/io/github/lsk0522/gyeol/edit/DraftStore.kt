@@ -3,13 +3,11 @@ package io.github.lsk0522.gyeol.edit
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.util.AtomicFile
 import android.util.Log
 import androidx.core.net.toUri
 import io.github.lsk0522.gyeol.core.edit.Edits
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -106,28 +104,13 @@ class DraftStore(private val directory: File, private val scope: CoroutineScope)
 
     private fun write(draft: Draft) {
         val lines = listOf(draft.uri, draft.takenAt ?: "", draft.editedAt, draft.isSaved, draft.edits.encode())
-        val file = AtomicFile(file(draft.uri, TEXT))
-        try {
-            directory.mkdirs()
-            val out = file.startWrite()
-            try {
-                out.write(lines.joinToString("\n").toByteArray())
-                file.finishWrite(out)
-            } catch (e: IOException) {
-                file.failWrite(out)
-                throw e
-            }
-        } catch (e: IOException) {
-            Log.w("Gyeol", "Could not keep the edits", e)
-        }
+        file(draft.uri, TEXT).replaceText(lines.joinToString("\n"))
     }
 
     private fun read(file: File): Draft? = try {
-        val (uri, takenAt, editedAt, isSaved, edits) = AtomicFile(file).readFully().decodeToString().split("\n", limit = 5)
-        Draft(uri.toUri(), Edits.decode(edits), editedAt.toLong(), takenAt.toLongOrNull(), isSaved.toBoolean())
-    } catch (e: IOException) {
-        Log.w("Gyeol", "Could not read $file", e)
-        null
+        file.readWhole()?.split("\n", limit = 5)?.let { (uri, takenAt, editedAt, isSaved, edits) ->
+            Draft(uri.toUri(), Edits.decode(edits), editedAt.toLong(), takenAt.toLongOrNull(), isSaved.toBoolean())
+        }
     } catch (e: RuntimeException) {
         // Too few lines or no number: written by something else, or damaged.
         Log.w("Gyeol", "Skipped $file", e)
@@ -135,14 +118,11 @@ class DraftStore(private val directory: File, private val scope: CoroutineScope)
     }
 
     private fun delete(uri: Uri) {
-        AtomicFile(file(uri, TEXT)).delete()
+        file(uri, TEXT).deleteWhole()
         file(uri, PICTURE).delete()
     }
 
-    private fun file(uri: Uri, kind: String): File {
-        val hash = MessageDigest.getInstance("SHA-256").digest(uri.toString().toByteArray())
-        return File(directory, hash.take(16).joinToString("") { "%02x".format(it) } + ".$kind")
-    }
+    private fun file(uri: Uri, kind: String) = File(directory, "${uri.asFileName()}.$kind")
 
     private companion object {
         const val TEXT = "txt"

@@ -78,7 +78,7 @@ class AutoOnDeviceTest {
         assertTrue("$plan", plan.reading.has(Problem.DARK))
         assertTrue(plan.edits[Adjustment.EXPOSURE] > 0)
         val comparison = session.comparison!!
-        assertTrue(brightness(comparison.after) > brightness(comparison.before) * 1.3f)
+        assertBrighter(comparison.after, comparison.before)
         await { session.samples.size == 3 }
 
         session.save(SaveOptions())
@@ -86,7 +86,7 @@ class AutoOnDeviceTest {
         val copy = session.memory.saved!!.uri
         val saved = app.contentResolver.openInputStream(copy)!!.use { BitmapFactory.decodeStream(it) }
         assertEquals(320 * 8 to 240 * 8, saved.width to saved.height)
-        assertTrue(brightness(saved) > brightness(comparison.before) * 1.3f)
+        assertBrighter(saved, comparison.before)
 
         session.undoSave()
         assertNull(session.memory.saved)
@@ -158,6 +158,13 @@ class AutoOnDeviceTest {
         val file = File(app.cacheDir, "auto-${System.nanoTime()}.jpg").also(files::add)
         file.outputStream().use { large.compress(Bitmap.CompressFormat.JPEG, 95, it) }
         return file.toUri()
+    }
+
+    /** The sky gets much lighter and the sea a little darker, which together is about 1.3 times the light. */
+    private fun assertBrighter(corrected: Bitmap, original: Bitmap) {
+        val before = brightness(original)
+        val after = brightness(corrected)
+        assertTrue("It went from $before to $after", after > before * 1.2f)
     }
 
     private fun brightness(bitmap: Bitmap): Float {

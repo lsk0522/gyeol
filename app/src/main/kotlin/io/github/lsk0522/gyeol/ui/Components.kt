@@ -3,10 +3,7 @@ package io.github.lsk0522.gyeol.ui
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -33,10 +30,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -44,6 +41,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,21 +56,26 @@ import io.github.lsk0522.gyeol.R
 
 private val MaxContentWidth = 600.dp
 private const val DISABLED_ALPHA = 0.55f
+private const val PRESSED_SHADE = 0.35f
 
 /** True when the user made text much bigger, so grids need fewer columns. */
 @Composable
 fun hasLargeText(): Boolean = LocalDensity.current.fontScale > 1.25f
 
-/** Draws a flat shape with a thin solid bottom edge. This is the only depth in the design. */
-fun Modifier.raised(tone: Tone, radius: Dp = 15.dp, depth: Dp = 4.dp, sink: Dp = 0.dp): Modifier =
+/**
+ * Draws a flat shape with a thin solid bottom edge. This is the only depth in the design.
+ * With a [touch], pressing pushes the face down onto that edge and darkens it a little.
+ */
+fun Modifier.raised(tone: Tone, radius: Dp = 15.dp, depth: Dp = 4.dp, touch: Touch? = null): Modifier =
     drawBehind {
         val corner = CornerRadius(radius.toPx())
         val body = Size(size.width, size.height - depth.toPx())
         drawRoundRect(tone.edge, Offset(0f, depth.toPx()), body, corner)
-        drawRoundRect(tone.fill, Offset(0f, sink.toPx()), body, corner)
+        val fill = if (touch == null) tone.fill else lerp(tone.fill, tone.edge, touch.shade * PRESSED_SHADE)
+        drawRoundRect(fill, Offset(0f, (touch?.depth ?: 0f) * depth.toPx()), body, corner)
     }.padding(bottom = depth)
 
-/** Anything pressable. Its face sinks onto its edge while pressed. */
+/** A button. Pressing it pushes its face down, and letting go springs it back up. */
 @Composable
 fun Key(
     onClick: () -> Unit,
@@ -86,23 +89,19 @@ fun Key(
     contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val focused by interaction.collectIsFocusedAsState()
-    val sink = if (pressed) depth - 1.dp else 0.dp
+    val touch = rememberTouch()
+    val focused by touch.interaction.collectIsFocusedAsState()
     Box(
         modifier
             .alpha(if (enabled) 1f else DISABLED_ALPHA)
-            .clickable(interaction, indication = null, enabled = enabled, role = role, onClick = onClick)
-            .raised(tone, radius, depth, sink)
+            .touchable(touch, enabled, role, onClick)
+            .shrinks(touch)
+            .raised(tone, radius, depth, touch)
+            .graphicsLayer { translationY = touch.depth * depth.toPx() }
             .border(1.5.dp, if (focused) LocalColors.current.ink else outline, RoundedCornerShape(radius)),
         propagateMinConstraints = true,
     ) {
-        Box(
-            Modifier.graphicsLayer { translationY = sink.toPx() },
-            contentAlignment = contentAlignment,
-            content = content,
-        )
+        Box(contentAlignment = contentAlignment, content = content)
     }
 }
 
@@ -197,7 +196,10 @@ fun SectionTitle(text: String, note: String? = null, first: Boolean = false) {
 
 @Composable
 fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().raised(LocalColors.current.surfaceTone), content = content)
+    Column(
+        modifier.fillMaxWidth().raised(LocalColors.current.surfaceTone).clip(RoundedCornerShape(15.dp)),
+        content = content,
+    )
 }
 
 @Composable

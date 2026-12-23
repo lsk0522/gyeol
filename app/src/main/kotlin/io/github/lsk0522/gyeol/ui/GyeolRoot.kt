@@ -1,7 +1,17 @@
 package io.github.lsk0522.gyeol.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +35,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -42,8 +55,24 @@ private const val MAX_LABEL_SCALE = 1.2f
 /** The pages inside the settings tab. */
 enum class SettingsPage { HOME, BAR, THEME, SCENE_COLORS }
 
+private data class Place(val destination: Destination, val page: SettingsPage)
+
+/** Tabs fade. Pages inside settings also slide a little: in from the right, back out to it. */
+private fun AnimatedContentTransitionScope<Place>.pageChange(): ContentTransform {
+    val fade = fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+    if (initialState.destination != targetState.destination) return fade
+    val side = if (targetState.page.ordinal > initialState.page.ordinal) 1 else -1
+    return slideInHorizontally(tween(220)) { side * it / 8 } + fadeIn(tween(180)) togetherWith
+        slideOutHorizontally(tween(220)) { -side * it / 8 } + fadeOut(tween(140))
+}
+
 @Composable
 fun GyeolRoot(settings: AppSettings, update: ((AppSettings) -> AppSettings) -> Unit) {
+    CompositionLocalProvider(LocalTouchVibration provides settings.touchVibration) { Tabs(settings, update) }
+}
+
+@Composable
+private fun Tabs(settings: AppSettings, update: ((AppSettings) -> AppSettings) -> Unit) {
     val bar = settings.bottomBar
     val start = bar.tabs.first()
     var current by rememberSaveable { mutableStateOf(start) }
@@ -56,16 +85,20 @@ fun GyeolRoot(settings: AppSettings, update: ((AppSettings) -> AppSettings) -> U
     }
     // A tab that is not in the bar was reached from the menu, so back returns there.
     val previous = if (current in bar.tabs) start else BottomBar.PINNED
-    BackHandler(enabled = current != start) { open(previous) }
+    BackHandler(enabled = current != start || page != SettingsPage.HOME) {
+        if (page != SettingsPage.HOME) page = SettingsPage.HOME else open(previous)
+    }
 
     Column(Modifier.fillMaxSize().background(LocalColors.current.background)) {
         Box(Modifier.weight(1f)) {
-            val key = if (current == Destination.SETTINGS) "$current/$page" else "$current"
-            saved.SaveableStateProvider(key) {
-                when (current) {
-                    Destination.MENU -> MenuScreen(open)
-                    Destination.SETTINGS -> SettingsPages(page, { page = it }, settings, update)
-                    else -> PlaceholderScreen(current)
+            // The old page stays for a moment, which also lets a pressed button finish moving.
+            AnimatedContent(Place(current, page), transitionSpec = { pageChange() }, label = "page") { place ->
+                saved.SaveableStateProvider("$place") {
+                    when (place.destination) {
+                        Destination.MENU -> MenuScreen(open)
+                        Destination.SETTINGS -> SettingsPages(place.page, { page = it }, settings, update)
+                        else -> PlaceholderScreen(place.destination)
+                    }
                 }
             }
         }
@@ -81,9 +114,8 @@ private fun SettingsPages(
     update: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     val back = { onOpen(SettingsPage.HOME) }
-    BackHandler(enabled = page != SettingsPage.HOME, back)
     when (page) {
-        SettingsPage.HOME -> SettingsScreen(settings, onOpen)
+        SettingsPage.HOME -> SettingsScreen(settings, onOpen, update)
         SettingsPage.BAR -> BarEditScreen(settings.bottomBar, back) { change ->
             update { it.copy(bottomBar = change(it.bottomBar)) }
         }
@@ -113,17 +145,30 @@ private fun BottomBarView(bar: BottomBar, selected: Destination, onSelect: (Dest
         ) {
             bar.tabs.forEach { tab ->
                 val on = tab == selected
+                val touch = rememberTouch()
+                val focused by touch.interaction.collectIsFocusedAsState()
                 Column(
                     Modifier
                         .weight(1f)
-                        .selectable(on, interactionSource = null, indication = null, role = Role.Tab) { onSelect(tab) }
+                        .selectable(on, touch.interaction, indication = null, role = Role.Tab) { onSelect(tab) }
                         .padding(top = 9.dp, bottom = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
                         Modifier
                             .size(54.dp, 38.dp)
-                            .then(if (on) Modifier.raised(colors.inkTone, radius = 11.dp) else Modifier.padding(bottom = 4.dp)),
+                            .shrinks(touch, by = 3.dp)
+                            .then(
+                                if (on) {
+                                    Modifier.raised(colors.inkTone, radius = 11.dp, touch = touch)
+                                } else {
+                                    Modifier.drawBehind {
+                                        val alpha = if (focused) 1f else touch.shade
+                                        drawRoundRect(colors.line, cornerRadius = CornerRadius(11.dp.toPx()), alpha = alpha)
+                                    }.padding(bottom = 4.dp)
+                                },
+                            )
+                            .graphicsLayer { translationY = touch.depth * 4.dp.toPx() },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(

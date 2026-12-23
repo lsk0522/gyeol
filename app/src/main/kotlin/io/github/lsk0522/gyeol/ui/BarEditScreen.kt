@@ -1,6 +1,5 @@
 package io.github.lsk0522.gyeol.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,13 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -140,11 +136,13 @@ private fun AlwaysShown() {
 
 @Composable
 private fun RemoveButton(tab: Destination, enabled: Boolean, update: ((BottomBar) -> BottomBar) -> Unit) {
+    val touch = rememberTouch()
     Box(
         Modifier
             .size(44.dp)
             .alpha(if (enabled) 1f else 0.3f)
-            .clickable(enabled, role = Role.Button) { update { it.remove(tab) } },
+            .touchable(touch, enabled) { update { it.remove(tab) } }
+            .shrinks(touch, by = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -164,7 +162,7 @@ private fun DragHandle(
     onDrag: (Drag?) -> Unit,
     onMove: (Int) -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
     val currentIndex by rememberUpdatedState(index)
     val last by rememberUpdatedState(lastIndex)
     val description = stringResource(R.string.bar_reorder_tab, stringResource(tab.label))
@@ -188,15 +186,22 @@ private fun DragHandle(
                     onDragStart = {
                         drag = Drag(tab, currentIndex)
                         position = currentIndex
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptics.grab()
+                        onDrag(drag)
                     },
-                    onDragEnd = { onDrag(null) },
+                    onDragEnd = {
+                        haptics.drop()
+                        onDrag(null)
+                    },
                     onDragCancel = { onDrag(null) },
                 ) { change, amount ->
                     change.consume()
-                    drag = drag.copy(distance = drag.distance + amount)
-                    val target = (drag.startIndex + (drag.distance / rowHeight()).roundToInt()).coerceIn(0, last)
+                    val top = -drag.startIndex * rowHeight().toFloat()
+                    val bottom = (last - drag.startIndex) * rowHeight().toFloat()
+                    drag = drag.copy(distance = (drag.distance + amount).coerceIn(top, bottom))
+                    val target = drag.startIndex + (drag.distance / rowHeight()).roundToInt()
                     if (target != position) {
+                        haptics.step()
                         onMove(target - position)
                         position = target
                     }

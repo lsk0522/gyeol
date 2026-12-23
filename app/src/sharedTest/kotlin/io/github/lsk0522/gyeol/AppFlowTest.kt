@@ -1,6 +1,7 @@
 package io.github.lsk0522.gyeol
 
 import android.content.Context
+import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -23,11 +24,14 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.lsk0522.gyeol.core.AppIcon
 import io.github.lsk0522.gyeol.core.AppSettings
 import io.github.lsk0522.gyeol.core.BottomBar
 import io.github.lsk0522.gyeol.core.Destination
+import io.github.lsk0522.gyeol.core.IconChoice
 import io.github.lsk0522.gyeol.core.Scene
 import io.github.lsk0522.gyeol.core.SceneColors
 import io.github.lsk0522.gyeol.core.ThemeMode
@@ -124,6 +128,36 @@ class AppFlowTest {
     }
 
     @Test
+    fun chosenIconReachesTheHomeScreenOnceTheUserLeaves() {
+        onApp { it.copy(themeMode = ThemeMode.LIGHT) }
+        openSettings(R.string.settings_icon)
+        rule.onNode(hasContentDescription(text(R.string.icon_ring))).performScrollTo().performClick()
+        rule.onNode(hasText(text(R.string.icon_apply))).performScrollTo().performClick()
+        waitUntilSaved { it.icon == IconChoice(AppIcon.RING) }
+
+        leaveAndReturn()
+        assertEquals(listOf("RingLight"), launcherEntries())
+
+        onApp { it.copy(themeMode = ThemeMode.DARK) }
+        leaveAndReturn()
+        assertEquals(listOf("RingDark"), launcherEntries())
+    }
+
+    @Test
+    fun iconCanStayDarkInALightApp() {
+        onApp { it.copy(themeMode = ThemeMode.LIGHT) }
+        openSettings(R.string.settings_icon)
+        rule.onNode(hasText(text(R.string.icon_follow)) and isToggleable()).performScrollTo().performClick()
+        val dark = text(R.string.icon_dark_version, text(R.string.icon_folded))
+        rule.onNode(hasContentDescription(dark)).performScrollTo().performClick().assertIsSelected()
+        rule.onNode(hasText(text(R.string.icon_apply))).performScrollTo().performClick()
+        waitUntilSaved { it.icon == IconChoice(AppIcon.FOLDED, ThemeMode.DARK) }
+
+        leaveAndReturn()
+        assertEquals(listOf("FoldedDark"), launcherEntries())
+    }
+
+    @Test
     fun menuSearchFindsFeatures() {
         openTab(Destination.MENU)
         val search = rule.onNode(hasContentDescription(text(R.string.menu_search)))
@@ -149,6 +183,18 @@ class AppFlowTest {
     private fun pressBack() {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
+    }
+
+    private fun leaveAndReturn() {
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.waitForIdle()
+    }
+
+    /** What the home screen can show for this app. There must always be exactly one. */
+    private fun launcherEntries(): List<String> {
+        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName)
+        return app.packageManager.queryIntentActivities(query, 0).map { it.activityInfo.name.substringAfterLast('.') }
     }
 
     private fun openSettings(@StringRes row: Int) {

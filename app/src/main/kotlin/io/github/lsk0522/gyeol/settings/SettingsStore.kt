@@ -7,8 +7,10 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.lsk0522.gyeol.core.AppIcon
 import io.github.lsk0522.gyeol.core.AppSettings
 import io.github.lsk0522.gyeol.core.BottomBar
+import io.github.lsk0522.gyeol.core.IconChoice
 import io.github.lsk0522.gyeol.core.Rgb
 import io.github.lsk0522.gyeol.core.Scene
 import io.github.lsk0522.gyeol.core.SceneColors
@@ -72,6 +74,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
                 }.toMap(),
             ),
             touchVibration = saved[TOUCH_VIBRATION] ?: true,
+            icon = IconChoice(AppIcon.decode(saved[ICON]), ThemeMode.decode(saved[ICON_MODE])),
         )
     }
 
@@ -80,6 +83,8 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
             prefs[BOTTOM_BAR] = settings.bottomBar.encode()
             prefs[THEME_MODE] = settings.themeMode.id
             prefs[TOUCH_VIBRATION] = settings.touchVibration
+            prefs[ICON] = settings.icon.icon.id
+            prefs[ICON_MODE] = settings.icon.mode.id
             Scene.entries.forEach { scene ->
                 val color = settings.sceneColors.custom[scene]
                 if (color == null) prefs.remove(sceneKey(scene)) else prefs[sceneKey(scene)] = color.toHex()
@@ -91,6 +96,8 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
         val BOTTOM_BAR = stringPreferencesKey("bottom_bar")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val TOUCH_VIBRATION = booleanPreferencesKey("touch_vibration")
+        val ICON = stringPreferencesKey("app_icon")
+        val ICON_MODE = stringPreferencesKey("app_icon_mode")
         fun sceneKey(scene: Scene) = stringPreferencesKey("scene_color_${scene.id}")
     }
 }

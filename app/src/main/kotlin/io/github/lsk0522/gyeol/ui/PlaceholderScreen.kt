@@ -28,16 +28,14 @@ fun PlaceholderScreen(destination: Destination) {
         Destination.MENU, Destination.SETTINGS -> error("$destination has its own screen")
     }
     Screen(stringResource(destination.label)) {
-        Card {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(destination.icon, size = 40.dp)
-                Text(stringResource(R.string.coming_soon), size = 18.sp, weight = FontWeight.Bold)
-                Text(stringResource(message), color = LocalColors.current.muted, align = TextAlign.Center)
-            }
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 150.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(destination.icon, size = 40.dp)
+            Text(stringResource(R.string.coming_soon), size = 18.sp, weight = FontWeight.Bold)
+            Text(stringResource(message), color = LocalColors.current.muted, align = TextAlign.Center)
         }
     }
 }

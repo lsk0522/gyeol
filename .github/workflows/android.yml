@@ -95,6 +95,7 @@ jobs:
           script: |
             .github/scripts/device-tests.sh
             .github/scripts/launch-release.sh
+            .github/scripts/try-release.py
       - uses: actions/upload-artifact@v7
         if: always()
         with:

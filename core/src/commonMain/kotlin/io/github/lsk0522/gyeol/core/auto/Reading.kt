@@ -10,6 +10,11 @@ enum class Problem {
     WARM_CAST, COOL_CAST, GREEN_CAST, PINK_CAST, DULL, GARISH, NOISY, BLURRED, TILTED,
 }
 
+/** Those that [Keep.light] leaves alone. */
+val LightProblems = setOf(
+    Problem.BACKLIT, Problem.LOW_LIGHT, Problem.DARK, Problem.BRIGHT, Problem.DEEP_SHADOWS, Problem.STRONG_HIGHLIGHTS,
+)
+
 /** @property measured the number behind it, for the explanation: percent, or tenths of a degree for a tilt */
 data class Finding(val problem: Problem, val measured: Int)
 

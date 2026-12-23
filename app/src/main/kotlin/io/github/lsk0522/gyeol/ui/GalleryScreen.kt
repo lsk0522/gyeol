@@ -8,14 +8,18 @@ import android.os.Build
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -28,20 +32,26 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,9 +65,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -66,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.os.ConfigurationCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.lsk0522.gyeol.R
+import io.github.lsk0522.gyeol.auto.BatchSession
 import io.github.lsk0522.gyeol.core.GalleryRow
 import io.github.lsk0522.gyeol.core.Library
 import io.github.lsk0522.gyeol.core.LibraryAccess
@@ -138,9 +151,20 @@ private val VideoLook = KindLook(
     picker = ActivityResultContracts.PickVisualMedia.VideoOnly,
 )
 
-/** The photo tab and the video tab. */
+/**
+ * The photo tab and the video tab.
+ *
+ * @param selection for picking several items. Without it that is not offered.
+ * @param onCorrect gets the picked ones
+ */
 @Composable
-fun GalleryScreen(kind: MediaKind, store: LibraryStore, onView: (Viewed) -> Unit) {
+fun GalleryScreen(
+    kind: MediaKind,
+    store: LibraryStore,
+    onView: (Viewed) -> Unit,
+    selection: GallerySelection? = null,
+    onCorrect: (List<MediaItem>) -> Unit = {},
+) {
     val library by store.library(kind).collectAsStateWithLifecycle()
     val request = rememberLibraryRequest(store)
     val openPicked = { uri: Uri? -> if (uri != null) onView(Viewed(uri, kind)) }
@@ -157,7 +181,7 @@ fun GalleryScreen(kind: MediaKind, store: LibraryStore, onView: (Viewed) -> Unit
         // Reading takes a moment at most, so nothing is shown that would only flash by.
         null -> Spacer(Modifier.fillMaxSize())
         LibraryAccess.NONE -> Disconnected(kind, request, ::import, openPicked)
-        else -> Items(kind, library!!, request, ::import, onView)
+        else -> Items(kind, library!!, request, ::import, onView, selection, onCorrect)
     }
 }
 
@@ -168,9 +192,22 @@ private fun Items(
     request: LibraryRequest,
     onImport: () -> Unit,
     onView: (Viewed) -> Unit,
+    selection: GallerySelection?,
+    onCorrect: (List<MediaItem>) -> Unit,
 ) {
     val colors = LocalColors.current
+    val haptics = rememberHaptics()
     val list = rememberLazyListState()
+    val ids = remember(library.items) { library.items.map { it.id } }
+    val selecting = selection?.isOn == true
+    if (selection != null) {
+        LaunchedEffect(ids) { selection.keepOnly(ids.toHashSet()) }
+        BackHandler(enabled = selecting, onBack = selection::end)
+    }
+    val open = { item: MediaItem ->
+        if (selecting) selection.toggle(item.id) else onView(Viewed(item.uri, item.kind, item.takenAt))
+    }
+    val currentIds by rememberUpdatedState(ids)
     val titleInBar by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
     val title = stringResource(kind.look.title)
     Column(
@@ -179,17 +216,33 @@ private fun Items(
             .background(colors.background)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
-        TopBar(
-            title.takeIf { titleInBar },
-            isHeading = false,
-            end = {
-                BareKey(onImport) {
-                    Icon(R.drawable.ic_plus, color = colors.tint, description = stringResource(R.string.library_import))
-                }
-            },
-            hasContentUnder = { list.canScrollBackward },
-        )
-        BoxWithConstraints {
+        if (selecting) {
+            val count = selection.picked.size
+            TopBar(
+                if (count == 0) stringResource(R.string.select_none)
+                else pluralStringResource(R.plurals.select_count, count, count),
+                start = { TextKey(stringResource(R.string.select_cancel), selection::end, Modifier.padding(start = 12.dp)) },
+                end = { TextKey(stringResource(R.string.select_all), { selection.toggleAll(ids) }) },
+                hasContentUnder = { list.canScrollBackward },
+            )
+        } else {
+            TopBar(
+                title.takeIf { titleInBar },
+                isHeading = false,
+                end = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (selection != null && ids.isNotEmpty()) {
+                            TextKey(stringResource(R.string.select), selection::start)
+                        }
+                        BareKey(onImport) {
+                            Icon(R.drawable.ic_plus, color = colors.tint, description = stringResource(R.string.library_import))
+                        }
+                    }
+                },
+                hasContentUnder = { list.canScrollBackward },
+            )
+        }
+        BoxWithConstraints(Modifier.weight(1f)) {
             val columns = when (kind) {
                 MediaKind.PHOTO -> (maxWidth / 140.dp).toInt().coerceAtLeast(3)
                 MediaKind.VIDEO -> (maxWidth / 220.dp).toInt().coerceAtLeast(2)
@@ -200,25 +253,57 @@ private fun Items(
             val rows = remember(library.items, columns, today) {
                 library.days(::epochDay).toRows(today, columns, besideFeature)
             }
-            LazyColumn(Modifier.fillMaxSize(), list, verticalArrangement = Arrangement.spacedBy(Gap)) {
+            val strokes = remember(selection) {
+                if (selection == null) Modifier else Modifier.picksFor(selection, { currentIds }, haptics::tick)
+            }
+            LazyColumn(Modifier.fillMaxSize().then(strokes), list, verticalArrangement = Arrangement.spacedBy(Gap)) {
                 item(key = "title") { LargeTitle(title, Modifier.padding(horizontal = SideSpace)) }
                 if (library.access == LibraryAccess.SELECTED) item(key = "selected") { SelectedOnly(kind, request) }
                 if (rows.isEmpty()) item(key = "empty") { Empty(kind) }
                 items(rows, key = { it.key }, contentType = { it::class }) { row ->
                     when (row) {
-                        is GalleryRow.Day ->
-                            DayTitle(kind, row, today, if (row == rows.first()) library.arrived.size else 0)
+                        is GalleryRow.Day -> {
+                            val onAll = {
+                                selection?.toggleAll(library.items.filter { epochDay(it.takenAt) == row.epochDay }.map { it.id })
+                                Unit
+                            }
+                            DayTitle(
+                                kind, row, today, if (row == rows.first()) library.arrived.size else 0,
+                                onAll.takeIf { selecting },
+                            )
+                        }
                         is GalleryRow.Feature -> when (kind) {
-                            MediaKind.PHOTO -> PhotoFeature(row.items, onView)
+                            MediaKind.PHOTO -> PhotoFeature(row.items, selection, open)
                             MediaKind.VIDEO -> Cell(
-                                row.items.single(), onView,
+                                row.items.single(), selection, open,
                                 Modifier.fillMaxWidth().aspectRatio(VideoRatio), large = true,
                             )
                         }
                         is GalleryRow.Cells ->
-                            CellRow(row.items, columns, if (kind == MediaKind.PHOTO) 1f else VideoRatio, onView)
+                            CellRow(row.items, columns, if (kind == MediaKind.PHOTO) 1f else VideoRatio, selection, open)
                     }
                 }
+            }
+        }
+        if (selecting) {
+            BottomAction {
+                if (selection.isFull) {
+                    Text(
+                        stringResource(R.string.select_limit, BatchSession.MOST),
+                        Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        size = 14.sp, color = colors.muted,
+                    )
+                }
+                val count = selection.picked.size
+                MainKey(
+                    if (count == 0) stringResource(R.string.tab_auto)
+                    else pluralStringResource(R.plurals.select_go, count, count),
+                    {
+                        val byId = library.items.associateBy { it.id }
+                        onCorrect(selection.picked.mapNotNull(byId::get))
+                    },
+                    enabled = count > 0,
+                )
             }
         }
     }
@@ -245,14 +330,26 @@ private fun SelectedOnly(kind: MediaKind, request: LibraryRequest) {
     }
 }
 
-/** @param arrived how many items are new, told in place of the count */
+/**
+ * @param arrived how many items are new, told in place of the count
+ * @param onAll picks the whole day, offered in place of the count
+ */
 @Composable
-private fun DayTitle(kind: MediaKind, day: GalleryRow.Day, today: Long, arrived: Int) {
+private fun DayTitle(kind: MediaKind, day: GalleryRow.Day, today: Long, arrived: Int, onAll: (() -> Unit)?) {
     Row(
         Modifier.fillMaxWidth().padding(start = SideSpace, end = SideSpace, top = 14.dp, bottom = 7.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom,
     ) {
+        if (onAll != null) {
+            val touch = rememberTouch()
+            Text(dayName(day.epochDay, today), Modifier.semantics { heading() }, size = 17.sp, weight = FontWeight.SemiBold)
+            Text(
+                stringResource(R.string.select_day), Modifier.touchable(touch, onClick = onAll).fades(touch),
+                size = 14.sp, color = LocalColors.current.tint,
+            )
+            return@Row
+        }
         Text(dayName(day.epochDay, today), Modifier.semantics { heading() }, size = 17.sp, weight = FontWeight.SemiBold)
         val (words, count) = if (arrived > 0) kind.look.arrived to arrived else kind.look.count to day.count
         Text(
@@ -265,16 +362,16 @@ private fun DayTitle(kind: MediaKind, day: GalleryRow.Day, today: Long, arrived:
 
 /** One large photo with the next ones in columns of two beside it. */
 @Composable
-private fun PhotoFeature(items: List<MediaItem>, onView: (Viewed) -> Unit) {
+private fun PhotoFeature(items: List<MediaItem>, selection: GallerySelection?, onOpen: (MediaItem) -> Unit) {
     val pairs = items.drop(1).chunked(2)
     val columns = pairs.size + 2
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cell = (maxWidth - Gap * (columns - 1)) / columns
         Row(Modifier.height(cell * 2 + Gap), horizontalArrangement = Arrangement.spacedBy(Gap)) {
-            Cell(items.first(), onView, Modifier.weight((cell * 2 + Gap).value).fillMaxHeight(), large = true)
+            Cell(items.first(), selection, onOpen, Modifier.weight((cell * 2 + Gap).value).fillMaxHeight(), large = true)
             pairs.forEach { pair ->
                 Column(Modifier.weight(cell.value), verticalArrangement = Arrangement.spacedBy(Gap)) {
-                    pair.forEach { Cell(it, onView, Modifier.weight(1f).fillMaxWidth()) }
+                    pair.forEach { Cell(it, selection, onOpen, Modifier.weight(1f).fillMaxWidth()) }
                 }
             }
         }
@@ -282,15 +379,19 @@ private fun PhotoFeature(items: List<MediaItem>, onView: (Viewed) -> Unit) {
 }
 
 @Composable
-private fun CellRow(items: List<MediaItem>, columns: Int, ratio: Float, onView: (Viewed) -> Unit) {
+private fun CellRow(
+    items: List<MediaItem>, columns: Int, ratio: Float, selection: GallerySelection?, onOpen: (MediaItem) -> Unit,
+) {
     Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-        items.forEach { Cell(it, onView, Modifier.weight(1f).aspectRatio(ratio)) }
+        items.forEach { Cell(it, selection, onOpen, Modifier.weight(1f).aspectRatio(ratio)) }
         repeat(columns - items.size) { Spacer(Modifier.weight(1f)) }
     }
 }
 
 @Composable
-private fun Cell(item: MediaItem, onView: (Viewed) -> Unit, modifier: Modifier, large: Boolean = false) {
+private fun Cell(
+    item: MediaItem, selection: GallerySelection?, onOpen: (MediaItem) -> Unit, modifier: Modifier, large: Boolean = false,
+) {
     val thumbnails = LocalThumbnails.current
     val touch = rememberTouch()
     val time = timeOf(item.takenAt)
@@ -299,12 +400,28 @@ private fun Cell(item: MediaItem, onView: (Viewed) -> Unit, modifier: Modifier, 
         MediaKind.PHOTO -> stringResource(R.string.photo_taken, time)
         MediaKind.VIDEO -> stringResource(R.string.video_taken, time, length)
     }
+    val number = if (selection?.isOn == true) selection.picked.indexOf(item.id) + 1 else null
+    val holdable = if (selection == null) Modifier.touchable(touch) { onOpen(item) } else {
+        val haptics = rememberHaptics()
+        DisposableEffect(item.id) { onDispose { selection.place(item.id, null) } }
+        Modifier.placedIn(selection, item.id).combinedClickable(
+            touch.interaction, indication = null, role = if (number == null) Role.Button else Role.Checkbox,
+            onLongClickLabel = stringResource(R.string.select), hapticFeedbackEnabled = false,
+            onLongClick = {
+                haptics.grab()
+                selection.hold(item.id)
+            },
+        ) { onOpen(item) }
+    }
     Box(
         modifier
-            .touchable(touch) { onView(Viewed(item.uri, item.kind, item.takenAt)) }
+            .then(holdable)
             .fades(touch)
             .background(LocalColors.current.field)
-            .semantics { contentDescription = description },
+            .semantics {
+                contentDescription = description
+                if (number != null) selected = number > 0
+            },
     ) {
         // Without the key, a cell would show its last photo until the new one is ready.
         key(item.id, item.version, large) {
@@ -326,6 +443,28 @@ private fun Cell(item: MediaItem, onView: (Viewed) -> Unit, modifier: Modifier, 
                 size = 12.5.sp, weight = FontWeight.Normal, color = Color.White, align = TextAlign.End,
             )
         }
+          if (number != null) Picked(number)
+    }
+}
+
+/** A circle in the corner, with the place in the order once the photo is picked. */
+@Composable
+private fun BoxScope.Picked(number: Int) {
+    val colors = LocalColors.current
+    val on = number > 0
+    if (on) Spacer(Modifier.fillMaxSize().background(colors.background.copy(alpha = 0.3f)))
+    Box(
+        Modifier
+            .align(Alignment.BottomEnd)
+            .padding(7.dp)
+            .heightIn(min = 26.dp)
+            .widthIn(min = 26.dp)
+            .background(if (on) colors.tint else Color.Black.copy(alpha = 0.2f), CircleShape)
+            .border(1.5.dp, Color.White, CircleShape)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (on) Text("$number", size = 13.5.sp, weight = FontWeight.SemiBold, color = colors.onTint, maxLines = 1)
     }
 }
 

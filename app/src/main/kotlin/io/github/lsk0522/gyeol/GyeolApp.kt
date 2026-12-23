@@ -3,6 +3,11 @@ package io.github.lsk0522.gyeol
 import android.app.Application
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
+import io.github.lsk0522.gyeol.auto.AutoTools
+import io.github.lsk0522.gyeol.auto.BatchSaver
+import io.github.lsk0522.gyeol.auto.PhotoReader
+import io.github.lsk0522.gyeol.auto.SavingService
+import io.github.lsk0522.gyeol.auto.SceneModels
 import io.github.lsk0522.gyeol.edit.DraftStore
 import io.github.lsk0522.gyeol.edit.EditorTools
 import io.github.lsk0522.gyeol.edit.PhotoEngine
@@ -34,4 +39,15 @@ class GyeolApp : Application() {
     val photoEngine by lazy { PhotoEngine(resources) }
     val photoSaver by lazy { PhotoSaver(this, photoEngine) }
     val editorTools by lazy { EditorTools(contentResolver, resources, drafts, photoEngine, photoSaver) }
+    val batchSaver by lazy {
+        BatchSaver(
+            scope,
+            save = { job, options, onProgress -> photoSaver.save(job.uri, job.edits, options, onProgress) },
+            onStart = { SavingService.start(this) },
+        )
+    }
+    val autoTools by lazy { AutoTools(editorTools, PhotoReader(contentResolver, SceneModels(assets)), batchSaver) }
+
+    /** Whether the user can see the app right now. */
+    var isOnScreen = false
 }

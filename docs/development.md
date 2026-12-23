@@ -14,6 +14,12 @@ JDK 17 이상과 Android SDK가 필요하다.
 ./gradlew :app:connectedDebugAndroidTest  # 연결된 기기나 에뮬레이터에서 테스트
 ```
 
+## 자동 보정
+
+`core/auto`가 사진에서 잰 밝기, 색, 노이즈, 기울기와 AI가 본 장면으로 문제를 찾고 보정 세 가지를 만든다. 결과는 전문가 보정과 같은 `Edits`라서 편집 화면에서 이어서 다듬을 수 있다.
+
+AI 모델 두 개는 `app/src/main/assets/scene`에 들어 있고 LiteRT로 폰 안에서만 돌린다. 장면 여덟 가지를 가르는 `subjects.bin`은 `tools/scene-head`로 다시 만든다.
+
 ## 자동 빌드
 
 코드를 올릴 때마다 GitHub Actions가 비밀 정보 검사, 테스트, APK 빌드, 안드로이드 7과 16 에뮬레이터 실행을 한다. APK와 화면 그림은 각 실행의 Artifacts에 있다.

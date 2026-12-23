@@ -54,6 +54,11 @@ fun SettingsScreen(
             ) { onOpen(SettingsPage.ICON) }
         }
 
+        GroupTitle(stringResource(R.string.settings_correction))
+        Group {
+            LinkRow(stringResource(R.string.tab_auto), R.drawable.ic_magic_wand) { onOpen(SettingsPage.AUTO) }
+        }
+
         GroupTitle(stringResource(R.string.settings_touch))
         Group {
             SwitchRow(stringResource(R.string.settings_vibration), settings.touchVibration, R.drawable.ic_vibrate) { on ->
@@ -82,8 +87,6 @@ fun SettingsScreen(
 }
 
 private val Upcoming = listOf(
-    R.drawable.ic_magic_wand to R.string.settings_auto_apply,
-    R.drawable.ic_list_checks to R.string.settings_auto_option,
     R.drawable.ic_copy to R.string.settings_keep_original,
     R.drawable.ic_file_image to R.string.settings_format,
     R.drawable.ic_hand_heart to R.string.settings_donate,

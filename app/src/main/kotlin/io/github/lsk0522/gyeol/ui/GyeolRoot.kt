@@ -26,6 +26,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,17 +42,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lsk0522.gyeol.R
+import io.github.lsk0522.gyeol.auto.AutoTools
 import io.github.lsk0522.gyeol.core.AppSettings
 import io.github.lsk0522.gyeol.core.BottomBar
 import io.github.lsk0522.gyeol.core.Destination
 import io.github.lsk0522.gyeol.core.MediaKind
 import io.github.lsk0522.gyeol.edit.DraftStore
-import io.github.lsk0522.gyeol.edit.EditorTools
 import io.github.lsk0522.gyeol.library.LibraryStore
 import io.github.lsk0522.gyeol.library.Thumbnails
+import io.github.lsk0522.gyeol.library.uri
 
 /** The pages inside the settings tab. */
-enum class SettingsPage { HOME, BAR, THEME, SCENE_COLORS, ICON }
+enum class SettingsPage { HOME, AUTO, BAR, THEME, SCENE_COLORS, ICON }
 
 private data class Place(val destination: Destination, val page: SettingsPage)
 
@@ -69,18 +71,30 @@ fun GyeolRoot(
     settings: AppSettings,
     library: LibraryStore,
     thumbnails: Thumbnails,
-    tools: EditorTools,
+    tools: AutoTools,
     update: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     var viewed by rememberSaveable(stateSaver = Viewed.Saver) { mutableStateOf<Viewed?>(null) }
     var edited by rememberSaveable(stateSaver = Edited.Saver) { mutableStateOf<Edited?>(null) }
+    var corrected by rememberSaveable(stateSaver = Corrected.Saver) { mutableStateOf<Corrected?>(null) }
+    var batch by rememberSaveable(stateSaver = Batch.Saver) { mutableStateOf<Batch?>(null) }
+    val selection = rememberGallerySelection()
+    val showsSaving by tools.saver.isShown.collectAsState()
     val saved = rememberSaveableStateHolder()
+    fun closeCorrected() {
+        corrected = null
+        saved.removeState(AUTO)
+    }
     CompositionLocalProvider(
         LocalTouchVibration provides settings.touchVibration,
         LocalThumbnails provides thumbnails,
     ) {
-        val top = if (!settings.welcomed) Top.Welcome
-        else edited?.let(Top::Editor) ?: viewed?.let(Top::Viewer) ?: Top.Tabs
+        val top = when {
+            !settings.welcomed -> Top.Welcome
+            showsSaving -> Top.Saving
+            else -> edited?.let(Top::Editor) ?: corrected?.let(Top::Auto) ?: batch?.let(Top::Many)
+                ?: viewed?.let(Top::Viewer) ?: Top.Tabs
+        }
         AnimatedContent(
             top,
             Modifier.fillMaxSize().background(LocalColors.current.background),
@@ -89,27 +103,62 @@ fun GyeolRoot(
         ) { shown ->
             when (shown) {
                 Top.Welcome -> WelcomeScreen(library) { update { it.copy(welcomed = true) } }
-                is Top.Viewer -> ViewerScreen(shown.viewed, { viewed = null }) {
-                    edited = Edited(shown.viewed.uri, shown.viewed.takenAt)
+                is Top.Viewer -> ViewerScreen(
+                    shown.viewed, { viewed = null }, { corrected = Corrected(shown.viewed.uri, shown.viewed.takenAt) },
+                ) { edited = Edited(shown.viewed.uri, shown.viewed.takenAt) }
+                // Remembers what was decided while the editor is open.
+                is Top.Auto -> saved.SaveableStateProvider(AUTO) {
+                    AutoPages(
+                        shown.corrected, tools, settings,
+                        backTo = if (viewed != null) R.string.tab_photo else R.string.back,
+                        onBack = ::closeCorrected,
+                        onFinish = {
+                            closeCorrected()
+                            viewed = null
+                        },
+                        onEdit = { edited = it },
+                        update,
+                    )
                 }
+                is Top.Many -> BatchPages(
+                    shown.batch, tools, settings,
+                    onBack = { batch = null },
+                    onSaving = {
+                        batch = null
+                        selection.end()
+                    },
+                    update,
+                )
+                Top.Saving -> BatchSavingScreen(tools.saver)
                 is Top.Editor -> EditorPages(
-                    shown.edited, tools, settings.saveOptions,
-                    backTo = if (viewed != null) R.string.tab_photo else R.string.tab_expert,
+                    shown.edited, tools.editor, settings.saveOptions,
+                    backTo = when {
+                        corrected != null -> R.string.tab_auto
+                        viewed != null -> R.string.tab_photo
+                        else -> R.string.tab_expert
+                    },
                     onBack = { edited = null },
                     onFinish = {
                         edited = null
+                        closeCorrected()
                         viewed = null
                     },
                     onOptions = { options -> update { it.copy(saveOptions = options) } },
                 )
                 // Keeps the tab and how far it was scrolled for when the viewer closes.
                 Top.Tabs -> saved.SaveableStateProvider("tabs") {
-                    Tabs(settings, library, tools.drafts, { viewed = it }, { edited = it }, update)
+                    Tabs(
+                        settings, library, tools.editor.drafts, selection,
+                        { viewed = it }, { edited = it }, { corrected = it }, { batch = it }, update,
+                    )
                 }
             }
         }
     }
 }
+
+/** The name under which an automatic correction is remembered. */
+private const val AUTO = "auto"
 
 /** What fills the whole screen. */
 private sealed interface Top {
@@ -117,6 +166,9 @@ private sealed interface Top {
     data object Tabs : Top
     data class Viewer(val viewed: Viewed) : Top
     data class Editor(val edited: Edited) : Top
+    data class Auto(val corrected: Corrected) : Top
+    data class Many(val batch: Batch) : Top
+    data object Saving : Top
 }
 
 @Composable
@@ -124,8 +176,11 @@ private fun Tabs(
     settings: AppSettings,
     library: LibraryStore,
     drafts: DraftStore,
+    selection: GallerySelection,
     onView: (Viewed) -> Unit,
     onEdit: (Edited) -> Unit,
+    onCorrect: (Corrected) -> Unit,
+    onCorrectMany: (Batch) -> Unit,
     update: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     val bar = settings.bottomBar
@@ -150,17 +205,27 @@ private fun Tabs(
             AnimatedContent(Place(current, page), transitionSpec = { pageChange() }, label = "page") { place ->
                 saved.SaveableStateProvider("$place") {
                     when (place.destination) {
-                        Destination.PHOTO -> GalleryScreen(MediaKind.PHOTO, library, onView)
+                        Destination.PHOTO -> GalleryScreen(MediaKind.PHOTO, library, onView, selection) { photos ->
+                            if (photos.size == 1) onCorrect(Corrected(photos[0].uri, photos[0].takenAt))
+                            else onCorrectMany(Batch(photos.map { it.uri }, hasPlaces = true))
+                        }
                         Destination.VIDEO -> GalleryScreen(MediaKind.VIDEO, library, onView)
                         Destination.MENU -> MenuScreen(bar, open)
                         Destination.EXPERT -> ExpertScreen(drafts, onEdit)
                         Destination.SETTINGS -> SettingsPages(place.page, { page = it }, settings, update)
+                        Destination.AUTO -> AutoStartScreen(
+                            onBack = { open(previous) }.takeIf { current !in bar.tabs }, onCorrect, onCorrectMany,
+                        ) {
+                            open(Destination.SETTINGS)
+                            page = SettingsPage.AUTO
+                        }
                         else -> PlaceholderScreen(place.destination)
                     }
                 }
             }
         }
-        BottomBarView(bar, selected = if (current in bar.tabs) current else BottomBar.PINNED, open)
+        // Picking photos has its own bar at the bottom.
+        if (current != Destination.PHOTO || !selection.isOn) BottomBarView(bar, selected = if (current in bar.tabs) current else BottomBar.PINNED, open)
     }
 }
 
@@ -174,6 +239,7 @@ private fun SettingsPages(
     val back = { onOpen(SettingsPage.HOME) }
     when (page) {
         SettingsPage.HOME -> SettingsScreen(settings, onOpen, update)
+        SettingsPage.AUTO -> AutoSettingsScreen(settings.auto, back) { change -> update { it.copy(auto = change(it.auto)) } }
         SettingsPage.BAR -> BarEditScreen(settings.bottomBar, back) { change ->
             update { it.copy(bottomBar = change(it.bottomBar)) }
         }

@@ -18,9 +18,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** A few short choices side by side, one of them on. [selected] is null when none of them fits. */
+/**
+ * A few short choices side by side, one of them on. [selected] is null when none of them fits.
+ *
+ * @param fills whether they take up all of the width
+ */
 @Composable
-fun <T> Segments(options: List<T>, selected: T?, name: @Composable (T) -> String, onSelect: (T) -> Unit) {
+fun <T> Segments(
+    options: List<T>, selected: T?, name: @Composable (T) -> String, fills: Boolean = false, onSelect: (T) -> Unit,
+) {
     val colors = LocalColors.current
     val shape = RoundedCornerShape(8.dp)
     Row(
@@ -31,14 +37,15 @@ fun <T> Segments(options: List<T>, selected: T?, name: @Composable (T) -> String
             val on = option == selected
             val touch = rememberTouch()
             Box(
-                Modifier
+                // Longer words get more room.
+                (if (fills) Modifier.weight(name(option).length + 3f) else Modifier)
                     .selectable(on, touch.interaction, indication = null, role = Role.RadioButton) { onSelect(option) }
                     .shrinks(touch)
                     .clip(RoundedCornerShape(6.dp))
                     .background(if (!on) Color.Transparent else if (colors.isDark) colors.faint else colors.cell)
                     .pressShade(touch)
                     .heightIn(min = 34.dp)
-                    .padding(horizontal = 13.dp, vertical = 5.dp),
+                    .padding(horizontal = if (fills) 4.dp else 13.dp, vertical = 5.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

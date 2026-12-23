@@ -41,7 +41,6 @@ private val UpcomingTools = listOf(
     Tool(R.string.tool_erase, R.drawable.ic_eraser),
     Tool(R.string.tool_portrait, R.drawable.ic_user_focus),
     Tool(R.string.tool_blur, R.drawable.ic_aperture),
-    Tool(R.string.tool_batch, R.drawable.ic_images),
     Tool(R.string.tool_trim, R.drawable.ic_scissors),
     Tool(R.string.tool_speed, R.drawable.ic_speedometer),
     Tool(R.string.tool_stabilize, R.drawable.ic_vibrate),
@@ -62,7 +61,11 @@ fun MenuScreen(bar: BottomBar, onOpen: (Destination) -> Unit) {
             bar.available - Destination.AUTO
         } else {
             (Destination.entries - Destination.MENU).filter { screen ->
-                matches(screen.label, query) || screen == Destination.EXPERT && ExpertTools.any { matches(it, query) }
+                matches(screen.label, query) || when (screen) {
+                    Destination.EXPERT -> ExpertTools.any { matches(it, query) }
+                    Destination.AUTO -> matches(R.string.auto_start_many, query)
+                    else -> false
+                }
             }
         }
         val tools = UpcomingTools.filter { matches(it.label, query) }

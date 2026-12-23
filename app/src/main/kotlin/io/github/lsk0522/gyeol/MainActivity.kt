@@ -1,6 +1,7 @@
 package io.github.lsk0522.gyeol
 
 import android.app.ActivityManager
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
@@ -23,6 +24,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) follow(intent)
         val store = app.settingsStore
         setContent {
             val settings by store.settings.collectAsStateWithLifecycle()
@@ -31,10 +33,25 @@ class MainActivity : ComponentActivity() {
                 val dark = current.themeMode.isDark(isSystemInDarkTheme())
                 LaunchedEffect(dark) { styleSystemBars(dark) }
                 GyeolTheme(dark) { 
-                    GyeolRoot(current, app.library, app.thumbnails, app.editorTools, store::update)
+                    GyeolRoot(current, app.library, app.thumbnails, app.autoTools, store::update)
                  }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        follow(intent)
+    }
+
+    /** The notification leads to the photos being saved. */
+    private fun follow(intent: Intent) {
+        if (intent.action == SHOW_SAVING) app.batchSaver.show()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        app.isOnScreen = true
     }
 
     override fun onResume() {
@@ -44,6 +61,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        app.isOnScreen = false
         if (!hasLeftTheApp()) return
         updateLauncherIcon()
         app.library.markSeen()
@@ -72,5 +90,9 @@ class MainActivity : ComponentActivity() {
             SystemBarStyle.light(Color.TRANSPARENT, Color.argb(0x80, 0x12, 0x14, 0x17))
         }
         enableEdgeToEdge(style, style)
+    }
+
+    companion object {
+        const val SHOW_SAVING = "io.github.lsk0522.gyeol.SHOW_SAVING"
     }
 }

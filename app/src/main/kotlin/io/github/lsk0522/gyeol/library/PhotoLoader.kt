@@ -6,13 +6,13 @@ import android.graphics.BitmapFactory
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
-import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.util.Log
 import android.util.Size
 import androidx.annotation.RequiresApi
 import androidx.core.graphics.scale
+import androidx.exifinterface.media.ExifInterface
 import io.github.lsk0522.gyeol.core.edit.LocalMaps
 import io.github.lsk0522.gyeol.core.edit.Picture
 import java.io.IOException

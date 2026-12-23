@@ -3,6 +3,7 @@ package io.github.lsk0522.gyeol.edit
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorSpace
 import android.graphics.Gainmap
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -84,10 +85,10 @@ class PhotoEngine(private val resources: Resources, private val maxPart: Int = 2
         part: Rect, width: Int, height: Int, scale: Float, canvas: Canvas,
     ) {
         // Sharpening and noise reduction look at neighbours, so a rim is drawn too and then left out.
-        val drawn = Rect(part).apply {
-            inset(-RIM, -RIM)
-            intersect(0, 0, width, height)
-        }
+        val drawn = Rect(
+            maxOf(0, part.left - RIM), maxOf(0, part.top - RIM),
+            minOf(width, part.right + RIM), minOf(height, part.bottom + RIM),
+        )
         val region = Region(
             drawn.left.toFloat() / width, drawn.top.toFloat() / height,
             drawn.width().toFloat() / width, drawn.height().toFloat() / height,
@@ -147,8 +148,8 @@ class PhotoEngine(private val resources: Resources, private val maxPart: Int = 2
 
 /** A blank bitmap for pixels with the same colours as [photo]. */
 private fun emptyLike(photo: Bitmap, width: Int, height: Int): Bitmap {
-    val space = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) photo.colorSpace else null
-    return if (space == null) createBitmap(width, height) else createBitmap(width, height, colorSpace = space)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return createBitmap(width, height)
+    return createBitmap(width, height, colorSpace = photo.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB))
 }
 
 /**

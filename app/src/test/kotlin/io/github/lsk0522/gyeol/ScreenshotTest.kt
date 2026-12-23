@@ -46,6 +46,8 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
         shoot("menu")
         tap(R.string.tab_settings)
         shoot("settings")
+        rule.onNode(hasText(text(R.string.settings_donate))).performScrollTo()
+        shoot("settings_end")
         tap(R.string.settings_bar)
         shoot("settings_bar")
         tap(R.string.tab_settings)
@@ -68,10 +70,11 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
         }
     }
 
+    private fun text(id: Int): String = ApplicationProvider.getApplicationContext<GyeolApp>()
+        .createConfigurationContext(RuntimeEnvironment.getApplication().resources.configuration).getString(id)
+
     private fun tap(id: Int) {
-        val text = ApplicationProvider.getApplicationContext<GyeolApp>()
-            .createConfigurationContext(RuntimeEnvironment.getApplication().resources.configuration).getString(id)
-        val node = rule.onAllNodes(hasText(text) and (hasClickAction() or isToggleable())).onLast()
+        val node = rule.onAllNodes(hasText(text(id)) and (hasClickAction() or isToggleable())).onLast()
         runCatching { node.performScrollTo() } // Tabs in the bar have nothing to scroll.
         node.performClick()
     }

@@ -27,24 +27,18 @@
     <string name="tool_speed">Speed</string>
     <string name="tool_stabilize">Stabilize</string>
     <string name="settings_auto_apply">Apply automatically</string>
-    <string name="settings_auto_apply_detail">Skip choosing from three options</string>
     <string name="settings_auto_option">Option to apply</string>
     <string name="settings_display">Display</string>
     <string name="settings_bar">Edit bottom bar</string>
-    <string name="settings_bar_detail">Change the order and the tabs</string>
     <string name="settings_theme">Screen mode</string>
     <string name="settings_scene">Scene colors</string>
-    <string name="settings_scene_detail">Pick a color for each scene</string>
     <string name="settings_touch">Touch</string>
     <string name="settings_vibration">Button vibration</string>
-    <string name="settings_vibration_detail">A light buzz when you press</string>
+    <string name="settings_vibration_detail">A light buzz when you press a button.</string>
     <string name="settings_sync">Live gallery link</string>
-    <string name="settings_sync_detail">Bring in new photos and videos right away</string>
     <string name="settings_keep_original">Keep originals</string>
-    <string name="settings_keep_original_detail">Save corrections as separate files</string>
     <string name="settings_format">Format and quality</string>
     <string name="settings_donate">Support the developer</string>
-    <string name="settings_donate_detail">Help keep this app free of ads</string>
     <string name="bar_reset">Reset</string>
     <string name="bar_current">In the bar</string>
     <string name="bar_limit">Up to %1$d</string>
@@ -54,7 +48,7 @@
     <string name="bar_add_tab">Add %1$s</string>
     <string name="bar_full">The bar is full. Remove a tab first.</string>
     <string name="bar_minimum">The bar needs at least %1$d tabs.</string>
-    <string name="bar_preview">The bar below already shows your changes</string>
+    <string name="bar_preview">The bar below already shows your changes.</string>
     <string name="bar_remove_tab">Remove %1$s</string>
     <string name="bar_reorder_tab">Reorder %1$s</string>
     <string name="bar_move_up">Move up</string>
@@ -62,12 +56,9 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="theme_following">Following your phone</string>
-    <string name="theme_following_light">Your phone is in light mode, so the app is light</string>
-    <string name="theme_following_dark">Your phone is in dark mode, so the app is dark</string>
-    <string name="theme_fixed_light">Always light</string>
-    <string name="theme_fixed_dark">Always dark</string>
-    <string name="theme_fixed_detail">Your phone setting does not change this app</string>
+    <string name="theme_following_light">Your phone is in light mode, so the app is light.</string>
+    <string name="theme_following_dark">Your phone is in dark mode, so the app is dark.</string>
+    <string name="theme_fixed_detail">Your phone setting does not change this app.</string>
     <string name="theme_change_scene">Change scene colors</string>
     <string name="scene_landscape">Landscape</string>
     <string name="scene_portrait">Portrait</string>
@@ -75,7 +66,7 @@
     <string name="scene_low_light">Low light</string>
     <string name="scene_overexposed">Too bright</string>
     <string name="scene_other">Other</string>
-    <string name="scene_reset">Reset colors</string>
+    <string name="scene_reset">Reset</string>
     <string name="scene_color_for">Color for %1$s</string>
     <string name="scene_custom">Pick your own</string>
     <string name="scene_shade">Saturation and brightness</string>
@@ -88,7 +79,6 @@
     <string name="menu_auto_detail">Pick a photo and get three corrections</string>
     <string name="menu_soon">Tools on the way</string>
     <string name="settings_icon">App icon</string>
-    <string name="settings_icon_detail">Pick the picture on your home screen</string>
     <string name="icon_silk">Silk wave</string>
     <string name="icon_ring">Wound G</string>
     <string name="icon_woven">Woven 결</string>
@@ -100,7 +90,6 @@
     <string name="icon_always_light">Always the light version</string>
     <string name="icon_always_dark">Always the dark version</string>
     <string name="icon_follow">Follow the screen mode</string>
-    <string name="icon_follow_detail">Turn off to keep the light or dark one</string>
-    <string name="icon_apply">Use this icon</string>
-    <string name="icon_when">Your home screen changes after you leave the app</string>
+    <string name="icon_follow_detail">Turn off to keep the light or dark one.</string>
+    <string name="icon_when">Your home screen changes when you leave the app.</string>
 </resources>

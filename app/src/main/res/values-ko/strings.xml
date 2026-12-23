@@ -569,6 +569,13 @@
     <string name="batch_photo">%1$d번째 사진, %2$s</string>
     <string name="batch_unreadable">열 수 없어요</string>
     <string name="batch_note">사진을 누르면 크게 보고 그 한 장만 바꿀 수 있어요.</string>
+    <string name="batch_same">같은 편집을 모두에 넣기</string>
+    <string name="batch_same_change">“%1$s” 넣음, 바꾸기</string>
+    <string name="batch_same_title">같은 편집 넣기</string>
+    <string name="batch_own">내 편집</string>
+    <string name="batch_copied">복사한 편집</string>
+    <string name="batch_own_none">편집 화면에서 편집을 복사하거나 프리셋을 만들면 여기에 나와요.</string>
+    <string name="batch_same_note">모든 사진에 같은 편집을 넣어요. 위에서 보정안을 고르면 사진마다 따로 보정해요.</string>
     <string name="batch_reading">사진 읽는 중 %1$d/%2$d</string>
     <string name="batch_nothing">저장할 사진이 없어요</string>
     <string name="batch_saving">%1$d장 중 %2$d장째 저장하고 있어요</string>

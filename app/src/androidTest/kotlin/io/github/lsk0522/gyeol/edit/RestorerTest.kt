@@ -76,8 +76,8 @@ class RestorerTest {
         val photo = photo { x, _ -> Color.rgb(soft(x), soft(x), soft(x)) }
         val sharp = restorer.restored(photo, Edits().with(Adjustment.AI_SHARPEN, 100)).bitmap
         assertFalse("The model does not run here", restorer.isBroken.value)
-        fun Bitmap.steepest() = (300 until 340).maxOf { abs(Color.green(getPixel(it + 1, HEIGHT / 2)) - Color.green(getPixel(it, HEIGHT / 2))) }
-            .coerceAtLeast((220 until 260).maxOf { abs(Color.green(getPixel(it + 1, HEIGHT / 2)) - Color.green(getPixel(it, HEIGHT / 2))) })
+        // Around the soft edge at 240. The one at 320 is as hard as can be.
+        fun Bitmap.steepest() = (220 until 260).maxOf { abs(Color.green(getPixel(it + 1, HEIGHT / 2)) - Color.green(getPixel(it, HEIGHT / 2))) }
         assertTrue("${photo.bitmap.steepest()} became ${sharp.steepest()}", sharp.steepest() > photo.bitmap.steepest() * 1.3f)
     }
 

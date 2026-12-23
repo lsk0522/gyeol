@@ -127,6 +127,21 @@ Plane small(const Photo &photo, int step) {
     return plane;
 }
 
+/** The brightest colour of any pixel in each [step] x [step] pixels, where 1 is as much as the photo can hold. */
+Plane peaks(const Photo &photo, int step) {
+    Plane plane(std::max(photo.width / step, 1), std::max(photo.height / step, 1));
+#pragma omp parallel for
+    for (int y = 0; y < plane.height; y++) for (int x = 0; x < plane.width; x++) {
+        float most = 0;
+        for (int v = 0; v < step; v++) {
+            const __fp16 *p = photo.at(x * step, std::min(y * step + v, photo.height - 1));
+            for (int u = 0; u < 3 * step; u++) most = std::max(most, float(p[u]));
+        }
+        plane.at(x, y) = most / photo.white;
+    }
+    return plane;
+}
+
 // --- Places that can be found again in another photo ---
 
 constexpr int DESCRIBED = 64;
@@ -341,16 +356,25 @@ struct Curve {
     }
 };
 
-/** What [b] has to become to look like [a], measured where both saw well. */
-Curve compare(const Plane &a, const Plane &b, const Matrix &toB, float whiteA, float whiteB) {
+/** A small copy of a photo. [peaks] tells where some of it was too bright. */
+struct Sight {
+    Plane light, peaks;
+    float white;
+};
+
+/** What [seenB] has to become to look like [seenA], measured where both saw well. */
+Curve compare(const Sight &seenA, const Sight &seenB, const Matrix &toB) {
+    const Plane &a = seenA.light, &b = seenB.light;
     std::array<std::vector<float>, Curve::STEPS> found;
+    std::array<size_t, Curve::STEPS> lost{};
     std::vector<float> all;
     for (int y = 0; y < a.height; y += 1) for (int x = 0; x < a.width; x += 1) {
         Vector v = toB * Vector{x + 0.5, y + 0.5, 1};
         float u = float(v[0] / v[2] - 0.5), w = float(v[1] / v[2] - 0.5);
         if (u < 0 || w < 0 || u > b.width - 1 || w > b.height - 1) continue;
         float one = a.at(x, y), two = b.between(u, w);
-        if (one > whiteA * 0.7f || two > whiteB * 0.7f || one < 0.002f || two < 0.002f) continue;
+        if (one < 0.002f || two < 0.002f || two > seenB.white * 0.7f || seenB.peaks.between(u, w) > 0.9f) continue;
+        if (one > seenA.white * 0.7f || seenA.peaks.at(x, y) > 0.9f) { lost[int(Curve::place(two))]++; continue; }
         float apart = std::log2(one / two);
         found[int(Curve::place(two))].push_back(apart);
         all.push_back(apart);
@@ -365,7 +389,8 @@ Curve compare(const Plane &a, const Plane &b, const Matrix &toB, float whiteA, f
     int first = -1, last = -1;
     for (int i = 0; i < Curve::STEPS; i++) {
         known[i] = NAN;
-        if (found[i].size() < 60) continue;
+        // Where many were too bright, the few that were not are the dimmer ones, and would make all highlights too dim.
+        if (found[i].size() < 60 || lost[i] * 10 > found[i].size()) continue;
         known[i] = std::clamp(middle(found[i]), usual - 1.5f, usual + 1.5f);
         if (first < 0) first = i;
         last = i;
@@ -405,9 +430,11 @@ bool Work::hdr(std::vector<Photo> &photos, bool aligns, int cleans, Result &resu
     // The one in the middle decides how bright the result is and where everything stands.
     constexpr int STEP = 8;
     std::vector<Plane> planes;
+    std::vector<Sight> sights;
     std::vector<float> middle(count);
     for (int i = 0; i < count; i++) {
         planes.push_back(small(photos[i], STEP));
+        sights.push_back({planes[i], peaks(photos[i], STEP), photos[i].white});
         std::vector<float> all = planes[i].values;
         std::nth_element(all.begin(), all.begin() + all.size() / 2, all.end());
         middle[i] = all[all.size() / 2];
@@ -447,7 +474,7 @@ bool Work::hdr(std::vector<Photo> &photos, bool aligns, int cleans, Result &resu
         for (int i = 0; i < count; i++) {
             if (known[i]) continue;
             // Held still, there is nothing to find. Then both show the same at the same place.
-            Curve curve = compare(planes[main], planes[i], SAME, base.white, photos[i].white);
+            Curve curve = compare(sights[main], sights[i], SAME);
             double sum = 0;
             int seen = 0;
             for (size_t p = 0; p < planes[i].values.size() && p < planes[main].values.size(); p++) {
@@ -470,7 +497,7 @@ bool Work::hdr(std::vector<Photo> &photos, bool aligns, int cleans, Result &resu
     for (int i = 0; i < count; i++) {
         if (!fits[i] || i == main) continue;
         Matrix here = scaled(places[i], STEP, STEP);
-        curves[i] = compare(planes[main], planes[i], here, base.white, photos[i].white);
+        curves[i] = compare(sights[main], sights[i], here);
         longer[i] = 1 / curves[i](0.1f);
         if (cleans == 0) continue;
         // Where it still differs from the middle one, something has moved.

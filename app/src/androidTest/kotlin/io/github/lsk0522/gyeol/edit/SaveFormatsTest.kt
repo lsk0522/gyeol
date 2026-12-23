@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
-import android.os.Build
 import androidx.core.graphics.createBitmap
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
@@ -123,7 +122,7 @@ class SaveFormatsTest {
     }
 
     @Test
-    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    @SdkSuppress(minSdkVersion = 34)
     fun tellsBrightScreensWhatIsBright() {
         val edits = Edits().with(Adjustment.HDR to 1, Adjustment.HDR_AMOUNT to 100, Adjustment.HDR_PEAK to 40)
         val photo = read(save(SaveOptions(), edits))

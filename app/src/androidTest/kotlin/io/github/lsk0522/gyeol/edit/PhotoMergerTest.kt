@@ -84,7 +84,9 @@ class PhotoMergerTest {
         val made = merger.save(taken, MergePlan.Light(aligns = true, cleans = 2)) {}.also { saved = it }
         val result = checkNotNull(context.contentResolver.openToEdit(made))
         val fine = checkNotNull(result.fine) { "The app does not know its own file" }
-        assertTrue("It only reaches ${fine.headroom}", fine.headroom > 1.8f)
+        // As bright as the brightest spot that all of them saw, in the light of the middle one. That one alone ends at 1.
+        val spot = (62 until 57 + HIGH).maxOf { y -> (304 until 297 + WIDTH).maxOf { wall[y * WALL + it] } } * 2.5f
+        assertTrue("It reaches ${fine.headroom} and not $spot", spot > 1.3f && abs(fine.headroom / spot - 1) < 0.1f)
         assertTrue("${result.width} x ${result.height}", result.width in WIDTH - 24..WIDTH && result.height in HIGH - 24..HIGH)
         // Looked up by the light, because the rim that is cut off is not known here.
         val brightest = (0 until result.width * result.height).maxOf { Color.green(result.bitmap.getPixel(it % result.width, it / result.width)) }

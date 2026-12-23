@@ -44,9 +44,11 @@ class MainActivity : ComponentActivity() {
         follow(intent)
     }
 
-    /** The notification leads to the photos being saved. */
-    private fun follow(intent: Intent) {
-        if (intent.action == SHOW_SAVING) app.batchSaver.show()
+    /** The notifications lead to what is being saved. */
+    private fun follow(intent: Intent) = when (intent.action) {
+        SHOW_SAVING -> app.batchSaver.show()
+        SHOW_VIDEO_SAVING -> app.videoSaver.show()
+        else -> Unit
     }
 
     override fun onStart() {
@@ -93,6 +95,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        const val SHOW_VIDEO_SAVING = "io.github.lsk0522.gyeol.SHOW_VIDEO_SAVING"
         const val SHOW_SAVING = "io.github.lsk0522.gyeol.SHOW_SAVING"
     }
 }

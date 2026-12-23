@@ -613,4 +613,12 @@
     <plurals name="batch_failed">
         <item quantity="other">%1$d장은 저장하지 못했어요</item>
     </plurals>
+
+    <!-- 영상 (0.8.0) -->
+    <string name="video_channel">영상 저장</string>
+    <string name="video_saving_percent">영상 저장 중 %1$d%%</string>
+    <string name="video_saved">영상을 저장했어요</string>
+    <string name="video_ready">영상을 공유할 준비가 됐어요</string>
+    <string name="video_failed">영상을 저장하지 못했어요</string>
+    <string name="video_open_note">누르면 Gyeol이 열려요.</string>
 </resources>

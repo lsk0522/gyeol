@@ -79,10 +79,12 @@ import io.github.lsk0522.gyeol.core.edit.whenPicked
 import io.github.lsk0522.gyeol.edit.EditorSession
 import io.github.lsk0522.gyeol.edit.Look
 import io.github.lsk0522.gyeol.edit.Loupe
-import io.github.lsk0522.gyeol.edit.PhotoPreview
+import io.github.lsk0522.gyeol.edit.Moving
+import io.github.lsk0522.gyeol.edit.Preview
 import io.github.lsk0522.gyeol.edit.Region
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import io.github.lsk0522.gyeol.library.loadPhoto
+import io.github.lsk0522.gyeol.video.fitted
 import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlinx.coroutines.withTimeoutOrNull
@@ -142,7 +144,7 @@ private fun QuickPhoto(session: EditorSession, surroundings: Color) {
 
 /** What [preview] draws, with a stand-in until it does. */
 @Composable
-internal fun PreviewSurface(session: EditorSession, preview: PhotoPreview, surroundings: Color) {
+internal fun PreviewSurface(session: EditorSession, preview: Preview, surroundings: Color) {
     AndroidEmbeddedExternalSurface(Modifier.fillMaxSize()) {
         onSurface { surface, startWidth, startHeight ->
             preview.attach(surface, startWidth, startHeight)
@@ -158,7 +160,7 @@ internal val Color.parts: Triple<Float, Float, Float> get() = Triple(red, green,
 
 @Composable
 private fun LivePhoto(
-    session: EditorSession, photo: EditablePhoto, preview: PhotoPreview, state: EditorState, surroundings: Color,
+    session: EditorSession, photo: EditablePhoto, preview: Preview, state: EditorState, surroundings: Color,
 ) {
     val edits = session.edits
     val crop = edits.crop
@@ -170,7 +172,9 @@ private fun LivePhoto(
     var view by remember { mutableStateOf(IntSize.Zero) }
     var showsOriginal by remember { mutableStateOf(false) }
     var warnings by rememberSaveable { mutableStateOf(false) }
-    val (width, height) = crop.resultSize(photo.width, photo.height)
+    val result = crop.resultSize(photo.width, photo.height)
+    val canvas = session.canvas ?: result
+    val (width, height) = canvas
     val shape = Size(width.toFloat(), height.toFloat())
     val zoom = remember(session, crop, crops) { Zoom() }
 
@@ -198,6 +202,7 @@ private fun LivePhoto(
         background = surroundings.parts,
         warnings = warnings && !showsOriginal,
         loupe = loupe,
+        moving = if (showsOriginal) Moving.ORIGINAL else Moving.EDITED,
     )
     if (view != IntSize.Zero) SideEffect { preview.show(look) }
 
@@ -215,7 +220,7 @@ private fun LivePhoto(
 
         if (panel == Panel.WARP) Grid(area)
         var rub by remember { mutableStateOf<Rub?>(null) }
-        PhotoTouch(session, photo, state, zoom, Spot(area, placement, shape), { showsOriginal = it }) { rub = it }
+        PhotoTouch(session, photo, state, zoom, Spot(area.part(fitted(result, canvas)), placement, shape), { showsOriginal = it }) { rub = it }
         PhotoHint(state, isUnderPhoto = area.bottom <= view.height - with(density) { 36.dp.toPx() })
         rub?.let { RubMark(it, session) }
         if (loupe != null) LoupeFrame(Modifier.align(Alignment.TopEnd).padding(10.dp))
@@ -444,7 +449,7 @@ private fun Label(text: String, onPhoto: Boolean, modifier: Modifier) {
 /** How bright the photo is, or in the colour tools which colours it has. */
 @Composable
 private fun Distribution(
-    preview: PhotoPreview, state: EditorState, warnings: Boolean, onWarnings: (Boolean) -> Unit, modifier: Modifier,
+    preview: Preview, state: EditorState, warnings: Boolean, onWarnings: (Boolean) -> Unit, modifier: Modifier,
 ) {
     val isAboutColor = state.group == ToolGroup.COLOR
     val showsScope = isAboutColor && (state.showsScope ?: (state.panel == Panel.PICK))
@@ -551,6 +556,10 @@ private fun HistogramKey(histogram: Histogram, on: Boolean, onChange: (Boolean) 
 }
 
 private val HistogramColors = listOf(Color(0xFFFF5A52), Color(0xFF4FD66A), Color(0xFF4C8DFF))
+
+/** Where [of] this rectangle lies. */
+private fun Rect.part(of: Region) =
+    Rect(Offset(left + of.left * width, top + of.top * height), Size(of.width * width, of.height * height))
 
 /** Where the kept part lies among all of the photo. */
 private val Crop.frame get() = Region(0.5f + x - width / 2, 0.5f + y - height / 2, width, height)

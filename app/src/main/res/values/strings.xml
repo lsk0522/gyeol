@@ -625,4 +625,12 @@
         <item quantity="one">%1$d photo could not be saved</item>
         <item quantity="other">%1$d photos could not be saved</item>
     </plurals>
+
+    <!-- Videos (0.8.0) -->
+    <string name="video_channel">Saving videos</string>
+    <string name="video_saving_percent">Saving video, %1$d%%</string>
+    <string name="video_saved">Video saved</string>
+    <string name="video_ready">Video ready to share</string>
+    <string name="video_failed">Couldn\'t save the video</string>
+    <string name="video_open_note">Tap to open Gyeol.</string>
 </resources>

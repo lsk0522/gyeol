@@ -70,7 +70,7 @@ internal fun FilterPanel(session: EditorSession) {
             }
         }
     }
-    val plain = session.history.settled.withFilter(null)
+    val plain = session.settled.withFilter(null)
     LookStrip(list) {
         itemsIndexed(Filter.entries, key = { _, filter -> filter.id }) { _, filter ->
             val on = chosen?.id == filter.id
@@ -102,7 +102,7 @@ internal fun PresetPanel(session: EditorSession, state: EditorState) {
     val hasChanges = !edits.isUnchanged
     LookStrip {
         itemsIndexed(presets.all) { index, preset ->
-            Look(session, preset.shownName(index), preset.applyTo(session.history.settled), index == state.preset) {
+            Look(session, preset.shownName(index), preset.applyTo(session.settled), index == state.preset) {
                 state.preset = index
                 session.take(preset.edits, preset.parts)
             }

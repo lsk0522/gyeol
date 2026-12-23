@@ -107,6 +107,14 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
         checkGl("load the photo")
     }
 
+    /** Uses the texture [id], which belongs to somebody else and holds all of a picture with its top row first. */
+    fun setPicture(id: Int, width: Int, height: Int) {
+        photo?.delete()
+        photo = Texture(width, height, id)
+        photoPart = Region.All
+        framedFor = null
+    }
+
     /** @param picture the small copy that [maps] were made from */
     fun setMaps(maps: LocalMaps, picture: Picture) {
         this.picture = picture
@@ -138,6 +146,9 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
         developed = null
         result = null
     }
+
+    /** Moves the grain. A video needs another place for each frame, or the grain would stick to the screen. */
+    var grainPlace = 0f to 0f
 
     /** Draws [tile] off screen. [read] and [show] then use it. */
     fun draw(edits: Edits, tile: Tile) = drawAll(edits.withFilterEffects(), tile)
@@ -255,12 +266,19 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
         float("grain", edits.amount(Adjustment.GRAIN))
         // Measured against the photo, so that it looks alike on photos with few and with many pixels.
         float("grainCell", maxOf(width, height) * (0.0003f + 0.0022f * edits.amount(Adjustment.GRAIN_SIZE)))
+        floats("grainPlace", floatArrayOf(grainPlace.first, grainPlace.second))
         float("grainRoughness", edits.amount(Adjustment.GRAIN_ROUGHNESS))
     }
 
-    /** Puts the last drawn tile into [area] of the current window, which is [width] x [height] pixels. */
-    fun show(width: Int, height: Int, area: Region, background: FloatArray, isWide: Boolean, warnings: Boolean) {
-        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+    /**
+     * Puts the last drawn tile into [area] of the current window, which is [width] x [height] pixels.
+     *
+     * @param window a framebuffer that is used in place of the window
+     */
+    fun show(
+        width: Int, height: Int, area: Region, background: FloatArray, isWide: Boolean, warnings: Boolean, window: Int = 0,
+    ) {
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, window)
         GLES30.glViewport(0, 0, width, height)
         show.draw("photo" to checkNotNull(result) { "Nothing drawn" }) {
             region("area", area)
@@ -343,10 +361,14 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
     }
 
     /** A picture on the graphics chip. Making one also selects it, so it can be filled right away. */
-    private class Texture(val width: Int, val height: Int) {
-        val id = IntArray(1).also { GLES30.glGenTextures(1, it, 0) }[0]
+    private class Texture(val width: Int, val height: Int, private val borrowed: Int = 0) {
+        val id = if (borrowed != 0) borrowed else IntArray(1).also { GLES30.glGenTextures(1, it, 0) }[0]
 
         init {
+            if (borrowed == 0) prepare()
+        }
+
+        private fun prepare() {
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, id)
             for (side in intArrayOf(GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_TEXTURE_WRAP_T)) {
@@ -376,7 +398,7 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
 
         fun delete() {
             if (target != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(target), 0)
-            GLES30.glDeleteTextures(1, intArrayOf(id), 0)
+            if (borrowed == 0) GLES30.glDeleteTextures(1, intArrayOf(id), 0)
         }
     }
 

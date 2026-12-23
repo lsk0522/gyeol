@@ -60,6 +60,7 @@ import io.github.lsk0522.gyeol.core.edit.Presets
 import io.github.lsk0522.gyeol.core.edit.ToolList
 import io.github.lsk0522.gyeol.core.edit.WhiteBalance
 import io.github.lsk0522.gyeol.edit.EditorSession
+import io.github.lsk0522.gyeol.edit.PhotoSession
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -67,7 +68,7 @@ import kotlinx.coroutines.withContext
 /** One photo with everything that can be changed about it. */
 @Composable
 internal fun EditorScreen(
-    session: EditorSession,
+    session: PhotoSession,
     state: EditorState,
     tools: ToolList,
     @StringRes backTo: Int,
@@ -110,7 +111,7 @@ internal fun EditorScreen(
 
 @Composable
 private fun EditorFrame(
-    session: EditorSession, state: EditorState, @StringRes backTo: Int, onBack: () -> Unit, onOpen: (EditorPage) -> Unit,
+    session: PhotoSession, state: EditorState, @StringRes backTo: Int, onBack: () -> Unit, onOpen: (EditorPage) -> Unit,
     preview: @Composable (Modifier) -> Unit, controls: @Composable (Modifier) -> Unit,
 ) {
     val photo = session.photo
@@ -150,7 +151,7 @@ private fun EditorFrame(
 }
 
 @Composable
-private fun StepKey(@DrawableRes icon: Int, @StringRes name: Int, enabled: Boolean, onClick: () -> Unit) {
+internal fun StepKey(@DrawableRes icon: Int, @StringRes name: Int, enabled: Boolean, onClick: () -> Unit) {
     BareKey(onClick, Modifier.width(52.dp), enabled) {
         Icon(icon, color = LocalColors.current.tint, description = stringResource(name))
     }
@@ -158,7 +159,7 @@ private fun StepKey(@DrawableRes icon: Int, @StringRes name: Int, enabled: Boole
 
 /** The panels of a group, next to the way back to how it was. */
 @Composable
-private fun PanelTabs(session: EditorSession, state: EditorState, onPickTools: () -> Unit) {
+internal fun PanelTabs(session: EditorSession, state: EditorState, onPickTools: () -> Unit) {
     val colors = LocalColors.current
     val edits = session.edits
     BarTextScale {
@@ -253,7 +254,7 @@ internal fun EditSlider(
 )
 
 @Composable
-private fun PanelContent(
+internal fun PanelContent(
     session: EditorSession, photo: EditablePhoto, state: EditorState, tools: ToolList, onOpen: (EditorPage) -> Unit,
 ) {
     val panel = state.panel
@@ -326,7 +327,7 @@ private fun BalanceRow(session: EditorSession, photo: EditablePhoto, state: Edit
 }
 
 @Composable
-private fun GroupBar(selected: ToolGroup, onSelect: (ToolGroup) -> Unit) {
+internal fun GroupBar(selected: ToolGroup, onSelect: (ToolGroup) -> Unit) {
     val colors = LocalColors.current
     BarTextScale {
         Row(

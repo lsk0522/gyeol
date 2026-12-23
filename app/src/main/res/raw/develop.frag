@@ -42,6 +42,7 @@ uniform float vignetteHighlights;
 uniform float grain;
 uniform float grainCell;     // in pixels of the full photo
 uniform float grainRoughness;
+uniform vec2 grainPlace;     // moves it, for videos
 uniform float scale;         // pixels of this region for each pixel of the full photo
 
 in vec2 place;
@@ -184,6 +185,7 @@ float grains(vec2 spot) {
 
 // Grains smaller than a pixel would average out.
 float grainAt(vec2 pixel) {
+    pixel += grainPlace;
     // Turned both ways, so that no rows show and the two layers never line up.
     vec2 one = vec2(pixel.x * 0.88 + pixel.y * 0.475, pixel.y * 0.88 - pixel.x * 0.475);
     vec2 other = vec2(pixel.x * 0.81 - pixel.y * 0.587, pixel.y * 0.81 + pixel.x * 0.587);

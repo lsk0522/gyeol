@@ -57,7 +57,8 @@ import io.github.lsk0522.gyeol.core.edit.placement
 import io.github.lsk0522.gyeol.edit.EditorSession
 import io.github.lsk0522.gyeol.edit.Look
 import io.github.lsk0522.gyeol.edit.Loupe
-import io.github.lsk0522.gyeol.edit.PhotoPreview
+import io.github.lsk0522.gyeol.edit.Moving
+import io.github.lsk0522.gyeol.edit.Preview
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import kotlin.math.roundToInt
 
@@ -124,7 +125,7 @@ private data class Held(val line: Int, val end: Int)
 
 @Composable
 private fun LinesOnPhoto(
-    session: EditorSession, photo: EditablePhoto, preview: PhotoPreview, lines: List<Segment>, onChange: (List<Segment>) -> Unit,
+    session: EditorSession, photo: EditablePhoto, preview: Preview, lines: List<Segment>, onChange: (List<Segment>) -> Unit,
 ) {
     val colors = LocalColors.current
     val haptics = rememberHaptics()
@@ -150,7 +151,7 @@ private fun LinesOnPhoto(
     }
     val look = Look(
         edits, edits.placement(photo.width, photo.height), width, height, area,
-        background = surroundings.parts, loupe = loupe,
+        background = surroundings.parts, loupe = loupe, moving = Moving.FIXED,
     )
     if (view != IntSize.Zero) SideEffect { preview.show(look) }
 

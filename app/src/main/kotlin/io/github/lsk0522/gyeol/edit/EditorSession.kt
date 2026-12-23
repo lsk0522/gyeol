@@ -50,6 +50,7 @@ class EditorTools(
     val preparer: Preparer = Preparer(null, null),
     val lenses: Lenses? = null,
     val merger: PhotoMerger? = null,
+    val remaker: PhotoRemaker? = null,
 ) {
     /** Edits that were copied to be used on another photo. */
     var copied by mutableStateOf<Edits?>(null)
@@ -253,7 +254,7 @@ class EditorSession(
 
     fun save(options: SaveOptions) = work { onProgress ->
         val edits = edits
-        tools.saver.save(uri, edits, options, onProgress)
+        tools.saver.save(uri, edits, options, onProgress = onProgress)
         // Nothing is left to finish.
         if (edits == this.edits) keep(isSaved = true)
         SaveState.Saved

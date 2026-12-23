@@ -55,6 +55,14 @@ enum class SaveProblem {
     NOT_WRITTEN,
 }
 
+/**
+ * Something that is done to the finished pixels, for what cannot be kept as edits.
+ *
+ * @property kind goes into the name of the file
+ * @property make may paint over the bitmap it gets, or hand back another one
+ */
+class LastChange(val kind: String, val make: suspend (Bitmap, onProgress: (Float) -> Unit) -> Bitmap)
+
 class SaveException(val problem: SaveProblem, cause: Throwable? = null) : Exception(problem.name, cause)
 
 /** Writes edited photos as new files. The original is only ever read. */
@@ -69,13 +77,15 @@ class PhotoSaver(private val context: Context, private val engine: PhotoEngine) 
      *
      * @throws SaveException when it did not work
      */
-    suspend fun save(uri: Uri, edits: Edits, options: SaveOptions, onProgress: (Float) -> Unit = {}): Uri {
+    suspend fun save(
+        uri: Uri, edits: Edits, options: SaveOptions, last: LastChange? = null, onProgress: (Float) -> Unit = {},
+    ): Uri {
         // A folder of its own, because the name belongs to the photo and several may be saved in a row.
         val directory = File(context.cacheDir, "saving/${System.nanoTime()}")
         return try {
-            val file = write(uri, edits, options, directory, onProgress)
+            val file = write(uri, edits, options, directory, last, onProgress)
             withContext(Dispatchers.IO) {
-                val name = "${file.nameWithoutExtension}_Gyeol"
+                val name = "${file.nameWithoutExtension}_${last?.kind ?: "Gyeol"}"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) insert(file, name, options.format)
                 else insertLegacy(file, name)
             }
@@ -93,7 +103,7 @@ class PhotoSaver(private val context: Context, private val engine: PhotoEngine) 
      */
     suspend fun saveMerged(first: Uri, kind: String, directory: File, write: (File, PhotoFacts) -> Unit): Uri = withContext(Dispatchers.IO) {
         directory.mkdirs()
-        val name = resolver.nameOf(first)?.substringBeforeLast('.')?.replace(Regex("[^\\w가-힣 .()-]"), "_").orEmpty().ifBlank { "photo" }
+        val name = nameFor(first)
         val file = File(directory, "$name.${SaveFormat.DNG.extension}")
         try {
             write(file, factsFrom(detailsOf(first, withLocation = true), withLocation = true))
@@ -106,6 +116,30 @@ class PhotoSaver(private val context: Context, private val engine: PhotoEngine) 
             throw SaveException(SaveProblem.TOO_LARGE, e)
         }
     }
+
+    /** Saves a video that [write] makes out of the photo at [from]. */
+    suspend fun saveVideo(from: Uri, kind: String, write: suspend (File) -> Unit): Uri {
+        val directory = File(context.cacheDir, "saving/${System.nanoTime()}")
+        return try {
+            withContext(Dispatchers.IO) {
+                directory.mkdirs()
+                val file = File(directory, "video.mp4")
+                write(file)
+                currentCoroutineContext().ensureActive()
+                val name = "${nameFor(from)}_$kind"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) insert(file, "$name.mp4", "video/mp4", isVideo = true)
+                else insertLegacy(file, name, Environment.DIRECTORY_MOVIES)
+            }
+        } catch (e: IOException) {
+            throw SaveException(SaveProblem.NOT_WRITTEN, e)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    /** What the photo is called, as far as that can be a name for another file. */
+    private fun nameFor(uri: Uri) =
+        resolver.nameOf(uri)?.substringBeforeLast('.')?.replace(Regex("[^\\w가-힣 .()-]"), "_").orEmpty().ifBlank { "photo" }
 
     /** Takes a copy that [save] made out of the gallery again. False when that is no longer possible. */
     suspend fun delete(copy: Uri): Boolean = withContext(Dispatchers.IO) {
@@ -123,24 +157,23 @@ class PhotoSaver(private val context: Context, private val engine: PhotoEngine) 
         val directory = File(context.cacheDir, "shared")
         // Whatever an earlier share left behind has been read by now.
         withContext(Dispatchers.IO) { directory.deleteRecursively() }
-        val file = write(uri, edits, options.copy(keepLocation = false), directory, onProgress)
+        val file = write(uri, edits, options.copy(keepLocation = false), directory, null, onProgress)
         return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
     }
 
     private suspend fun write(
-        uri: Uri, edits: Edits, options: SaveOptions, directory: File, onProgress: (Float) -> Unit,
-    ): File = oneAtATime.withLock { withContext(Dispatchers.IO) { writeNow(uri, edits, options, directory, onProgress) } }
+        uri: Uri, edits: Edits, options: SaveOptions, directory: File, last: LastChange?, onProgress: (Float) -> Unit,
+    ): File = oneAtATime.withLock { withContext(Dispatchers.IO) { writeNow(uri, edits, options, directory, last, onProgress) } }
 
     private suspend fun writeNow(
-        uri: Uri, edits: Edits, options: SaveOptions, directory: File, onProgress: (Float) -> Unit,
+        uri: Uri, edits: Edits, options: SaveOptions, directory: File, last: LastChange?, onProgress: (Float) -> Unit,
     ): File {
         directory.mkdirs()
-        val name = resolver.nameOf(uri)?.substringBeforeLast('.')?.replace(Regex("[^\\w가-힣 .()-]"), "_")
-        val file = File(directory, "${name.orEmpty().ifBlank { "photo" }}.${options.format.extension}")
+        val file = File(directory, "${nameFor(uri)}.${options.format.extension}")
         var finished = false
         try {
             if (options.format.isFine) writeFine(uri, edits, options, file, onProgress)
-            else writeUsual(uri, edits, options, file, onProgress)
+            else writeUsual(uri, edits, options, file, last, onProgress)
             currentCoroutineContext().ensureActive()
             onProgress(1f)
             finished = true
@@ -154,10 +187,15 @@ class PhotoSaver(private val context: Context, private val engine: PhotoEngine) 
         }
     }
 
-    private suspend fun writeUsual(uri: Uri, edits: Edits, options: SaveOptions, file: File, onProgress: (Float) -> Unit) {
-        val result = develop(uri, edits, options) { photo, scale ->
-            engine.render(photo, edits, scale, mayChange = true) { onProgress((OPENED + (1 - OPENED) * it) * DEVELOPED) }
+    private suspend fun writeUsual(
+        uri: Uri, edits: Edits, options: SaveOptions, file: File, last: LastChange?, onProgress: (Float) -> Unit,
+    ) {
+        val developed = if (last == null) DEVELOPED else DEVELOPED / 2
+        val drawn = develop(uri, edits, options) { photo, scale ->
+            engine.render(photo, edits, scale, mayChange = true) { onProgress((OPENED + (1 - OPENED) * it) * developed) }
         }
+        val result = last?.make?.invoke(drawn) { onProgress(developed + (DEVELOPED - developed) * it) } ?: drawn
+        if (result !== drawn) drawn.recycle()
         currentCoroutineContext().ensureActive()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !options.keepsHdr) result.gainmap = null
         options.watermark.drawOn(result, context)
@@ -256,16 +294,21 @@ class PhotoSaver(private val context: Context, private val engine: PhotoEngine) 
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private suspend fun insert(file: File, name: String, format: SaveFormat): Uri {
+    private suspend fun insert(file: File, name: String, format: SaveFormat): Uri =
+        insert(file, "$name.${format.extension}", format.mimeType, isVideo = false)
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private suspend fun insert(file: File, fullName: String, mimeType: String, isVideo: Boolean): Uri {
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "$name.${format.extension}")
-            put(MediaStore.MediaColumns.MIME_TYPE, format.mimeType)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$ALBUM")
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fullName)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES}/$ALBUM")
             // Hidden from other apps until it is complete.
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: throw IOException("The gallery refused a new photo")
+        val gallery = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val uri = resolver.insert(gallery, values)
+            ?: throw IOException("The gallery refused a new file")
         var finished = false
         try {
             resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
@@ -280,8 +323,8 @@ class PhotoSaver(private val context: Context, private val engine: PhotoEngine) 
     }
 
     @Suppress("DEPRECATION") // The only way before Android 10.
-    private suspend fun insertLegacy(file: File, name: String): Uri {
-        val album = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), ALBUM)
+    private suspend fun insertLegacy(file: File, name: String, folder: String = Environment.DIRECTORY_PICTURES): Uri {
+        val album = File(Environment.getExternalStoragePublicDirectory(folder), ALBUM)
         if (!album.isDirectory && !album.mkdirs()) throw IOException("Could not make $album")
         val target = generateSequence(0) { it + 1 }
             .map { File(album, if (it == 0) "$name.${file.extension}" else "$name ($it).${file.extension}") }

@@ -51,7 +51,7 @@ data class Edited(
 }
 
 /** What the editor consists of. The last one saves what the others made. */
-internal enum class EditorPage { EDIT, GUIDES, TOOLS, FIND, SAVE }
+internal enum class EditorPage { EDIT, GUIDES, TOOLS, FIND, MARGINS, EYES, MOTION, SAVE }
 
 /** One photo from opening to saving it. */
 @Composable
@@ -63,6 +63,7 @@ fun EditorPages(
     @StringRes backTo: Int,
     onBack: () -> Unit,
     onFinish: () -> Unit,
+    onOther: (Uri) -> Unit,
     onOptions: (SaveOptions) -> Unit,
     onTools: ((ToolList) -> ToolList) -> Unit,
 ) {
@@ -74,7 +75,7 @@ fun EditorPages(
     }
     LaunchedEffect(Unit) { started = true }
     val state = rememberEditorState(if (edited.showsFilters) ToolGroup.COLLECTION else ToolGroup.LIGHT)
-    var page by rememberSaveable { mutableStateOf(EditorPage.EDIT) }
+    var page by rememberSaveable(edited) { mutableStateOf(EditorPage.EDIT) }
     val saved = rememberSaveableStateHolder()
 
     AnimatedContent(
@@ -97,6 +98,9 @@ fun EditorPages(
                 EditorPage.GUIDES -> GuideScreen(session, toEditor)
                 EditorPage.TOOLS -> ToolPickerScreen(myTools, toEditor, onTools)
                 EditorPage.FIND -> FinderScreen(session, state, myTools, toEditor, onTools)
+                EditorPage.MARGINS -> MarginScreen(session, toEditor, onOther)
+                EditorPage.EYES -> EyesScreen(session, toEditor, onOther)
+                EditorPage.MOTION -> MotionScreen(session, toEditor)
                 EditorPage.SAVE -> SaveScreen(
                     session, options, onOptions, onFinish,
                     onBack = {

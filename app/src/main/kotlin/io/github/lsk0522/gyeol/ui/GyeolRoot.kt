@@ -182,6 +182,8 @@ fun GyeolRoot(
                         closeCorrected()
                         viewed = null
                     },
+                    // A new photo was made out of this one, and goes on by itself.
+                    onOther = { made -> edited = Edited(made, System.currentTimeMillis()) },
                     onOptions = { options -> update { it.copy(saveOptions = options) } },
                     onTools = { change -> update { it.copy(tools = change(it.tools)) } },
                 )

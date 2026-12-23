@@ -50,7 +50,7 @@ class AutoTools(
     val saver: BatchSaver,
     val render: suspend (EditablePhoto, Edits) -> Bitmap = { photo, edits -> editor.engine.render(photo, edits) },
     val save: suspend (SaveJob, SaveOptions, onProgress: (Float) -> Unit) -> Uri =
-        { job, options, onProgress -> editor.saver.save(job.uri, job.edits, options, onProgress) },
+        { job, options, onProgress -> editor.saver.save(job.uri, job.edits, options, onProgress = onProgress) },
     val delete: suspend (Uri) -> Unit = { editor.saver.delete(it) },
 )
 

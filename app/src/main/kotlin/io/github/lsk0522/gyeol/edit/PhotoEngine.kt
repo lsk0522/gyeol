@@ -290,7 +290,7 @@ class PhotoEngine(
 }
 
 /** A blank bitmap for pixels with the same colours as [photo]. */
-private fun emptyLike(photo: Bitmap, width: Int, height: Int): Bitmap {
+internal fun emptyLike(photo: Bitmap, width: Int, height: Int): Bitmap {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return createBitmap(width, height)
     return createBitmap(width, height, colorSpace = photo.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB))
 }

@@ -55,11 +55,13 @@ internal enum class Panel(@StringRes val label: Int, val adjustments: List<Adjus
 
     CROP(R.string.panel_crop),
     WARP(R.string.panel_perspective, values(Adjustment.WARP_VERTICAL..Adjustment.WARP_FILL)),
+    MARGINS(R.string.panel_margins),
     LENS(
         R.string.panel_lens,
         values(Adjustment.ABERRATION..Adjustment.DEFRINGE_GREEN_RANGE) + values(Adjustment.LENS_PROFILE..Adjustment.LENS_SHADE_FAR),
     ),
 
+    MOTION(R.string.panel_motion),
     BLUR(R.string.panel_lens_blur, values(Adjustment.LENS_BLUR..Adjustment.LENS_BLUR_LIGHTS)),
 
     MASK_AREA(R.string.panel_area),
@@ -77,6 +79,7 @@ internal enum class Panel(@StringRes val label: Int, val adjustments: List<Adjus
     RED_EYE(R.string.panel_red_eye, listOf(Adjustment.RED_EYE_SIZE, Adjustment.RED_EYE_DARK)),
     DUST(R.string.panel_dust, listOf(Adjustment.DUST)),
     PEOPLE(R.string.panel_people),
+    EYES(R.string.panel_eyes),
     ;
 
     /** What a panel for masks changes, inside of the mask only. */
@@ -111,7 +114,7 @@ internal enum class Panel(@StringRes val label: Int, val adjustments: List<Adjus
 
     val height: Dp
         get() = when (this) {
-            FILTERS, GRAIN, TEXTURE, CROP, ERASE_OBJECT, HEAL, CLONE, BLEMISH, RED_EYE, DUST, PEOPLE -> 208.dp
+            FILTERS, GRAIN, TEXTURE, CROP, ERASE_OBJECT, HEAL, CLONE, BLEMISH, RED_EYE, DUST, PEOPLE, EYES, MARGINS, MOTION -> 208.dp
             MASK_AREA, MASK_LIGHT, MASK_COLOR, MASK_EFFECT, MASK_DETAIL -> 236.dp
             CURVE, ZONES, GRADE, WARP, GLOW -> 312.dp
             else -> 276.dp
@@ -133,13 +136,13 @@ internal enum class ToolGroup(
     ),
     EFFECT(
         R.string.group_effect, R.drawable.ic_sparkle, R.drawable.ic_sparkle_fill,
-        Panel.TEXTURE, Panel.VIGNETTE, Panel.GRAIN, Panel.GLOW, Panel.BLUR,
+        Panel.TEXTURE, Panel.VIGNETTE, Panel.GRAIN, Panel.GLOW, Panel.BLUR, Panel.MOTION,
     ),
     DETAIL(
         R.string.group_detail, R.drawable.ic_triangle, R.drawable.ic_triangle_fill,
         Panel.SHARPEN, Panel.NOISE, Panel.RESTORE,
     ),
-    CROP(R.string.group_crop, R.drawable.ic_crop, R.drawable.ic_crop_fill, Panel.CROP, Panel.WARP, Panel.LENS),
+    CROP(R.string.group_crop, R.drawable.ic_crop, R.drawable.ic_crop_fill, Panel.CROP, Panel.WARP, Panel.LENS, Panel.MARGINS),
     MASK(
         R.string.group_mask, R.drawable.ic_selection_plus, R.drawable.ic_selection_plus_fill,
         Panel.MASK_AREA, Panel.MASK_LIGHT, Panel.MASK_CURVE, Panel.MASK_COLOR, Panel.MASK_GRADE, Panel.MASK_EFFECT,
@@ -148,7 +151,7 @@ internal enum class ToolGroup(
     ERASE(
         R.string.group_erase, R.drawable.ic_eraser, R.drawable.ic_eraser_fill,
         Panel.ERASE_OBJECT, Panel.HEAL, Panel.CLONE, Panel.BLEMISH, Panel.RED_EYE, Panel.DUST,
-        Panel.PEOPLE,
+        Panel.PEOPLE, Panel.EYES,
     ),
 }
 

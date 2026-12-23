@@ -20,6 +20,7 @@ import io.github.lsk0522.gyeol.edit.HistoryStore
 import io.github.lsk0522.gyeol.edit.Lenses
 import io.github.lsk0522.gyeol.edit.PhotoEngine
 import io.github.lsk0522.gyeol.edit.PhotoMerger
+import io.github.lsk0522.gyeol.edit.PhotoRemaker
 import io.github.lsk0522.gyeol.edit.PhotoSaver
 import io.github.lsk0522.gyeol.edit.Preparer
 import io.github.lsk0522.gyeol.edit.PresetStore
@@ -51,20 +52,21 @@ class GyeolApp : Application() {
     private val colorFiles by lazy { ColorFileStore(File(filesDir, "colors"), scope) }
     val presets by lazy { PresetStore(File(filesDir, "presets.txt"), colorFiles, scope) }
     private val models by lazy { Models(assets) }
-    private val preparer by lazy { Preparer(ModelFinder(models), Filler(models), Restorer(models)) }
+    private val filler by lazy { Filler(models) }
+    private val preparer by lazy { Preparer(ModelFinder(models), filler, Restorer(models)) }
     val photoEngine by lazy { PhotoEngine(resources, colorFiles::cube, preparer) }
     val photoSaver by lazy { PhotoSaver(this, photoEngine) }
     val editorTools by lazy {
         EditorTools(
             contentResolver, resources, drafts, photoEngine, photoSaver,
             HistoryStore(File(filesDir, "history"), scope), presets, colorFiles, preparer, Lenses(assets),
-            PhotoMerger(this, photoSaver),
+            PhotoMerger(this, photoSaver), PhotoRemaker(this, photoEngine, photoSaver, preparer, filler),
         )
     }
     val batchSaver by lazy {
         BatchSaver(
             scope,
-            save = { job, options, onProgress -> photoSaver.save(job.uri, job.edits, options, onProgress) },
+            save = { job, options, onProgress -> photoSaver.save(job.uri, job.edits, options, onProgress = onProgress) },
             onStart = { SavingService.start(this) },
         )
     }

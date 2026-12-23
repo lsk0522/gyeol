@@ -10,8 +10,12 @@ import java.io.Closeable
 /** The graphics chip refused something. Its message says what. */
 class GlException(message: String) : RuntimeException(message)
 
-/** A connection to the graphics chip. It belongs to the thread that made it, and draws off screen until [use]. */
-class GlContext : Closeable {
+/**
+ * A connection to the graphics chip. It belongs to the thread that made it, and draws off screen until [use].
+ *
+ * @param records whether what is drawn goes to a video encoder
+ */
+class GlContext(records: Boolean = false) : Closeable {
     private val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
     private val config: EGLConfig
     private val context: android.opengl.EGLContext
@@ -25,6 +29,7 @@ class GlContext : Closeable {
             EGL14.EGL_RENDERABLE_TYPE, EGLExt.EGL_OPENGL_ES3_BIT_KHR,
             EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT or EGL14.EGL_PBUFFER_BIT,
             EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+            if (records) EGLExt.EGL_RECORDABLE_ANDROID else EGL14.EGL_NONE, 1,
             EGL14.EGL_NONE,
         )
         check(EGL14.eglChooseConfig(display, wanted, 0, configs, 0, 1, IntArray(1), 0), "choose a format")
@@ -53,6 +58,9 @@ class GlContext : Closeable {
 
     /** False when the screen is no longer there to show it. */
     fun present(window: EGLSurface): Boolean = EGL14.eglSwapBuffers(display, window)
+
+    /** Says when in the video the next picture is to be seen, in billionths of a second. */
+    fun time(window: EGLSurface, at: Long) = EGLExt.eglPresentationTimeANDROID(display, window, at)
 
     fun release(window: EGLSurface) {
         use(null)

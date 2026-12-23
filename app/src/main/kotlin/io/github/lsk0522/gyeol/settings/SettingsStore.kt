@@ -75,6 +75,8 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
             ),
             touchVibration = saved[TOUCH_VIBRATION] ?: true,
             icon = IconChoice(AppIcon.decode(saved[ICON]), ThemeMode.decode(saved[ICON_MODE])),
+            liveLibrary = saved[LIVE_LIBRARY] ?: true,
+            welcomed = saved[WELCOMED] ?: false,
         )
     }
 
@@ -85,6 +87,8 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
             prefs[TOUCH_VIBRATION] = settings.touchVibration
             prefs[ICON] = settings.icon.icon.id
             prefs[ICON_MODE] = settings.icon.mode.id
+            prefs[LIVE_LIBRARY] = settings.liveLibrary
+            prefs[WELCOMED] = settings.welcomed
             Scene.entries.forEach { scene ->
                 val color = settings.sceneColors.custom[scene]
                 if (color == null) prefs.remove(sceneKey(scene)) else prefs[sceneKey(scene)] = color.toHex()
@@ -98,6 +102,8 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
         val TOUCH_VIBRATION = booleanPreferencesKey("touch_vibration")
         val ICON = stringPreferencesKey("app_icon")
         val ICON_MODE = stringPreferencesKey("app_icon_mode")
+        val LIVE_LIBRARY = booleanPreferencesKey("live_library")
+        val WELCOMED = booleanPreferencesKey("welcomed")
         fun sceneKey(scene: Scene) = stringPreferencesKey("scene_color_${scene.id}")
     }
 }

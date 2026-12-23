@@ -12,8 +12,10 @@ import io.github.lsk0522.gyeol.core.MediaItem
 import io.github.lsk0522.gyeol.core.MediaKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +24,8 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
@@ -32,8 +36,14 @@ import kotlinx.coroutines.withContext
  * The device's gallery, kept up to date while a screen is showing it.
  *
  * Nothing is copied or saved: Android can take access away at any time, so the gallery is always read again.
+ *
+ * @param live whether changes show up right away; when false, the gallery is read again only when a screen opens
  */
-class LibraryStore(private val context: Context, private val scope: CoroutineScope) {
+class LibraryStore(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val live: Flow<Boolean> = flowOf(true),
+) {
     private val access = MutableStateFlow(LibraryPermissions.current(context))
     private val rereads = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val libraries = MediaKind.entries.associateWith { kind ->
@@ -43,9 +53,14 @@ class LibraryStore(private val context: Context, private val scope: CoroutineSco
     /** Null only until the gallery has been read once. */
     fun library(kind: MediaKind): StateFlow<Library?> = libraries.getValue(kind).asStateFlow()
 
-    /** Call when access may have changed: after asking for it, and on returning to the app. */
-    fun refresh() {
+    /** Call on returning to the app, because access can be changed in the phone's settings. */
+    fun checkAccess() {
         access.value = LibraryPermissions.current(context)
+    }
+
+    /** Call after asking for access. Picking more photos leaves access as it was, so this always reads again. */
+    fun refresh() {
+        checkAccess()
         rereads.tryEmit(Unit)
     }
 
@@ -62,13 +77,15 @@ class LibraryStore(private val context: Context, private val scope: CoroutineSco
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun follow(kind: MediaKind, access: LibraryAccess, library: MutableStateFlow<Library?>) {
         if (access == LibraryAccess.NONE) {
             library.value = Library(access)
             return
         }
         // One new photo can send several signals; those that come during a read are answered by one more.
-        merge(changes(kind.collection), rereads).conflate().collect {
+        val signals = live.distinctUntilChanged().flatMapLatest { if (it) changes(kind.collection) else flowOf(Unit) }
+        merge(signals, rereads).conflate().collect {
             val items = read(kind) ?: return@collect
             library.update { (it ?: Library(LibraryAccess.NONE)).updated(access, items) }
         }
@@ -93,7 +110,7 @@ class LibraryStore(private val context: Context, private val scope: CoroutineSco
             context.contentResolver.readMedia(kind)
         } catch (e: SecurityException) {
             Log.w("Gyeol", "Access to the gallery was taken away", e)
-            access.value = LibraryPermissions.current(context)
+            checkAccess()
             null
         }
     }

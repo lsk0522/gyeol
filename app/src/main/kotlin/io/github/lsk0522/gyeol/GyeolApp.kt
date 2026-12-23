@@ -9,6 +9,7 @@ import io.github.lsk0522.gyeol.settings.SettingsStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.map
 
 class GyeolApp : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -20,6 +21,8 @@ class GyeolApp : Application() {
             scope,
         )
     }
-    val library by lazy { LibraryStore(this, scope) }
+    val library by lazy {
+        LibraryStore(this, scope, live = settingsStore.settings.map { it?.liveLibrary ?: true })
+    }
     val thumbnails by lazy { Thumbnails(this) }
 }

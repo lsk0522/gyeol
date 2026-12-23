@@ -85,6 +85,14 @@ fun SettingsScreen(
             checked = settings.touchVibration,
         ) { on -> update { it.copy(touchVibration = on) } }
 
+        SectionTitle(stringResource(R.string.settings_library))
+        SwitchRow(
+            R.drawable.ic_arrows_clockwise,
+            stringResource(R.string.settings_sync),
+            stringResource(R.string.settings_sync_detail),
+            checked = settings.liveLibrary,
+        ) { on -> update { it.copy(liveLibrary = on) } }
+
         // Not built yet. They have no switch, so they cannot look like they work.
         SectionTitle(stringResource(R.string.coming_soon))
         Upcoming.forEachIndexed { index, (icon, title, detail) ->
@@ -97,14 +105,13 @@ fun SettingsScreen(
 private val Upcoming = listOf(
     Triple(R.drawable.ic_magic_wand, R.string.settings_auto_apply, R.string.settings_auto_apply_detail),
     Triple(R.drawable.ic_list_checks, R.string.settings_auto_option, null),
-    Triple(R.drawable.ic_arrows_clockwise, R.string.settings_sync, R.string.settings_sync_detail),
     Triple(R.drawable.ic_copy, R.string.settings_keep_original, R.string.settings_keep_original_detail),
     Triple(R.drawable.ic_file_image, R.string.settings_format, null),
     Triple(R.drawable.ic_hand_heart, R.string.settings_donate, R.string.settings_donate_detail),
 )
 
 @Composable
-private fun LinkRow(
+fun LinkRow(
     @DrawableRes icon: Int,
     title: String,
     detail: String? = null,

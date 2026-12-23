@@ -53,7 +53,7 @@ class AppFlowTest {
 
     @Before
     fun startFresh() {
-        onApp { AppSettings() }
+        onApp { AppSettings(welcomed = true) }
         openTab(Destination.PHOTO)
     }
 
@@ -125,6 +125,27 @@ class AppFlowTest {
         waitUntilSaved { !it.touchVibration }
         switch.performClick().assertIsOn()
         waitUntilSaved { it.touchVibration }
+    }
+
+    @Test
+    fun liveGalleryLinkCanBeTurnedOff() {
+        openTab(Destination.SETTINGS)
+        val switch = rule.onNode(hasText(text(R.string.settings_sync)) and isToggleable())
+        switch.performScrollTo().assertIsOn().performClick().assertIsOff()
+        waitUntilSaved { !it.liveLibrary }
+    }
+
+    @Test
+    fun theIntroductionIsShownOnlyOnce() {
+        onApp { AppSettings() }
+        title(R.string.welcome_title).assertExists()
+        rule.onNode(hasText(text(R.string.welcome_later)) and hasClickAction()).performClick()
+        title(R.string.tab_photo).assertExists()
+        waitUntilSaved { it.welcomed }
+
+        rule.activityRule.scenario.recreate()
+        title(R.string.tab_photo).assertExists()
+        title(R.string.welcome_title).assertDoesNotExist()
     }
 
     @Test

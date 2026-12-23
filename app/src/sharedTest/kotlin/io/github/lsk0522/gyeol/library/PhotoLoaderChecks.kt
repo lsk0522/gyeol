@@ -73,7 +73,9 @@ abstract class PhotoLoaderChecks {
         return file
     }
 
-    private fun sideThatIsRed(photo: Bitmap): String {
+    private fun sideThatIsRed(loaded: Bitmap): String {
+        // Newer phones keep photos in graphics memory, where single pixels cannot be read.
+        val photo = loaded.copy(Bitmap.Config.ARGB_8888, false)
         fun red(x: Float, y: Float): Boolean {
             val pixel = photo.getPixel((photo.width * x).toInt(), (photo.height * y).toInt())
             return Color.red(pixel) > 200 && Color.blue(pixel) < 60

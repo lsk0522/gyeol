@@ -4,11 +4,6 @@ import android.Manifest.permission.READ_EXTERNAL_STORAGE
 import android.Manifest.permission.READ_MEDIA_IMAGES
 import android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
 import android.app.Application
-import android.content.ContentProvider
-import android.content.ContentValues
-import android.database.Cursor
-import android.database.MatrixCursor
-import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.lsk0522.gyeol.core.Library
@@ -21,6 +16,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -95,6 +91,24 @@ class LibraryStoreTest {
     }
 
     @Test
+    fun withoutTheLiveLinkANewPhotoWaitsForTheScreenToOpenAgain() = runBlocking {
+        allow()
+        val store = LibraryStore(app, scope, live = flowOf(false))
+        val screen = show(store)
+        store.awaitPhotos { it.items.size == 1 }
+
+        add(FakeGallery.Row(id = 2, taken = 2_000))
+        delay(1_000)
+        assertEquals(1, store.awaitPhotos { true }.items.size)
+        screen.cancel()
+        delay(100)
+
+        val again = show(store)
+        assertEquals(setOf(2L), store.awaitPhotos { it.items.size == 2 }.arrived)
+        again.cancel()
+    }
+
+    @Test
     fun aPhotoWithoutADateUsesItsFileDate() = runBlocking {
         gallery.rows.clear()
         gallery.rows += FakeGallery.Row(id = 7, taken = null, modified = 50)
@@ -141,39 +155,4 @@ class LibraryStoreTest {
         gallery.rows += row
         app.contentResolver.notifyChange(MediaKind.PHOTO.collection, null)
     }
-}
-
-/** Answers like Android's own gallery database. */
-class FakeGallery : ContentProvider() {
-    data class Row(val id: Long, val taken: Long?, val modified: Long = 1, val duration: Long = 0)
-
-    val rows = java.util.concurrent.CopyOnWriteArrayList<Row>()
-
-    @Volatile
-    var reads = 0
-
-    override fun query(uri: Uri, columns: Array<String>?, where: String?, args: Array<String>?, order: String?): Cursor {
-        reads++
-        return MatrixCursor(columns!!).apply {
-            rows.forEach { row ->
-                addRow(
-                    columns.map {
-                        when (it) {
-                            "_id" -> row.id
-                            "datetaken" -> row.taken
-                            "date_modified" -> row.modified
-                            "duration" -> row.duration
-                            else -> error("Unknown column $it")
-                        }
-                    },
-                )
-            }
-        }
-    }
-
-    override fun onCreate() = true
-    override fun getType(uri: Uri): String? = null
-    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
-    override fun delete(uri: Uri, where: String?, args: Array<String>?) = 0
-    override fun update(uri: Uri, values: ContentValues?, where: String?, args: Array<String>?) = 0
 }

@@ -47,6 +47,9 @@ import androidx.compose.ui.unit.sp
 import io.github.lsk0522.gyeol.core.AppSettings
 import io.github.lsk0522.gyeol.core.BottomBar
 import io.github.lsk0522.gyeol.core.Destination
+import io.github.lsk0522.gyeol.core.MediaKind
+import io.github.lsk0522.gyeol.library.LibraryStore
+import io.github.lsk0522.gyeol.library.Thumbnails
 
 private const val MAX_LABEL_SCALE = 1.2f
 
@@ -65,12 +68,49 @@ private fun AnimatedContentTransitionScope<Place>.pageChange(): ContentTransform
 }
 
 @Composable
-fun GyeolRoot(settings: AppSettings, update: ((AppSettings) -> AppSettings) -> Unit) {
-    CompositionLocalProvider(LocalTouchVibration provides settings.touchVibration) { Tabs(settings, update) }
+fun GyeolRoot(
+    settings: AppSettings,
+    library: LibraryStore,
+    thumbnails: Thumbnails,
+    update: ((AppSettings) -> AppSettings) -> Unit,
+) {
+    var viewed by rememberSaveable(stateSaver = Viewed.Saver) { mutableStateOf<Viewed?>(null) }
+    val saved = rememberSaveableStateHolder()
+    CompositionLocalProvider(
+        LocalTouchVibration provides settings.touchVibration,
+        LocalThumbnails provides thumbnails,
+    ) {
+        val top = if (!settings.welcomed) Top.Welcome else viewed?.let(Top::Viewer) ?: Top.Tabs
+        AnimatedContent(
+            top,
+            Modifier.fillMaxSize().background(LocalColors.current.background),
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+            label = "top",
+        ) { shown ->
+            when (shown) {
+                Top.Welcome -> WelcomeScreen(library) { update { it.copy(welcomed = true) } }
+                is Top.Viewer -> ViewerScreen(shown.viewed) { viewed = null }
+                // Keeps the tab and how far it was scrolled for when the viewer closes.
+                Top.Tabs -> saved.SaveableStateProvider("tabs") { Tabs(settings, library, { viewed = it }, update) }
+            }
+        }
+    }
+}
+
+/** What fills the whole screen. */
+private sealed interface Top {
+    data object Welcome : Top
+    data object Tabs : Top
+    data class Viewer(val viewed: Viewed) : Top
 }
 
 @Composable
-private fun Tabs(settings: AppSettings, update: ((AppSettings) -> AppSettings) -> Unit) {
+private fun Tabs(
+    settings: AppSettings,
+    library: LibraryStore,
+    onView: (Viewed) -> Unit,
+    update: ((AppSettings) -> AppSettings) -> Unit,
+) {
     val bar = settings.bottomBar
     val start = bar.tabs.first()
     var current by rememberSaveable { mutableStateOf(start) }
@@ -93,6 +133,8 @@ private fun Tabs(settings: AppSettings, update: ((AppSettings) -> AppSettings) -
             AnimatedContent(Place(current, page), transitionSpec = { pageChange() }, label = "page") { place ->
                 saved.SaveableStateProvider("$place") {
                     when (place.destination) {
+                        Destination.PHOTO -> GalleryScreen(MediaKind.PHOTO, library, settings.liveLibrary, onView)
+                        Destination.VIDEO -> GalleryScreen(MediaKind.VIDEO, library, settings.liveLibrary, onView)
                         Destination.MENU -> MenuScreen(bar, open)
                         Destination.SETTINGS -> SettingsPages(place.page, { page = it }, settings, update)
                         else -> PlaceholderScreen(place.destination)

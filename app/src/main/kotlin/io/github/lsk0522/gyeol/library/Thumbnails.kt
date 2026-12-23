@@ -25,7 +25,7 @@ val MediaItem.uri: Uri get() = ContentUris.withAppendedId(kind.collection, id)
 
 /** Small pictures for the lists. Android makes and keeps them, which is far quicker than opening the originals. */
 class Thumbnails(private val context: Context) {
-    private data class Key(val id: Long, val version: Long)
+    private data class Key(val id: Long, val version: Long, val large: Boolean)
 
     private val cache = object : LruCache<Key, Bitmap>((Runtime.getRuntime().maxMemory() / 6 / 1024).toInt()) {
         override fun sizeOf(key: Key, value: Bitmap) = value.byteCount / 1024
@@ -35,25 +35,25 @@ class Thumbnails(private val context: Context) {
     private val dispatcher = Dispatchers.IO.limitedParallelism(4)
 
     /** The picture if it is already in memory, so a list can draw it without a blank frame. */
-    fun cached(item: MediaItem): Bitmap? = cache[item.key]
+    fun cached(item: MediaItem, large: Boolean = false): Bitmap? = cache[item.key(large)]
 
     /** Null when the file is damaged or has just been deleted. */
-    suspend fun load(item: MediaItem): Bitmap? = cached(item) ?: withContext(dispatcher) {
+    suspend fun load(item: MediaItem, large: Boolean = false): Bitmap? = cached(item, large) ?: withContext(dispatcher) {
         val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             suspendCancellableCoroutine { result ->
                 val signal = CancellationSignal()
                 result.invokeOnCancellation { signal.cancel() }
-                result.resume(loadModern(item, signal))
+                result.resume(loadModern(item, if (large) LARGE else SMALL, signal))
             }
         } else {
-            loadLegacy(item)
+            loadLegacy(item, large)
         }
-        bitmap?.also { cache.put(item.key, it) }
+        bitmap?.also { cache.put(item.key(large), it) }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun loadModern(item: MediaItem, signal: CancellationSignal): Bitmap? = try {
-        context.contentResolver.loadThumbnail(item.uri, Size(SIZE, SIZE), signal)
+    private fun loadModern(item: MediaItem, edge: Int, signal: CancellationSignal): Bitmap? = try {
+        context.contentResolver.loadThumbnail(item.uri, Size(edge, edge), signal)
     } catch (e: IOException) {
         Log.w("Gyeol", "No thumbnail for ${item.id}", e)
         null
@@ -62,8 +62,9 @@ class Thumbnails(private val context: Context) {
     }
 
     @Suppress("DEPRECATION") // The only way before Android 10.
-    private fun loadLegacy(item: MediaItem): Bitmap? {
+    private suspend fun loadLegacy(item: MediaItem, large: Boolean): Bitmap? {
         val resolver = context.contentResolver
+        if (large && item.kind == MediaKind.PHOTO) return resolver.loadPhoto(item.uri, LARGE)
         if (item.kind == MediaKind.VIDEO) {
             return MediaStore.Video.Thumbnails.getThumbnail(resolver, item.id, MediaStore.Video.Thumbnails.MINI_KIND, null)
         }
@@ -78,9 +79,10 @@ class Thumbnails(private val context: Context) {
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, turn, true)
     }
 
-    private val MediaItem.key get() = Key(id, version)
+    private fun MediaItem.key(large: Boolean) = Key(id, version, large)
 
     private companion object {
-        const val SIZE = 512
+        const val SMALL = 512
+        const val LARGE = 1024
     }
 }

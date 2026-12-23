@@ -2,13 +2,16 @@ package io.github.lsk0522.gyeol.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.AppSettings
 import io.github.lsk0522.gyeol.core.Scene
 import io.github.lsk0522.gyeol.core.ThemeMode
+import io.github.lsk0522.gyeol.core.edit.SaveOptions
 
 val ThemeMode.label: Int
     get() = when (this) {
@@ -57,6 +60,12 @@ fun SettingsScreen(
         GroupTitle(stringResource(R.string.settings_correction))
         Group {
             LinkRow(stringResource(R.string.tab_auto), R.drawable.ic_magic_wand) { onOpen(SettingsPage.AUTO) }
+            Divider()
+            LinkRow(
+                stringResource(R.string.settings_format),
+                R.drawable.ic_file_image,
+                value = { Text(settings.saveOptions.format.name, color = colors.muted) },
+            ) { onOpen(SettingsPage.SAVING) }
         }
 
         GroupTitle(stringResource(R.string.settings_touch))
@@ -75,19 +84,25 @@ fun SettingsScreen(
         }
         GroupNote(stringResource(R.string.settings_sync_detail))
 
-        // Not built yet. They have no switch, so they cannot look like they work.
-        GroupTitle(stringResource(R.string.coming_soon))
-        Group {
-            Upcoming.forEachIndexed { index, (icon, title) ->
-                if (index > 0) Divider()
-                ListRow(stringResource(title), icon = icon, enabled = false)
-            }
+        Group(Modifier.padding(top = 24.dp)) {
+            LinkRow(stringResource(R.string.settings_about), R.drawable.ic_app_window) { onOpen(SettingsPage.ABOUT) }
         }
+
+        // Not built yet. It cannot be pressed, so it cannot look like it works.
+        GroupTitle(stringResource(R.string.coming_soon))
+        Group { ListRow(stringResource(R.string.settings_donate), icon = R.drawable.ic_hand_heart, enabled = false) }
     }
 }
 
-private val Upcoming = listOf(
-    R.drawable.ic_copy to R.string.settings_keep_original,
-    R.drawable.ic_file_image to R.string.settings_format,
-    R.drawable.ic_hand_heart to R.string.settings_donate,
-)
+/** How photos are saved unless the save screen says otherwise. It is the same choice as there. */
+@Composable
+internal fun SavingSettingsScreen(options: SaveOptions, onBack: () -> Unit, onOptions: (SaveOptions) -> Unit) {
+    Screen(stringResource(R.string.settings_format), onBack) {
+        Group(Modifier.padding(top = 8.dp)) { SaveChoices(options, onOptions = onOptions) }
+        GroupNote(stringResource(R.string.settings_format_detail))
+        Group(Modifier.padding(top = 22.dp)) {
+            SwitchRow(stringResource(R.string.save_location), options.keepLocation) { onOptions(options.copy(keepLocation = it)) }
+        }
+        GroupNote(stringResource(R.string.save_location_note))
+    }
+}

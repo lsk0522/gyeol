@@ -9,7 +9,6 @@
     <string name="tab_recent">최근 작업</string>
     <string name="back">뒤로</string>
     <string name="coming_soon">준비 중</string>
-    <string name="placeholder_recent">최근에 보정한 작업이 여기에 모일 거예요.</string>
     <string name="welcome_title">폰에 있는 사진과 영상을\n바로 보정해 보세요</string>
     <string name="welcome_live">새 사진이 바로 나타나요</string>
     <string name="welcome_live_detail">찍은 뒤 따로 가져올 필요가 없어요</string>
@@ -71,7 +70,6 @@
     <string name="settings_library">사진첩</string>
     <string name="settings_sync">사진첩 실시간 연동</string>
     <string name="settings_sync_detail">새 사진과 영상을 바로 가져와요.</string>
-    <string name="settings_keep_original">원본 남기기</string>
     <string name="settings_format">저장 형식과 화질</string>
     <string name="settings_donate">개발자 후원하기</string>
     <string name="bar_reset">처음으로</string>
@@ -614,4 +612,18 @@
     <plurals name="batch_failed">
         <item quantity="other">%1$d장은 저장하지 못했어요</item>
     </plurals>
+    <string name="recent_saved">저장한 사진</string>
+    <string name="recent_saved_note">누르면 마지막 편집에서 이어서 바꿀 수 있어요. 최근 50장까지 남아요.</string>
+    <string name="recent_empty">아직 보정한 사진이 없어요</string>
+    <string name="recent_empty_detail">전문가나 자동 보정에서 사진을 바꾸면 여기에 모여요.</string>
+    <string name="settings_format_detail">자동 보정과 여러 장 저장에도 이대로 써요. 저장 화면에서 바꾸면 여기도 바뀌어요. 원본은 언제나 그대로 남아요.</string>
+    <string name="settings_about">앱 정보</string>
+    <string name="about_version">버전 %1$s</string>
+    <string name="about_update">새 버전 확인</string>
+    <string name="about_report">문제 알리기</string>
+    <string name="about_browser">GitHub 페이지가 브라우저에서 열려요.</string>
+    <string name="about_no_browser">페이지를 열 브라우저가 없어요.</string>
+    <string name="about_licenses">오픈 소스 라이선스</string>
+    <string name="about_read_license">라이선스 전문 보기</string>
+    <string name="about_private">사진과 영상은 모두 폰 안에서 읽고 보정해요. 이 앱에는 인터넷 권한이 없어서 밖으로 보낼 수 없어요.</string>
 </resources>

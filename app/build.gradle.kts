@@ -68,6 +68,8 @@ android {
 
     // The same smoke test runs on the JVM and on a real Android system.
     sourceSets {
+        // The licence texts, which the app shows.
+        named("main") { assets.directories += "../licenses" }
         named("test") { kotlin.directories += "src/sharedTest/kotlin" }
         named("androidTest") { kotlin.directories += "src/sharedTest/kotlin" }
     }

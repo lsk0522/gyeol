@@ -25,7 +25,7 @@ class RealGalleryTest {
     private val app = ApplicationProvider.getApplicationContext<Context>() as GyeolApp
 
     @Test
-    fun aPictureSavedByAnotherProgramAppearsWhileWatching() = runBlocking {
+    fun aPictureSavedByAnotherProgramAppearsWhileWatching() = runBlocking<Unit> {
         LibraryPermissions.toRequest.forEach { shell("pm grant ${app.packageName} $it") }
         app.library.refresh()
         val photos = app.library.library(MediaKind.PHOTO)

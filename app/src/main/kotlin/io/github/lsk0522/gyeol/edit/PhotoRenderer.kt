@@ -308,6 +308,7 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
             floats("background", floatArrayOf(1f, 1f, 1f))
             int("isWide", 0)
             int("warnings", 0)
+            int("toScreen", 0)
             float("corner", 0f)
         }
         checkGl("round")

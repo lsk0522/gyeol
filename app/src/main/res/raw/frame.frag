@@ -22,21 +22,25 @@ vec3 blended(vec2 spot) {
     return mix(upper, lower, part.y);
 }
 
-vec3 read(vec2 at, bool shrinks) {
+vec3 read(vec2 at, bool shrinks, vec2 stepX, vec2 stepY) {
     vec2 inside = (at - loaded.xy) / loaded.zw;
-    // Drawn smaller, the photo needs the averages that the chip keeps of it.
-    return shrinks ? texture(photo, inside).rgb : blended(inside * vec2(textureSize(photo, 0)) - 0.5);
+    // Drawn smaller, the photo needs the averages that the chip keeps of it. It has to be told the steps, because it
+    // guesses them wrongly where a tilted photo shrinks at one pixel and not at the next.
+    return shrinks ? textureGrad(photo, inside, stepX, stepY).rgb : blended(inside * vec2(textureSize(photo, 0)) - 0.5);
 }
 
 void main() {
     vec3 found = placeInPhoto(place);
     vec2 at = found.xy;
-    vec2 spot = (at - loaded.xy) / loaded.zw * vec2(textureSize(photo, 0));
-    bool shrinks = max(length(dFdx(spot)), length(dFdy(spot))) > 1.01;
-    vec3 value = read(at, shrinks);
+    vec2 inside = (at - loaded.xy) / loaded.zw;
+    vec2 stepX = dFdx(inside);
+    vec2 stepY = dFdy(inside);
+    vec2 size = vec2(textureSize(photo, 0));
+    bool shrinks = max(length(stepX * size), length(stepY * size)) > 1.01;
+    vec3 value = read(at, shrinks, stepX, stepY);
     if (fringe != vec2(0.0)) {
-        value.r = read(0.5 + (at - 0.5) * (1.0 + fringe.x), shrinks).r;
-        value.b = read(0.5 + (at - 0.5) * (1.0 + fringe.y), shrinks).b;
+        value.r = read(0.5 + (at - 0.5) * (1.0 + fringe.x), shrinks, stepX, stepY).r;
+        value.b = read(0.5 + (at - 0.5) * (1.0 + fringe.y), shrinks, stepX, stepY).b;
     }
     vec2 beyond = abs(at - 0.5) - 0.5;
     color = vec4(value, found.z <= 0.0 || max(beyond.x, beyond.y) > 1e-5 ? 0.0 : 1.0);

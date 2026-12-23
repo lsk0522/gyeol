@@ -11,9 +11,13 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -22,6 +26,7 @@ import io.github.lsk0522.gyeol.MainActivity
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.AppSettings
 import io.github.lsk0522.gyeol.core.edit.Adjustment
+import io.github.lsk0522.gyeol.core.edit.Presets
 import io.github.lsk0522.gyeol.library.LibraryPermissions
 import io.github.lsk0522.gyeol.library.shell
 import org.junit.After
@@ -111,6 +116,66 @@ class EditorFlowTest {
         slide(R.string.adjust_contrast, 0f)
     }
 
+    @Test
+    fun aPresetOfAFilterWorksAfterARestart() {
+        val before = screen("7_before_filter")
+        tap(R.string.group_collection)
+        tap(R.string.filters_mono)
+        tap(R.string.filter_strong_mono)
+        val filtered = screen("8_filter")
+        assertTrue("From ${colour(before)} to ${colour(filtered)}", colour(filtered) < 3)
+        tap(R.string.panel_presets)
+        tap(R.string.preset_new)
+        rule.onNode(hasContentDescription(text(R.string.edit_name))).performTextInput(PRESET)
+        rule.onAllNodes(hasText(text(R.string.edit_save)) and hasClickAction()).onLast().performClick()
+        rule.waitUntil(TIMEOUT) { app.presets.presets.value?.all?.lastOrNull()?.name == PRESET }
+        val preset = app.presets.presets.value!!.all.last()
+
+        // What a new start of the app would find.
+        val file = app.filesDir.resolve("presets.txt")
+        rule.waitUntil(TIMEOUT) { file.exists() && Presets.decode(file.readText()).all.lastOrNull() == preset }
+        tap(R.string.edit_undo, byDescription = true)
+        rule.runOnIdle { }
+        tap(PRESET)
+        screen("9_preset")
+        assertTrue(preset.isApplied(app.drafts.drafts.value!!.first().edits))
+        app.presets.update { it.without(it.all.lastIndex) }
+        tap(R.string.edit_undo, byDescription = true)
+    }
+
+    @Test
+    fun everyExpertToolCanBeOpened() {
+        val groups = mapOf(
+            R.string.group_light to listOf(R.string.panel_curve, R.string.panel_zones),
+            R.string.group_color to listOf(
+                R.string.panel_mix, R.string.panel_pick, R.string.panel_grade, R.string.panel_mono, R.string.panel_profile,
+            ),
+            R.string.group_effect to listOf(R.string.panel_vignette, R.string.panel_grain, R.string.panel_glow),
+            R.string.group_detail to listOf(R.string.panel_noise),
+            R.string.group_crop to listOf(R.string.panel_perspective, R.string.panel_lens),
+        )
+        for ((group, panels) in groups) {
+            tap(group)
+            for (panel in panels) {
+                rule.onAllNodes(hasText(text(panel)) and hasClickAction()).onFirst().performScrollTo().performClick()
+                screen("tool_${rule.activity.resources.getResourceEntryName(panel)}")
+            }
+        }
+        // Finds lines on the graphics chip's own terms.
+        tap(R.string.panel_perspective)
+        tap(R.string.upright_auto)
+        rule.waitForIdle()
+        tap(R.string.upright_guided)
+        val photo = rule.onNode(hasContentDescription(text(R.string.guide_photo)))
+        photo.performTouchInput { swipe(percentOffset(0.4f, 0.3f), percentOffset(0.42f, 0.7f)) }
+        photo.performTouchInput { swipe(percentOffset(0.6f, 0.3f), percentOffset(0.58f, 0.7f)) }
+        screen("tool_guides")
+        tap(R.string.edit_done)
+        screen("tool_guided")
+        rule.waitUntil(TIMEOUT) { app.drafts.drafts.value!!.first().edits[Adjustment.WARP_VERTICAL] != 0 }
+        tap(R.string.edit_undo, byDescription = true)
+    }
+
     private fun savedPhotos(): List<Uri> {
         val all = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val name = MediaStore.MediaColumns.DISPLAY_NAME
@@ -132,6 +197,13 @@ class EditorFlowTest {
         return shot.copy(Bitmap.Config.ARGB_8888, false)
     }
 
+    /** How far the photo is from grey. */
+    private fun colour(screen: Bitmap): Double {
+        val part = Bitmap.createBitmap(screen, screen.width / 4, screen.height / 6, screen.width / 4, screen.height / 4)
+        return part.pixels().map { maxOf(it shr 16 and 0xFF, it shr 8 and 0xFF, it and 0xFF) - minOf(it shr 16 and 0xFF, it shr 8 and 0xFF, it and 0xFF) }
+            .average()
+    }
+
     private fun brightness(screen: Bitmap): Double {
         // The photo is in the upper half.
         val part = Bitmap.createBitmap(screen, 0, screen.height / 6, screen.width, screen.height / 4)
@@ -144,8 +216,10 @@ class EditorFlowTest {
     private fun awaitDescription(id: Int) =
         rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasContentDescription(text(id))).fetchSemanticsNodes().isNotEmpty() }
 
-    private fun tap(id: Int, byDescription: Boolean = false) {
-        val matcher = if (byDescription) hasContentDescription(text(id)) else hasText(text(id)) and hasClickAction()
+    private fun tap(id: Int, byDescription: Boolean = false) = tap(text(id), byDescription)
+
+    private fun tap(name: String, byDescription: Boolean = false) {
+        val matcher = if (byDescription) hasContentDescription(name) else hasText(name) and hasClickAction()
         rule.waitUntil(TIMEOUT) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodes(matcher).onFirst().performClick()
     }
@@ -154,6 +228,7 @@ class EditorFlowTest {
 
     private companion object {
         const val TIMEOUT = 30_000L
+        const val PRESET = "Grey days"
         const val SCREENS = "/data/local/tmp/gyeol-screens"
     }
 }

@@ -112,7 +112,15 @@ fun EditorScreen(session: EditorSession, @StringRes backTo: Int, onBack: () -> U
     val photo = session.photo
 
     val preview = @Composable { modifier: Modifier ->
-        EditorPreview(session, panel, picksGrey, { picksGrey = false }, modifier)
+        EditorPreview(
+            session, panel, picksGrey,
+            onPicked = { picksGrey = false },
+            onForget = {
+                session.forget()
+                onBack()
+            },
+            modifier,
+        )
     }
     val tools = @Composable { panelModifier: Modifier ->
         PanelTabs(session, group, panel) { panel = it }

@@ -3,6 +3,7 @@ package io.github.lsk0522.gyeol.edit
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorSpace
 import android.graphics.Gainmap
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -22,8 +23,12 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-/** Makes edited copies of photos without a screen, one at a time. */
-class PhotoEngine(private val resources: Resources) {
+/**
+ * Makes edited copies of photos without a screen, one at a time.
+ *
+ * @param maxPart the largest piece that is drawn in one go, in pixels each way
+ */
+class PhotoEngine(private val resources: Resources, private val maxPart: Int = 2048) {
     // OpenGL is tied to a thread, so all of its work stays on this one.
     private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "photo engine") }.asCoroutineDispatcher()
     private var renderer: PhotoRenderer? = null
@@ -59,7 +64,7 @@ class PhotoEngine(private val resources: Resources) {
                 val placement = edits.crop.placement(photo.width, photo.height)
                 val result = emptyLike(photo.bitmap, width, height)
                 val canvas = Canvas(result)
-                val parts = partsOf(width, height, edge = minOf(MAX_PART, renderer.largestTexture / 2))
+                val parts = partsOf(width, height, edge = minOf(maxPart, renderer.largestTexture / 2))
                 parts.forEachIndexed { index, part ->
                     ensureActive()
                     drawPart(renderer, photo.bitmap, edits, placement, part, width, height, scale, canvas)
@@ -80,10 +85,10 @@ class PhotoEngine(private val resources: Resources) {
         part: Rect, width: Int, height: Int, scale: Float, canvas: Canvas,
     ) {
         // Sharpening and noise reduction look at neighbours, so a rim is drawn too and then left out.
-        val drawn = Rect(part).apply {
-            inset(-RIM, -RIM)
-            intersect(0, 0, width, height)
-        }
+        val drawn = Rect(
+            maxOf(0, part.left - RIM), maxOf(0, part.top - RIM),
+            minOf(width, part.right + RIM), minOf(height, part.bottom + RIM),
+        )
         val region = Region(
             drawn.left.toFloat() / width, drawn.top.toFloat() / height,
             drawn.width().toFloat() / width, drawn.height().toFloat() / height,
@@ -136,8 +141,6 @@ class PhotoEngine(private val resources: Resources) {
         /** Every chip with OpenGL ES 3 can do at least this. */
         const val SMALLEST_LIMIT = 2048
 
-        const val MAX_PART = 2048
-
         /** As far as four rounds of noise reduction and the widest sharpening can see. */
         const val RIM = 40
     }
@@ -145,8 +148,8 @@ class PhotoEngine(private val resources: Resources) {
 
 /** A blank bitmap for pixels with the same colours as [photo]. */
 private fun emptyLike(photo: Bitmap, width: Int, height: Int): Bitmap {
-    val space = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) photo.colorSpace else null
-    return if (space == null) createBitmap(width, height) else createBitmap(width, height, colorSpace = space)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return createBitmap(width, height)
+    return createBitmap(width, height, colorSpace = photo.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB))
 }
 
 /**

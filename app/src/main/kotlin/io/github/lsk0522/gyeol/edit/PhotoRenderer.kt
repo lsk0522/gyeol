@@ -234,13 +234,32 @@ class PhotoRenderer(private val resources: Resources) {
             }
         }
 
-        fun delete() = GLES30.glDeleteTextures(1, intArrayOf(id), 0)
+        /** Each picture that is drawn into has its own, because pictures take turns being read and drawn. */
+        private var target = 0
+
+        /** Everything drawn from now on ends up in this picture. */
+        fun drawInto() {
+            if (target != 0) {
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, target)
+            } else {
+                target = IntArray(1).also { GLES30.glGenFramebuffers(1, it, 0) }[0]
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, target)
+                GLES30.glFramebufferTexture2D(
+                    GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, id, 0,
+                )
+            }
+            GLES30.glViewport(0, 0, width, height)
+        }
+
+        fun delete() {
+            if (target != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(target), 0)
+            GLES30.glDeleteTextures(1, intArrayOf(id), 0)
+        }
     }
 
     private inner class Program(@RawRes fragment: Int) {
         private val id = GLES30.glCreateProgram()
         private val places = HashMap<String, Int>()
-        private val target = IntArray(1).also { GLES30.glGenFramebuffers(1, it, 0) }[0]
 
         init {
             for ((type, source) in listOf(
@@ -266,11 +285,7 @@ class PhotoRenderer(private val resources: Resources) {
 
         /** Fills [output] with what this program makes of [inputs]. */
         fun run(output: Texture, vararg inputs: Pair<String, Texture>, values: Program.() -> Unit) {
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, target)
-            GLES30.glFramebufferTexture2D(
-                GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, output.id, 0,
-            )
-            GLES30.glViewport(0, 0, output.width, output.height)
+            output.drawInto()
             draw(*inputs, values = values)
         }
 

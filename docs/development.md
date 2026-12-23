@@ -14,6 +14,14 @@ JDK 17 이상과 Android SDK가 필요하다.
 ./gradlew :app:connectedDebugAndroidTest  # 연결된 기기나 에뮬레이터에서 테스트
 ```
 
+## 사진 보정
+
+- 보정값은 `core/edit/Edits.kt` 한 곳에 모은다. 원본은 읽기만 하고, 그릴 때마다 보정값을 다시 적용한다. 자동 보정과 필터도 같은 값을 만든다.
+- 그림은 OpenGL ES 3.0 셰이더(`app/src/main/res/raw`)로 그린다. 편집 화면(`PhotoPreview`)과 저장(`PhotoEngine`)이 같은 `PhotoRenderer`를 써서 결과가 같다. 저장할 때는 사진을 나눠 그려 이어 붙인다.
+- 밝은 곳과 어두운 곳을 가르는 지도(`LocalMaps`)와 색 표(`ToneTable`)는 `core`에서 계산한다.
+- `Adjustment`, `CurveChannel`, `CropRatio`의 `id`는 저장된 편집에 쓰이므로 바꾸지 않는다.
+- 셰이더 결과는 에뮬레이터에서 `PhotoEngineTest`로 확인한다. JVM 테스트에는 그래픽 칩이 없어 화면 그림에 보정이 보이지 않는다.
+
 ## 자동 보정
 
 `core/auto`가 사진에서 잰 밝기, 색, 노이즈, 기울기와 AI가 본 장면으로 문제를 찾고 보정 세 가지를 만든다. 결과는 전문가 보정과 같은 `Edits`라서 편집 화면에서 이어서 다듬을 수 있다.

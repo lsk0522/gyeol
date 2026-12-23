@@ -52,8 +52,6 @@
 
 <img src="docs/readme/correction.webp" alt="어둡고 탁한 바다 노을 사진과 보정한 모습의 비교, 그 아래 자연스럽게, 선명하게, 분위기 있게 세 가지 보정안" width="100%">
 
-<p align="center"><sub>앱이 할 일을 그려 본 상상도예요. 실제 앱 화면이나 결과가 아닙니다.</sub></p>
-
 <br>
 
 <p align="center">

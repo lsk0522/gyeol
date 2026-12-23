@@ -3,6 +3,7 @@ package io.github.lsk0522.gyeol.settings
 import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -70,6 +71,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
                     saved[sceneKey(scene)]?.let(Rgb::parse)?.let { scene to it }
                 }.toMap(),
             ),
+            touchVibration = saved[TOUCH_VIBRATION] ?: true,
         )
     }
 
@@ -77,6 +79,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
         dataStore.edit { prefs ->
             prefs[BOTTOM_BAR] = settings.bottomBar.encode()
             prefs[THEME_MODE] = settings.themeMode.id
+            prefs[TOUCH_VIBRATION] = settings.touchVibration
             Scene.entries.forEach { scene ->
                 val color = settings.sceneColors.custom[scene]
                 if (color == null) prefs.remove(sceneKey(scene)) else prefs[sceneKey(scene)] = color.toHex()
@@ -87,6 +90,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
     private companion object {
         val BOTTOM_BAR = stringPreferencesKey("bottom_bar")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val TOUCH_VIBRATION = booleanPreferencesKey("touch_vibration")
         fun sceneKey(scene: Scene) = stringPreferencesKey("scene_color_${scene.id}")
     }
 }

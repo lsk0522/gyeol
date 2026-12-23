@@ -278,7 +278,7 @@ fun Pixels.hole(erase: Repair.Erase, found: Cover?): Hole? {
             inner = inner?.let { it.around(box) } ?: box
         }
     }
-    val middle = (inner ?: return null).grown(margin * 3).inside(width, height)
+    val middle = (inner ?: return null).grown(margin * 5).inside(width, height)
     // Twice as wide as the hole, so that the model sees enough of what is around.
     val edge = maxOf(maxOf(middle.width, middle.height) * 2, minOf(256, longest / 4))
     val boxWidth = minOf(edge, width)
@@ -294,9 +294,9 @@ fun Pixels.hole(erase: Repair.Erase, found: Cover?): Hole? {
     val marked = Cover(small.width, small.height, FloatArray(small.values.size) { i ->
         val x = (box.left + (i % small.width + 0.5f) / small.width * box.width) / width
         val y = (box.top + (i / small.width + 0.5f) / small.height * box.height) / height
-        if (painted.values[i] > 0.3f || found != null && found.at(x, y) > 0.35f) 1f else 0f
+        if (painted.values[i] > 0.3f || found != null && found.at(x, y) > 0.15f) 1f else 0f
     })
-    val grow = maxOf(1, (margin * (if (found != null) 2 else 1) * shrink).roundToInt())
+    val grow = maxOf(1, (margin * (if (found != null) 3 else 1) * shrink).roundToInt())
     val grown = marked.grown(grow)
     val full = grown.resized(box.width, box.height)
     val soft = grown.blurred(maxOf(1f, grow / 2f)).resized(box.width, box.height)
@@ -490,8 +490,8 @@ private const val MOST_SPOTS = 150
  * @return red, green and blue for each place, from -1 to 1
  */
 fun Picture.skinEvening(skin: Cover, faceSize: Float): List<Cover> {
-    val fine = maxOf(0.8f, faceSize / 90)
-    val wide = maxOf(2f, faceSize / 16)
+    val fine = maxOf(0.6f, faceSize / 160)
+    val wide = maxOf(2f, faceSize / 20)
     // Edges of a face are much stronger than its unevenness.
     val evened = (0..2).map { channel ->
         val bits = 16 - 8 * channel
@@ -513,7 +513,7 @@ fun Picture.skinEvening(skin: Cover, faceSize: Float): List<Cover> {
     }
 }
 
-private const val SKIN_FLAT = 0.004f
+private const val SKIN_FLAT = 0.008f
 
 /** Adds [evening] to the photo, [strength] times. */
 fun Pixels.even(evening: List<Cover>, strength: Float) {

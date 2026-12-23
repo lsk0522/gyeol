@@ -61,6 +61,29 @@ class Cover(val width: Int, val height: Int, val values: FloatArray = FloatArray
         return Cover(width, height, result)
     }
 
+    /** Only what hangs together with [start]. */
+    fun reachedFrom(start: Cover): Cover {
+        val reached = BooleanArray(values.size)
+        val waiting = IntArray(values.size)
+        var count = 0
+        var next = 0
+        fun visit(at: Int) {
+            if (reached[at] || values[at] <= 0.05f) return
+            reached[at] = true
+            waiting[count++] = at
+        }
+        for (at in values.indices) if (start.values[at] > 0.5f) visit(at)
+        while (next < count) {
+            val at = waiting[next++]
+            val x = at % width
+            if (x > 0) visit(at - 1)
+            if (x < width - 1) visit(at + 1)
+            if (at >= width) visit(at - width)
+            if (at + width < values.size) visit(at + width)
+        }
+        return Cover(width, height, FloatArray(values.size) { if (reached[it]) values[it] else 0f })
+    }
+
     companion object {
         private fun resized(from: FloatArray, width: Int, height: Int, wanted: Int, rows: Boolean): FloatArray {
             val length = if (rows) width else height

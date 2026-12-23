@@ -15,6 +15,7 @@ import io.github.lsk0522.gyeol.core.edit.BodyPart
 import io.github.lsk0522.gyeol.core.edit.Cover
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Hole
+import io.github.lsk0522.gyeol.core.edit.LensBlur
 import io.github.lsk0522.gyeol.core.edit.Mask
 import io.github.lsk0522.gyeol.core.edit.MaskMaker
 import io.github.lsk0522.gyeol.core.edit.MaskMap
@@ -23,6 +24,7 @@ import io.github.lsk0522.gyeol.core.edit.Pixels
 import io.github.lsk0522.gyeol.core.edit.Repair
 import io.github.lsk0522.gyeol.core.edit.Shape
 import io.github.lsk0522.gyeol.core.edit.Stroke
+import io.github.lsk0522.gyeol.core.edit.Thing
 import io.github.lsk0522.gyeol.core.edit.blemishes
 import io.github.lsk0522.gyeol.core.edit.blursLens
 import io.github.lsk0522.gyeol.core.edit.calmRedEye
@@ -188,6 +190,14 @@ class Preparer(private val finder: Finder?, private val filler: Filler?) {
             val cover = depth.resized(picture.width, picture.height)
             LensSource(small, MaskMap(picture.width, picture.height, picture.edgeLines(cover, radius = 2, flat = 0.0004f)))
         }
+    }
+
+    /** The focus and its range that keep what [photo] is about sharp, or null when that cannot be told. */
+    suspend fun focus(photo: EditablePhoto): Pair<Int, Int>? {
+        val findings = findings(photo)
+        val depth = findings.depth() ?: return null
+        val subject = findings.find(Shape.Found(Thing.SUBJECT))
+        return withContext(Dispatchers.Default) { LensBlur.around(subject, depth) }
     }
 
     private companion object {

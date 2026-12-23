@@ -72,6 +72,23 @@ object PlaceReader {
  * @property face null for someone who looks away
  */
 class Person(val all: Cover, val parts: Map<BodyPart, Cover>, val face: Face?) {
+    /** How much of the photo the person takes up, 0 to 1. */
+    val size: Float by lazy { all.values.average().toFloat() }
+
+    /** The same person with [more] places that are theirs too. What is not skin or hair there is something they wear. */
+    fun with(more: Cover): Person {
+        val whole = all.with(more) { a, b -> maxOf(a, b) }
+        val clothes = Cover(all.width, all.height, FloatArray(all.values.size) { i ->
+            val rest = whole.values[i] - Bare.sumOf { parts.getValue(it).values[i].toDouble() }.toFloat()
+            maxOf(parts.getValue(BodyPart.CLOTHES).values[i], rest).coerceIn(0f, 1f)
+        })
+        return Person(whole, parts + (BodyPart.CLOTHES to clothes), face)
+    }
+
+    private companion object {
+        val Bare = listOf(BodyPart.FACE, BodyPart.SKIN, BodyPart.HAIR)
+    }
+
     /** The middle of the person from left to right, 0 to 1. */
     val x: Float by lazy {
         face?.let { (it.left + it.right) / 2 } ?: run {
@@ -121,7 +138,9 @@ object PeopleReader {
         val height = kinds[0].height
         val body = Cover(width, height, FloatArray(width * height) { i -> 1 - kinds[0].values[i] })
         val patches = patches(body)
-        val known = faces.filter { it.isOnABody(body) }.sortedByDescending { it.area }.take(MOST)
+        /** Only skin and hair, which rocks and birds do not have. */
+        val bare = Cover(width, height, FloatArray(width * height) { i -> kinds[1].values[i] + kinds[2].values[i] + kinds[3].values[i] })
+        val known = faces.filter { bare.within(it) > 0.6f }.sortedByDescending { it.area }.take(MOST)
         val nearness = depth?.resized(width, height)
         val levels = known.map { face -> nearness?.at((face.left + face.right) / 2, (face.top + face.bottom) / 2) }
 
@@ -145,7 +164,8 @@ object PeopleReader {
 
         val largest = patches.sizes.maxOrNull() ?: 0
         val withoutFace = patches.sizes.indices.filter { patch ->
-            patch > 0 && patch !in facesIn && patches.sizes[patch] > maxOf(width * height / 250, largest / 20)
+            patch > 0 && patch !in facesIn && patches.sizes[patch] > maxOf(width * height / 250, largest / 20) &&
+                looksHuman(patches, patch, kinds)
         }.sortedByDescending { patches.sizes[it] }.take(MOST - known.size)
 
         fun person(face: Face?, isTheirs: (Int) -> Boolean): Person {
@@ -157,7 +177,26 @@ object PeopleReader {
         return people.sortedBy { it.x }
     }
 
-    private fun Face.isOnABody(body: Cover) = body.at((left + right) / 2, (top + bottom) / 2) > 0.4f
+    /** The average inside of a face. */
+    private fun Cover.within(face: Face): Float {
+        var sum = 0f
+        for (row in 1..5) for (column in 1..5) {
+            sum += at(face.left + (face.right - face.left) * column / 6, face.top + (face.bottom - face.top) * row / 6)
+        }
+        return sum / 25
+    }
+
+    /** Whether some of a patch is surely skin or a face. Clothes alone can be anything. */
+    private fun looksHuman(patches: Patches, patch: Int, kinds: List<Cover>): Boolean {
+        var skin = 0
+        var face = 0
+        for (i in patches.numbers.indices) {
+            if (patches.numbers[i] != patch) continue
+            if (kinds[2].values[i] + kinds[3].values[i] > 0.6f) skin++
+            if (kinds[3].values[i] > 0.7f) face++
+        }
+        return skin > patches.sizes[patch] / 50 || face > patches.sizes[patch] / 200
+    }
 
     private class Patches(val width: Int, val height: Int, val numbers: IntArray, val sizes: List<Int>) {
         /** The patch around the middle of a face. */

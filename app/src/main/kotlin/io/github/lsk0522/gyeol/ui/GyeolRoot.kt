@@ -26,6 +26,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,8 +42,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.lsk0522.gyeol.Arrival
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.auto.AutoTools
+import io.github.lsk0522.gyeol.auto.BatchSession
 import io.github.lsk0522.gyeol.core.AppSettings
 import io.github.lsk0522.gyeol.core.BottomBar
 import io.github.lsk0522.gyeol.core.Destination
@@ -77,6 +80,8 @@ fun GyeolRoot(
     library: LibraryStore,
     thumbnails: Thumbnails,
     tools: AutoTools,
+    arrival: Arrival? = null,
+    onArrived: () -> Unit = {},
     update: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     var viewed by rememberSaveable(stateSaver = Viewed.Saver) { mutableStateOf<Viewed?>(null) }
@@ -89,6 +94,21 @@ fun GyeolRoot(
     fun closeCorrected() {
         corrected = null
         saved.removeState(AUTO)
+    }
+    // What was open is kept as a draft, so what another app sends can take its place.
+    LaunchedEffect(arrival) {
+        val uris = arrival?.uris ?: return@LaunchedEffect
+        tools.saver.hide()
+        viewed = null
+        batch = null
+        closeCorrected()
+        edited = null
+        when {
+            arrival.byHand -> edited = Edited(uris[0])
+            uris.size == 1 -> corrected = Corrected(uris[0])
+            else -> batch = Batch(uris.take(BatchSession.MOST), hasPlaces = false)
+        }
+        onArrived()
     }
     CompositionLocalProvider(
         LocalTouchVibration provides settings.touchVibration,

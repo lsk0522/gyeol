@@ -99,6 +99,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
                 style = Style.entries.find { it.id == saved[AUTO_STYLE] },
                 learns = saved[AUTO_LEARNS] ?: true,
                 taste = Taste.decode(saved[AUTO_TASTE].orEmpty()),
+                correctsNew = saved[AUTO_NEW] ?: false,
             ),
             tools = ToolList.decode(saved[TOOLS]),
         )
@@ -121,6 +122,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
             prefs[AUTO_AT_ONCE] = settings.auto.appliesAtOnce
             prefs[AUTO_STYLE] = settings.auto.style?.id.orEmpty()
             prefs[AUTO_LEARNS] = settings.auto.learns
+            prefs[AUTO_NEW] = settings.auto.correctsNew
             prefs[AUTO_TASTE] = settings.auto.taste.encode()
             prefs[TOOLS] = settings.tools.encode()
             Scene.entries.forEach { scene ->
@@ -147,6 +149,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
         val AUTO_STYLE = stringPreferencesKey("auto_style")
         val AUTO_LEARNS = booleanPreferencesKey("auto_learns")
         val AUTO_TASTE = stringPreferencesKey("auto_taste")
+        val AUTO_NEW = booleanPreferencesKey("auto_new")
         val TOOLS = stringPreferencesKey("tools")
         fun sceneKey(scene: Scene) = stringPreferencesKey("scene_color_${scene.id}")
     }

@@ -32,9 +32,14 @@ class MainActivity : ComponentActivity() {
             settings?.let { current ->
                 val dark = current.themeMode.isDark(isSystemInDarkTheme())
                 LaunchedEffect(dark) { styleSystemBars(dark) }
-                GyeolTheme(dark) { 
-                    GyeolRoot(current, app.library, app.thumbnails, app.autoTools, store::update)
-                 }
+                LaunchedEffect(current.auto.correctsNew) { app.newPhotos.follow() }
+                val arrival by app.arrival.collectAsStateWithLifecycle()
+                GyeolTheme(dark) {
+                    GyeolRoot(
+                        current, app.library, app.thumbnails, app.autoTools,
+                        arrival, onArrived = { app.arrival.value = null }, store::update,
+                    )
+                }
             }
         }
     }
@@ -44,9 +49,10 @@ class MainActivity : ComponentActivity() {
         follow(intent)
     }
 
-    /** The notification leads to the photos being saved. */
+    /** The notification leads to the photos being saved. Other apps can send photos. */
     private fun follow(intent: Intent) {
         if (intent.action == SHOW_SAVING) app.batchSaver.show()
+        Arrival.from(intent, packageName)?.let { app.arrival.value = it }
     }
 
     override fun onStart() {

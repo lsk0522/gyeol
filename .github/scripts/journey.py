@@ -399,6 +399,14 @@ def journey(language, folder, dark):
     adb("settings", "put", "system", "user_rotation", "0")
     time.sleep(3)
     phone.find(words["edit_histogram"], seconds=120)
+
+    # Sent here with another app's share button.
+    row = adb("content", "query", "--uri", IMAGES, "--projection", "_id:_data")
+    sent = re.search(rf"_id=(\d+), _data=\S*{Path(PHOTO).name}", row).group(1)
+    adb("am", "start", "-W", "-a", "android.intent.action.SEND", "-t", "image/jpeg",
+        "--eu", "android.intent.extra.STREAM", f"{IMAGES}/{sent}", "-n", f"{APP}/.MainActivity")
+    phone.find(words["auto_compare"], seconds=120)
+    phone.shoot("shared")
     phone.check_health()
     for key in saved():
         adb("content", "delete", "--uri", f"{IMAGES}/{key}")

@@ -60,3 +60,9 @@ AI 모델 두 개는 `app/src/main/assets/scene`에 들어 있고 LiteRT로 폰 
 `core/edit/Wish.kt`에 사람들이 쓰는 말과 그 말에 맞는 값이 있습니다. 언어 모델이 아니라 정해 둔 말만 알아듣습니다.
 패널을 찾는 말은 `ui/FinderScreen.kt`의 `Panel.words`에 있습니다. 새 패널을 만들면 여기에도 말을 더합니다.
 새 보정값을 만들면 `ui/Help.kt`에 설명을 하나 붙입니다. 빠뜨리면 `HelpTest`가 실패합니다.
+
+## 새로 찍은 사진과 공유
+
+`auto/NewPhotos.kt`는 사진첩이 바뀌면 안드로이드가 깨워 주는 작업(JobScheduler)으로 새 사진을 보정합니다. 설정을 켠 뒤 `DCIM`의 카메라 폴더에
+들어온 JPEG와 HEIC만 다룹니다. 어디까지 했는지는 `core/auto/PhotoLog.kt`가 기억합니다.
+다른 앱이 보낸 사진은 `Arrival.kt`가 받습니다. 이 앱의 파일을 가리키는 주소는 받지 않습니다.

@@ -720,4 +720,10 @@
     <string name="help_aberration">Removes the red and blue fringes a lens leaves near the edges.</string>
     <string name="help_defringe">Removes rims of this color next to very bright parts.</string>
     <string name="help_defringe_range">How many similar colors count as the rim.</string>
+    <string name="auto_new">Correct new photos</string>
+    <string name="auto_new_detail">Corrects what you take with the camera and saves it as a new photo. The original stays. Android decides when, so it can take a moment. Photos from before, screenshots and RAW files are left alone.</string>
+    <plurals name="auto_new_done">
+        <item quantity="one">Corrected %1$d new photo</item>
+        <item quantity="other">Corrected %1$d new photos</item>
+    </plurals>
 </resources>

@@ -708,4 +708,9 @@
     <string name="help_aberration">렌즈 때문에 가장자리에 생긴 빨강과 파랑 번짐을 없애요.</string>
     <string name="help_defringe">밝은 곳과 맞닿은 가장자리에 생긴 이 색의 테두리를 없애요.</string>
     <string name="help_defringe_range">어디까지 이 색의 테두리로 볼지 정해요. 올리면 비슷한 색도 함께 없애요.</string>
+    <string name="auto_new">새로 찍은 사진 보정</string>
+    <string name="auto_new_detail">카메라로 찍은 사진을 저절로 보정해 새 사진으로 저장해요. 원본은 그대로 있어요. 안드로이드가 때를 정하기 때문에 조금 늦을 수 있어요. 켜기 전에 찍은 사진, 화면 캡처, RAW는 보정하지 않아요.</string>
+    <plurals name="auto_new_done">
+        <item quantity="other">새 사진 %1$d장을 보정했어요</item>
+    </plurals>
 </resources>

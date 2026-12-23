@@ -150,6 +150,7 @@ class PhotoSaver(private val context: Context, private val engine: PhotoEngine) 
             return engine.render(photo, edits, scale, mayChange = true) { onProgress(OPENED + (1 - OPENED) * it) }
         } finally {
             photo.bitmap.recycle()
+            photo.fine?.close()
         }
     }
 

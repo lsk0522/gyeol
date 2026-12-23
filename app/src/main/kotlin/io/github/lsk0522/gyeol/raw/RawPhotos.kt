@@ -50,7 +50,6 @@ internal suspend fun ContentResolver.rawSize(uri: Uri): Size? = withContext(Disp
 internal suspend fun ContentResolver.developRaw(uri: Uri, maxEdge: Int): EditablePhoto? = withContext(Dispatchers.IO) {
     if (!isRaw(uri)) return@withContext null
     val developed = withRaw(uri, { isActive }) { raw ->
-        val finished = raw.preview()?.let(::smallPicture)
         val isWide = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
         if (!raw.develop(maxEdge, isWide)) return@withRaw null
         val plain = if (isWide) {
@@ -59,7 +58,9 @@ internal suspend fun ContentResolver.developRaw(uri: Uri, maxEdge: Int): Editabl
             createBitmap(raw.width, raw.height)
         }
         plain.setHasAlpha(false)
-        val fine = raw.finish(RawTone.of(raw.brightness(), finished), plain) ?: return@withRaw null
+        val tone = if (raw.isOwn) RawTone.ofLight(raw.baselineExposure)
+        else RawTone.of(raw.brightness(), raw.preview()?.let(::smallPicture))
+        val fine = raw.finish(tone, plain) ?: return@withRaw null
         EditablePhoto(plain, raw.fullWidth, raw.fullHeight, fine)
     }
     ensureActive()

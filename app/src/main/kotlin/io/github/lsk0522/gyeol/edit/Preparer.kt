@@ -108,7 +108,7 @@ class Preparer(private val finder: Finder?, private val filler: Filler?) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 bitmap.gainmap = original.gainmap?.let { if (holes.isEmpty()) it else it.without(holes, bitmap.width, bitmap.height) }
             }
-            EditablePhoto(bitmap, photo.width, photo.height)
+            EditablePhoto(bitmap, photo.width, photo.height, photo.fine?.with(bitmap, isCopy))
         }
 
     private suspend fun filling(

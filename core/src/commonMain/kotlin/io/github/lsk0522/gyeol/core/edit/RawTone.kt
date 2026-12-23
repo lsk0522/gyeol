@@ -57,6 +57,9 @@ data class RawTone(val contrast: Float, val white: Float) {
             return RawTone(contrast, white(wantedMiddle - contrast * rawMiddle))
         }
 
+        /** For light that is right as it is, where the largest number stands for this many stops above white. */
+        fun ofLight(stops: Float) = RawTone(contrast = 1f, white = 2f.pow(stops.coerceIn(0f, 8f)))
+
         private fun usual(sensor: IntArray): RawTone {
             val middle = stopsBelowWhite(sensor, 0.5f)
             return RawTone(USUAL_CONTRAST, white(log2(USUAL_MIDDLE) - USUAL_CONTRAST * middle))

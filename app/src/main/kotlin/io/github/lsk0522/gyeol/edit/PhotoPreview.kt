@@ -148,6 +148,7 @@ class PhotoPreview(
             drawLatest()
             // The photo can already be seen while its surroundings are being measured.
             photo.maps
+            if (loaded === photo && photo.fine != null) renderer?.setPhoto(photo, shrinks = true)
             if (ground == null) standOn(photo)
             last?.let(::draw)
         }
@@ -185,7 +186,7 @@ class PhotoPreview(
             }) { repaired = work to it }
         } else {
             if (from !== loaded) {
-                renderer.setPhoto(from.bitmap, shrinks = true)
+                if (ground == null) renderer.setPhoto(from.bitmap, shrinks = true) else renderer.setPhoto(from, shrinks = true)
                 loaded = from
             }
             // The original is shown without colours, and then its maps are not needed.

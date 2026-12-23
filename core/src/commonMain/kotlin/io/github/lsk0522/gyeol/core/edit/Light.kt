@@ -10,11 +10,11 @@ internal const val GREEN_WEIGHT = 0.7152f
 internal const val BLUE_WEIGHT = 0.0722f
 
 /** From the value stored in a photo to the amount of light. */
-internal fun toLight(value: Float): Float =
+fun toLight(value: Float): Float =
     if (value <= 0.04045f) value / 12.92f else ((value + 0.055f) / 1.055f).pow(2.4f)
 
 /** Back from [toLight]. */
-internal fun toValue(light: Float): Float =
+fun toValue(light: Float): Float =
     if (light <= 0.0031308f) light * 12.92f else 1.055f * light.pow(1 / 2.4f) - 0.055f
 
 /** A temperature and tint, as the sliders hold them. */

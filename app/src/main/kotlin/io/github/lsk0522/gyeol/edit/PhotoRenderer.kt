@@ -25,7 +25,10 @@ import io.github.lsk0522.gyeol.core.edit.ToneTable
 import io.github.lsk0522.gyeol.core.edit.WhiteBalance
 import io.github.lsk0522.gyeol.core.edit.noisePasses
 import io.github.lsk0522.gyeol.core.edit.recoloring
+import io.github.lsk0522.gyeol.core.edit.toValue
 import io.github.lsk0522.gyeol.core.edit.withFilterEffects
+import io.github.lsk0522.gyeol.library.EditablePhoto
+import io.github.lsk0522.gyeol.raw.FinePixels
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -146,9 +149,82 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
         }
     }
 
+    /** Whether this chip can draw brighter than white, which it takes to get everything out of a raw photo. */
+    private val canGoBeyondWhite: Boolean = GLES30.glGetString(GLES30.GL_EXTENSIONS).orEmpty().split(' ')
+        .any { it == "GL_EXT_color_buffer_half_float" || it == "GL_EXT_color_buffer_float" }
+
+    /** The brightest light in the photo, where 1 is white. */
+    private var headroom = 1f
+    private val top: Float get() = toValue(headroom)
+
+    /** The [Exposure.rollOff] that made the photo look as it does without any edits. */
+    private val heldBack: Float get() = Exposure(0, headroom).rollOff
+
+    /**
+     * Uses [photo], or only [part] of its pixels. [shrinks] says whether it will be drawn much smaller.
+     *
+     * One that has [EditablePhoto.fine] pixels cannot be drawn before [setMaps].
+     */
+    fun setPhoto(photo: EditablePhoto, part: android.graphics.Rect? = null, shrinks: Boolean = false) {
+        val bitmap = photo.bitmap
+        val region = part?.let {
+            Region(
+                it.left.toFloat() / bitmap.width, it.top.toFloat() / bitmap.height,
+                it.width().toFloat() / bitmap.width, it.height().toFloat() / bitmap.height,
+            )
+        } ?: Region.All
+        val fine = photo.fine
+        if (fine != null && canGoBeyondWhite) {
+            setPhoto(fine, part ?: android.graphics.Rect(0, 0, fine.width, fine.height), region, shrinks)
+        } else {
+            val source = if (part == null) bitmap else Bitmap.createBitmap(bitmap, part.left, part.top, part.width(), part.height())
+            setPhoto(source, region, shrinks)
+            if (source !== bitmap) source.recycle()
+        }
+    }
+
+    private fun setPhoto(pixels: FinePixels, part: android.graphics.Rect, region: Region, shrinks: Boolean) {
+        photo?.delete()
+        val texture = Texture(part.width(), part.height())
+        val rows = pixels.values.duplicate()
+        rows.position((part.top * pixels.width + part.left) * FinePixels.BYTES_PER_PIXEL)
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 2)
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ROW_LENGTH, pixels.width)
+        GLES30.glTexImage2D(
+            GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGB16F, texture.width, texture.height, 0,
+            GLES30.GL_RGB, GLES30.GL_HALF_FLOAT, rows,
+        )
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ROW_LENGTH, 0)
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 4)
+        photo = if (shrinks) {
+            // Chips make smaller copies only of what they can also draw into.
+            val copy = Texture(texture.width, texture.height).apply { hold(GLES30.GL_RGBA16F, withSmaller = true) }
+            copy(texture, copy)
+            texture.delete()
+            copy.apply { makeSmaller() }
+        } else {
+            texture
+        }
+        headroom = pixels.headroom
+        photoPart = region
+        framedFor = null
+        checkGl("load the raw photo")
+    }
+
+    private fun copy(from: Texture, to: Texture) = show.run(to, "photo" to from) {
+        region("area", Region.All)
+        // Places that the photo does not reach are saved as white paper.
+        floats("background", floatArrayOf(1f, 1f, 1f))
+        int("isWide", 0)
+        int("warnings", 0)
+        int("toScreen", 0)
+        float("corner", 0f)
+    }
+
     /** Uses [bitmap], which holds [part] of the photo. [shrinks] says whether it will be drawn much smaller. */
     fun setPhoto(bitmap: Bitmap, part: Region = Region.All, shrinks: Boolean = false) {
         photo?.delete()
+        headroom = 1f
         val texture = Texture(bitmap.width, bitmap.height)
         GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
         if (shrinks) {
@@ -244,6 +320,7 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
         overlay.run(target, "photo" to result!!, "sharp" to framed!!, "mask" to area) {
             place(tile)
             floats("tint", mark.tint.toList().toFloatArray())
+            float("heldBack", heldBack)
         }
         result = target
         checkGl("mark a mask")
@@ -279,7 +356,7 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
         val sharp = checkNotNull(framed)
         val before = blurred(edits, tile, sharp, showsDepth)
         // Without the maps there is nothing to judge the surroundings by, so the photo waits as it is.
-        result = if (edits.changesColors && tones != null && !showsDepth) {
+        result = if ((edits.changesColors || headroom > 1) && tones != null && !showsDepth) {
             val from = masked(edits, tile, sharp, before)
             val target = fitting(developed, tile).also { developed = it }
             develop(edits.withMasks(emptyList()), tile, target, from, before, sharp)
@@ -295,6 +372,7 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
         float("brightnessLimit", pass.brightnessLimit)
         float("colorLimit", pass.colorLimit)
         float("colorEdge", pass.colorEdge)
+        float("top", top)
     }
 
     /** [sharp] with its background out of focus, if that is wanted. */
@@ -328,6 +406,8 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
                 float("range", blur.range)
                 float("radius", radius)
                 int("showsDepth", if (showsDepth) 1 else 0)
+                float("heldBack", heldBack)
+                float("top", top)
             }
             lensedFor = blur to showsDepth
             maskedFor = null
@@ -370,13 +450,14 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
         edits: Edits, tile: Tile, target: Texture, from: Texture, before: Texture, sharp: Texture,
         under: Texture = from, mask: Texture? = null, strength: Float = -1f,
     ) {
-        val table = tables.get(edits) { floats(ToneTable.SIZE, 1, ToneTable(edits).values) }
+        val table = tables.get(edits) { floats(ToneTable.SIZE, 1, ToneTable(edits, headroom).values) }
         val recoloring = edits.recoloring
         val recolor = recolors.get(recoloring) { cube(recoloring?.let(colorTables::of) ?: ColorCube(2, FloatArray(24))) }
         val glow = if (edits[Adjustment.GLOW] == 0) null else GlowMap.settings(edits).let { settings ->
             glows.get(settings) { GlowMap.of(picture!!, settings).let { floats(it.width, it.height, it.light) } }
         }
-        val exposure = Exposure(edits[Adjustment.EXPOSURE])
+        val limit = if (mask == null) 1f else headroom
+        val exposure = Exposure(edits[Adjustment.EXPOSURE], headroom, limit)
         develop.run(
             target, "photo" to from, "tones" to tones!!, "details" to details!!, "table" to table,
             "recolor" to recolor, "glow" to (glow ?: tones!!),
@@ -384,6 +465,8 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
         ) {
             place(tile)
             float("masked", strength)
+            float("heldBack", heldBack)
+            float("top", toValue(limit))
             // Whatever is drawn on needs finer steps than what is saved.
             float("ditherStep", if (mask == null) 1 / 255f else 1 / 1023f)
             int("recolors", if (recoloring != null) 1 else 0)
@@ -480,15 +563,7 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
         // The working format has finer colours than a photo, so the chip rounds them on the way out.
         val target = Texture(drawn.width, drawn.height)
         GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, drawn.width, drawn.height)
-        show.run(target, "photo" to drawn) {
-            region("area", Region.All)
-            // Places that the photo does not reach are saved as white paper.
-            floats("background", floatArrayOf(1f, 1f, 1f))
-            int("isWide", 0)
-            int("warnings", 0)
-            int("toScreen", 0)
-            float("corner", 0f)
-        }
+        copy(drawn, target)
         checkGl("round")
         val pixels = ByteBuffer.allocateDirect(drawn.width * drawn.height * 4).order(ByteOrder.nativeOrder())
         GLES30.glReadPixels(0, 0, drawn.width, drawn.height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
@@ -515,7 +590,9 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
     private fun fitting(old: Texture?, tile: Tile): Texture {
         if (old != null && old.width == tile.width && old.height == tile.height) return old
         old?.delete()
-        return Texture(tile.width, tile.height).apply { hold(GLES30.GL_RGB10_A2) }
+        return Texture(tile.width, tile.height).apply {
+            hold(if (headroom > 1) GLES30.GL_RGBA16F else GLES30.GL_RGB10_A2)
+        }
     }
 
     /** A picture on the graphics chip. Making one also selects it, so it can be filled right away. */

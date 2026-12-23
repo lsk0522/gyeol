@@ -107,12 +107,13 @@ class ToneTable(edits: Edits, headroom: Float = 1f) {
  * @param hundredths of a stop
  * @param headroom the brightest light in the photo, where 1 is the white of a screen. It ends up as white, unless the
  * photo is made so much darker that this is not needed.
+ * @param top what that light ends up as instead, for a step that is not the last one
  */
-class Exposure(hundredths: Int, headroom: Float = 1f) {
+class Exposure(hundredths: Int, headroom: Float = 1f, top: Float = 1f) {
     val gain = 2f.pow(hundredths / 100f)
 
     /** Used by the renderer in `(1 + rollOff * light^3)^(-1/3)`. Zero when nothing needs holding back. */
-    val rollOff = maxOf(gain.pow(3) - headroom.pow(-3), 0f)
+    val rollOff = maxOf(gain.pow(3) / top.pow(3) - headroom.pow(-3), 0f)
 
     operator fun invoke(light: Float): Float = gain * light / (1 + rollOff * light.pow(3)).pow(1 / 3f)
 

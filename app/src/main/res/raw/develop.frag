@@ -11,6 +11,8 @@ uniform sampler2D under;   // what stays where the mask is not
 uniform sampler2D mask;    // MaskMap, lying over the whole photo
 uniform float masked;      // how much of the mask counts, or below 0 for the whole region
 uniform float ditherStep;
+uniform float heldBack;    // RawTone, or 0 for a photo that is nowhere brighter than white
+uniform float top;         // the brightest value that is kept
 uniform sampler2D tones;   // LocalMaps.tones and .details, lying over the whole photo
 uniform sampler2D details;
 uniform sampler2D table;   // ToneTable
@@ -63,13 +65,21 @@ vec3 toValue(vec3 light) {
     return mix(light * 12.92, 1.055 * pow(max(light, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, light));
 }
 
+// A raw photo is brighter than white in places. This is how it looks before any edit, which is what everything else
+// was measured on.
+vec3 plain(vec3 value) {
+    if (heldBack == 0.0) return value;
+    vec3 light = toLight(value);
+    return toValue(light * pow(1.0 + heldBack * light * light * light, vec3(-1.0 / 3.0)));
+}
+
 vec4 lookUp(float value) {
     float size = float(textureSize(table, 0).x);
     return texture(table, vec2((clamp(value, 0.0, 1.0) * (size - 1.0) + 0.5) / size, 0.5));
 }
 
 float brightnessAt(vec2 pixels) {
-    return dot(texture(photo, place + pixels / vec2(textureSize(photo, 0))).rgb, weights);
+    return dot(plain(texture(photo, place + pixels / vec2(textureSize(photo, 0))).rgb), weights);
 }
 
 // What the pixel has more, or less, than its neighbours.
@@ -202,9 +212,9 @@ void main() {
     vec4 original = texture(photo, place);
     vec3 value = original.rgb;
     if (defringe != vec2(0.0)) value = withoutRims(value);
-    float brightness = dot(value, weights);
+    float brightness = dot(plain(value), weights);
     // The maps know the photo as it was, so it is compared with that and not with what masks made of it.
-    float known = dot(texture(before, place).rgb, weights);
+    float known = dot(plain(texture(before, place).rgb), weights);
     vec2 at = placeInPhoto(place).xy;
     vec4 around = texture(tones, at);
     vec4 closer = texture(details, at);
@@ -231,6 +241,8 @@ void main() {
         + textureAmount * (textureAmount > 0.0 ? 1.3 : 0.8) * (known - closer.x * known - closer.y);
     value *= clamp(1.0 + extra / max(known, 0.06), 0.2, 4.0);
 
+    // Masks leave the brightest light as it is for the whole photo to hold back.
+    vec3 beyond = clamp(value - 1.0, 0.0, top - 1.0);
     vec3 curved = vec3(lookUp(value.r).r, lookUp(value.g).g, lookUp(value.b).b);
     if (curveSaturation != 0.0) {
         // The same change of brightness for all three would leave the colour as strong as it was.
@@ -249,6 +261,7 @@ void main() {
     value = grey + (value - grey) * max((1.0 + saturation) * (1.0 + lift), 0.0);
     if (recolors) value = recolored(clamp(value, 0.0, 1.0));
 
+    value += beyond;
     if (sharpen > 0.0) value += 2.5 * sharpen * sharpness(brightness);
 
     vec2 spot = region.xy + place * region.zw;
@@ -263,8 +276,8 @@ void main() {
         value += grain * 0.2 * grainAt(spot * size) * sqrt(max(4.0 * level * (1.0 - level), 0.0));
     }
     vec4 line = texture(mask, at);
-    float part = clamp(dot(line.rgb, texture(sharp, place).rgb) + line.a, 0.0, 1.0);
+    float part = clamp(dot(line.rgb, plain(texture(sharp, place).rgb)) + line.a, 0.0, 1.0);
     value = mix(texture(under, place).rgb, value, masked < 0.0 ? 1.0 : part * masked);
     value += dither(gl_FragCoord.xy + ditherStart) * ditherStep;
-    color = vec4(clamp(value, 0.0, 1.0), original.a);
+    color = vec4(clamp(value, 0.0, top), original.a);
 }

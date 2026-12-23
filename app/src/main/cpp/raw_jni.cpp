@@ -81,6 +81,13 @@ RAW(jint, fullHeight)(JNIEnv *, jobject, jlong address) { return jint(opened(add
 
 RAW(jfloat, baselineExposure)(JNIEnv *, jobject, jlong address) { return opened(address)->photo.baselineExposure(); }
 
+RAW(jstring, cameraName)(JNIEnv *env, jobject, jlong address) {
+    std::string name = opened(address)->photo.cameraName();
+    // Java wants valid text, and there is no telling what a file has here.
+    for (char &letter : name) if (letter < 32 || letter > 126) letter = '?';
+    return env->NewStringUTF(name.c_str());
+}
+
 RAW(jbyteArray, preview)(JNIEnv *env, jobject, jlong address) {
     std::vector<uint8_t> bytes = opened(address)->photo.preview();
     if (bytes.empty()) return nullptr;
@@ -179,3 +186,43 @@ RAW(jobject, shrink)(JNIEnv *env, jclass, jobject buffer, jint width, jint heigh
 }
 
 RAW(void, release)(JNIEnv *env, jclass, jobject buffer) { std::free(env->GetDirectBufferAddress(buffer)); }
+
+/**
+ * Takes over what was painted into the bitmap, wherever that differs from what [finish] put there.
+ *
+ * Returns the same buffer if it is changed in place, and a changed copy otherwise.
+ */
+RAW(jobject, adopt)(JNIEnv *env, jclass, jobject buffer, jint width, jint height, jobject bitmap, jbyteArray plain,
+                    jshortArray fine, jboolean inPlace) {
+    auto *from = static_cast<const uint16_t *>(env->GetDirectBufferAddress(buffer));
+    auto *to = inPlace ? const_cast<uint16_t *>(from) : static_cast<uint16_t *>(std::malloc(size_t(width) * height * 6));
+    std::vector<uint8_t> toPlain(65536);
+    uint16_t toFine[256];
+    env->GetByteArrayRegion(plain, 0, 65536, reinterpret_cast<jbyte *>(toPlain.data()));
+    env->GetShortArrayRegion(fine, 0, 256, reinterpret_cast<jshort *>(toFine));
+    AndroidBitmapInfo info{};
+    void *source;
+    if (!from || !to || AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS ||
+        info.width != uint32_t(width) || info.height != uint32_t(height) || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
+        AndroidBitmap_lockPixels(env, bitmap, &source) != ANDROID_BITMAP_RESULT_SUCCESS) {
+        if (!inPlace) std::free(to);
+        return nullptr;
+    }
+#pragma omp parallel for
+    for (int y = 0; y < height; y++) {
+        const uint16_t *old = from + size_t(y) * width * 3;
+        uint16_t *pixel = to + size_t(y) * width * 3;
+        const uint8_t *painted = static_cast<const uint8_t *>(source) + size_t(y) * info.stride;
+        for (int x = 0; x < width; x++, old += 3, pixel += 3, painted += 4) {
+            // Reading and writing a wide bitmap rounds a little by itself.
+            bool isNew = false;
+            for (int c = 0; c < 3; c++) isNew |= std::abs(int(toPlain[old[c]]) - painted[c]) > 2;
+            for (int c = 0; c < 3; c++) pixel[c] = isNew ? toFine[painted[c]] : old[c];
+        }
+    }
+    AndroidBitmap_unlockPixels(env, bitmap);
+    if (inPlace) return buffer;
+    jobject result = env->NewDirectByteBuffer(to, jlong(width) * height * 6);
+    if (!result) std::free(to);
+    return result;
+}

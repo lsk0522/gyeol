@@ -25,6 +25,9 @@ public:
     /** Stops of light the maker of the camera wants to have added. */
     float baselineExposure() const;
 
+    /** What the maker of a DNG file calls the camera. */
+    std::string cameraName() const;
+
     /** The finished picture that cameras put next to the raw one: a JPEG file. Empty when there is none. */
     std::vector<uint8_t> preview();
 

@@ -90,4 +90,21 @@ class RawToneTest {
         val size = if (exponent == 0) part * 2f.pow(-24) else (1 + part / 1024f) * 2f.pow(exponent - 15)
         return if (bits and 0x8000 != 0) -size else size
     }
+
+    @Test
+    fun paintedPixelsFindTheirWayBack() {
+        for (headroom in listOf(1f, 3f, 12f)) {
+            val plain = HeldBack.plainOfFine(headroom)
+            val fine = HeldBack.fineOfPlain(headroom)
+            for (byte in 0..255) assertEquals(byte, plain[fine[byte].toInt() and 0xFFFF].toInt() and 0xFF, "at $headroom")
+        }
+    }
+
+    @Test
+    fun aMaskKeepsWhatIsBrighterThanWhite() {
+        val brighter = Exposure(100, headroom = 4f, top = 4f)
+        assertEquals(4f, brighter(4f), 0.01f)
+        assertEquals(0.2f, brighter(0.1f), 0.001f)
+        assertEquals(3f, Exposure(0, headroom = 4f, top = 4f)(3f), 0.001f)
+    }
 }

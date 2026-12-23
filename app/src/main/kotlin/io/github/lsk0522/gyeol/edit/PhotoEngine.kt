@@ -68,7 +68,7 @@ class PhotoEngine(
     ): Bitmap {
         val repaired = preparer.repaired(photo, edits, mayChange)
         val ground = Ground(
-            if (edits.changesColors) withContext(Dispatchers.Default) { repaired.maps } else null,
+            if (edits.changesColors || repaired.fine != null) withContext(Dispatchers.Default) { repaired.maps } else null,
             preparer.masks(repaired, edits), preparer.lens(repaired, edits),
         )
         return render(repaired, ground, edits, scale, onProgress)
@@ -113,7 +113,7 @@ class PhotoEngine(
             }
             parts.forEachIndexed { index, part ->
                 currentCoroutineContext().ensureActive()
-                drawPart(renderer, photo.bitmap, edits, placement, part, rim, width, height, scale, canvas)
+                drawPart(renderer, photo, edits, placement, part, rim, width, height, scale, canvas)
                 onProgress((index + 1f) / parts.size)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -143,7 +143,7 @@ class PhotoEngine(
     }
 
     private fun drawPart(
-        renderer: PhotoRenderer, photo: Bitmap, edits: Edits, placement: Placement,
+        renderer: PhotoRenderer, photo: EditablePhoto, edits: Edits, placement: Placement,
         part: Rect, rim: Int, width: Int, height: Int, scale: Float, canvas: Canvas,
     ) {
         // Sharpening and noise reduction look at neighbours, so a rim is drawn too and then left out.
@@ -152,20 +152,11 @@ class PhotoEngine(
             drawn.left.toFloat() / width, drawn.top.toFloat() / height,
             drawn.width().toFloat() / width, drawn.height().toFloat() / height,
         )
-        val from = sourceOf(drawn, placement, photo, width, height)
-        val source = Bitmap.createBitmap(photo, from.left, from.top, from.width(), from.height())
-        renderer.setPhoto(
-            source,
-            Region(
-                from.left.toFloat() / photo.width, from.top.toFloat() / photo.height,
-                from.width().toFloat() / photo.width, from.height().toFloat() / photo.height,
-            ),
-            // Tilting makes the far side smaller.
-            shrinks = !placement.isFlat,
-        )
-        if (source !== photo) source.recycle()
+        val from = sourceOf(drawn, placement, photo.bitmap, width, height)
+        // Tilting makes the far side smaller.
+        renderer.setPhoto(photo, from, shrinks = !placement.isFlat)
         renderer.draw(edits, Tile(placement, region, drawn.width(), drawn.height(), scale))
-        val piece = emptyLike(photo, drawn.width(), drawn.height())
+        val piece = emptyLike(photo.bitmap, drawn.width(), drawn.height())
         piece.copyPixelsFromBuffer(renderer.read())
         val inside = Rect(part).apply { offset(-drawn.left, -drawn.top) }
         canvas.drawBitmap(piece, inside, part, null)

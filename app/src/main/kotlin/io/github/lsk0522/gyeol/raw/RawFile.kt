@@ -3,7 +3,9 @@ package io.github.lsk0522.gyeol.raw
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.annotation.Keep
+import io.github.lsk0522.gyeol.core.edit.HeldBack
 import io.github.lsk0522.gyeol.core.edit.RawTone
+import io.github.lsk0522.gyeol.core.file.GYEOL_CAMERA
 import java.io.Closeable
 import java.nio.ByteBuffer
 
@@ -18,6 +20,12 @@ class RawFile private constructor(private val address: Long, private val goesOn:
     /** The size of the full photo once upright. */
     val fullWidth: Int = fullWidth(address)
     val fullHeight: Int = fullHeight(address)
+
+    /** Whether this app made the file, and not a camera. */
+    val isOwn: Boolean = cameraName(address) == GYEOL_CAMERA
+
+    /** Stops of light that belong on top of what the file says. */
+    val baselineExposure: Float = baselineExposure(address)
 
     /** The size of what [develop] made. */
     val width: Int get() = width(address)
@@ -48,6 +56,8 @@ class RawFile private constructor(private val address: Long, private val goesOn:
 
     private external fun fullWidth(address: Long): Int
     private external fun fullHeight(address: Long): Int
+    private external fun cameraName(address: Long): String
+    private external fun baselineExposure(address: Long): Float
     private external fun width(address: Long): Int
     private external fun height(address: Long): Int
     private external fun preview(address: Long): ByteArray?
@@ -89,6 +99,11 @@ class RawFile private constructor(private val address: Long, private val goesOn:
 
         @JvmStatic
         internal external fun release(pixels: ByteBuffer)
+
+        @JvmStatic
+        internal external fun adopt(
+            pixels: ByteBuffer, width: Int, height: Int, bitmap: Bitmap, plain: ByteArray, fine: ShortArray, inPlace: Boolean,
+        ): ByteBuffer?
     }
 }
 
@@ -98,13 +113,35 @@ class RawFile private constructor(private val address: Long, private val goesOn:
  *
  * @property headroom the brightest light in it, where 1 is the white of a screen
  */
-class FinePixels internal constructor(val values: ByteBuffer, val width: Int, val height: Int, val headroom: Float) {
+class FinePixels internal constructor(val values: ByteBuffer, val width: Int, val height: Int, val headroom: Float) :
+    Closeable {
     fun shrunk(width: Int, height: Int): FinePixels? =
         RawFile.shrink(values, this.width, this.height, width, height)?.let { FinePixels(it, width, height, headroom) }
 
+    /**
+     * The same with whatever was painted into [bitmap], which was [plain][RawTone.plain] before.
+     *
+     * @param isCopy whether these pixels have to stay as they are
+     */
+    fun with(bitmap: Bitmap, isCopy: Boolean): FinePixels? {
+        val pixels = RawFile.adopt(
+            values, width, height, bitmap, HeldBack.plainOfFine(headroom), HeldBack.fineOfPlain(headroom), !isCopy,
+        ) ?: return null
+        return if (isCopy) FinePixels(pixels, width, height, headroom) else this
+    }
+
+    private var isClosed = false
+
+    /** Gives the memory back at once instead of when Android tidies up. Nobody may use the pixels after this. */
+    @Synchronized
+    override fun close() {
+        if (!isClosed) RawFile.release(values)
+        isClosed = true
+    }
+
     // This memory is not Android's own, so nobody else gives it back. Whoever still draws the pixels keeps them alive.
     @Suppress("removal", "unused")
-    protected fun finalize() = RawFile.release(values)
+    protected fun finalize() = close()
 
     companion object {
         const val BYTES_PER_PIXEL = 6

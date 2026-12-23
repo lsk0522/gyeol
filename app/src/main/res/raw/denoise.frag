@@ -8,6 +8,7 @@ uniform int reach;             // distance between the neighbours, in pixels
 uniform float brightnessLimit; // differences well above this are detail, not noise
 uniform float colorLimit;
 uniform float colorEdge;       // how different the brightness of a neighbour may be before its colour is ignored
+uniform float top;             // the brightest value in the photo
 out vec4 color;
 
 const mat3 toParts = mat3(0.2126, -0.1146, 0.5, 0.7152, -0.3854, -0.4542, 0.0722, 0.5, -0.0458);
@@ -38,5 +39,5 @@ void main() {
             total += share;
         }
     }
-    color = vec4(clamp(fromParts * (sum / total), 0.0, 1.0), original.a);
+    color = vec4(clamp(fromParts * (sum / total), 0.0, top), original.a);
 }

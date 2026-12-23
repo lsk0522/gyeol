@@ -93,6 +93,8 @@ float RawPhoto::baselineExposure() const {
     return std::isfinite(stops) && std::fabs(stops) < 10 ? stops : 0;
 }
 
+std::string RawPhoto::cameraName() const { return raw->imgdata.color.UniqueCameraModel; }
+
 std::vector<uint8_t> RawPhoto::preview() {
     if (raw->unpack_thumb() != LIBRAW_SUCCESS) return {};
     const auto &thumb = raw->imgdata.thumbnail;

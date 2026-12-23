@@ -233,7 +233,7 @@
     <string name="version_note">Tap to switch to that look. Your current edits stay in the history.</string>
     <string name="version_delete_ask">Delete the version “%1$s”?</string>
     <string name="version_delete_note">The photo and your current edits stay as they are.</string>
-    <string name="mix_rub">Rub the photo to adjust</string>
+    <string name="mix_rub">Rub the photo</string>
     <string name="mix_rub_hint">Rub up or down on a color</string>
     <string name="mix_no_color">There is hardly any color here</string>
     <string name="pick_color">Pick a color from the photo</string>

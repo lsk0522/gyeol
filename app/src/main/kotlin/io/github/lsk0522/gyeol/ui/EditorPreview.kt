@@ -260,16 +260,17 @@ private fun PhotoTouch(
             state.picks = null
         }
     }
-    val canHold = rememberUpdatedState(picks == null && !rubs)
+    // Without a double tap to wait for, a colour is picked at once.
+    val canHold = picks == null && !rubs
     Spacer(
         Modifier
             .fillMaxSize()
             .semantics { contentDescription = description }
-            .pointerInput(session, zoom) {
+            .pointerInput(session, zoom, canHold) {
                 detectTapGestures(
-                    onDoubleTap = { if (canHold.value) zoom.toggle(latest.value.shape, size.toSize(), it) },
+                    onDoubleTap = if (!canHold) null else { at -> zoom.toggle(latest.value.shape, size.toSize(), at) },
                     onPress = {
-                        if (!canHold.value) return@detectTapGestures
+                        if (!canHold) return@detectTapGestures
                         if (withTimeoutOrNull(HOLD_FOR_ORIGINAL) { tryAwaitRelease() } != null) {
                             return@detectTapGestures
                         }

@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,10 +66,15 @@ internal fun MixPanel(session: EditorSession, state: EditorState) = Padded {
 
 /** Lets the finger on the photo choose the colour and change it. */
 @Composable
-internal fun RubRow(state: EditorState) = SwitchLine(
-    stringResource(R.string.mix_rub), state.rubs, { state.rubs = it }, icon = R.drawable.ic_hand_tap,
-) {
-    if (state.rubs) Segments(MixValue.entries, state.rubbed, { stringResource(it.label) }, isSmall = true) { state.rubbed = it }
+internal fun RubRow(state: EditorState) = Column {
+    val fits = !hasLargeText()
+    val values = @Composable {
+        Segments(MixValue.entries, state.rubbed, { stringResource(it.label) }, isSmall = true) { state.rubbed = it }
+    }
+    if (state.rubs && !fits) Box(Modifier.padding(start = SideSpace)) { BarTextScale(values) }
+    SwitchLine(stringResource(R.string.mix_rub), state.rubs, { state.rubs = it }, icon = R.drawable.ic_hand_tap) {
+        if (state.rubs && fits) values()
+    }
 }
 
 @Composable
@@ -139,7 +145,7 @@ internal fun PickPanel(session: EditorSession, state: EditorState) = Padded {
     fun Slide(name: Int, value: Int, range: IntRange, default: Int, change: (Int) -> PickedColor) = ValueSlider(
         stringResource(name), value, range, default, if (range.first < 0 && value > 0) "+$value" else "$value",
         { to -> session.change(session.edits.with(all.mapIndexed { index, color -> if (index == place) change(to) else color })) },
-        session::commit, origin = if (range.first < 0) default else 0,
+        session::commit,
     )
     Slide(R.string.adjust_hue, picked.hue, Both, 0) { picked.copy(hue = it) }
     Slide(R.string.adjust_saturation, picked.saturation, Both, 0) { picked.copy(saturation = it) }

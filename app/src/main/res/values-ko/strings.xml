@@ -257,7 +257,7 @@
     <string name="upright_working">곧은 선을 찾는 중이에요</string>
     <string name="upright_none">곧은 선을 찾지 못했어요. 선을 그어 맞춰 보세요.</string>
     <string name="guide_title">똑바로 서야 할 선을 따라 그으세요</string>
-    <string name="guide_detail">벽, 기둥, 문틀처럼 원래 곧은 곳이 좋아요. 2개에서 4개까지 그을 수 있어요.</string>
+    <string name="guide_detail">벽, 기둥, 문틀처럼 곧은 곳에 2개에서 4개까지 그으세요.</string>
     <string name="guide_remove">마지막 선 지우기</string>
     <string name="guide_photo">선을 긋는 사진</string>
     <string name="lens_loupe">크게 본 모습. 사진을 누르면 그 자리를 보여 줘요</string>

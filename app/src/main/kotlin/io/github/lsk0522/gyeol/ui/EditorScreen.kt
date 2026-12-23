@@ -23,21 +23,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -155,6 +162,7 @@ private fun PanelTabs(session: EditorSession, state: EditorState, onPickTools: (
     val colors = LocalColors.current
     val edits = session.edits
     BarTextScale {
+        var width by remember { mutableIntStateOf(0) }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -163,8 +171,16 @@ private fun PanelTabs(session: EditorSession, state: EditorState, onPickTools: (
                 .padding(end = SideSpace),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(Modifier.weight(1f).scrollsSideways().padding(start = 5.dp).selectableGroup()) {
-                state.group.panels.forEach { TabKey(stringResource(it.label), it == state.panel) { state.open(it) } }
+            Row(Modifier.weight(1f).onSizeChanged { width = it.width }.scrollsSideways().padding(start = 5.dp).selectableGroup()) {
+                state.group.panels.forEach { panel ->
+                    val on = panel == state.panel
+                    val requester = remember { BringIntoViewRequester() }
+                    // The key next to the tabs is not always equally wide.
+                    if (on) LaunchedEffect(width) { requester.bringIntoView() }
+                    Box(Modifier.bringIntoViewRequester(requester)) {
+                        TabKey(stringResource(panel.label), on) { state.open(panel) }
+                    }
+                }
             }
             when (state.panel) {
                 Panel.PRESETS -> {

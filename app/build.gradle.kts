@@ -60,7 +60,11 @@ android {
     androidResources { generateLocaleConfig = true }
     // The library that runs the image models is 18 MB for all processors, and less than half of that when packed.
     packaging { jniLibs { useLegacyPackaging = true } }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // Drawing the screens takes most of the time, in two classes that do not need each other.
+        unitTests.all { it.maxParallelForks = 2 }
+    }
 
     // The same smoke test runs on the JVM and on a real Android system.
     sourceSets {

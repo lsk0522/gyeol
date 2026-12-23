@@ -402,13 +402,13 @@ private fun EmptyPlaces() {
 }
 
 /** Days since 1970 where the phone is. */
-private fun epochDay(millis: Long): Long =
+internal fun epochDay(millis: Long): Long =
     (millis + TimeZone.getDefault().getOffset(millis)).floorDiv(DateUtils.DAY_IN_MILLIS)
 
-private val Configuration.language: Locale get() = ConfigurationCompat.getLocales(this)[0] ?: Locale.getDefault()
+internal val Configuration.language: Locale get() = ConfigurationCompat.getLocales(this)[0] ?: Locale.getDefault()
 
 @Composable
-private fun dayName(epochDay: Long, today: Long): String = when (epochDay) {
+internal fun dayName(epochDay: Long, today: Long): String = when (epochDay) {
     today -> stringResource(R.string.day_today)
     today - 1 -> stringResource(R.string.day_yesterday)
     else -> {

@@ -18,6 +18,7 @@ import io.github.lsk0522.gyeol.core.edit.noisePasses
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import kotlin.math.roundToInt
 
 /** A part of a picture, measured against its width and height: 0 is left or top, 1 is right or bottom. */
 data class Region(val left: Float, val top: Float, val width: Float, val height: Float) {
@@ -62,6 +63,7 @@ class PhotoRenderer(private val resources: Resources) {
     private var framed: Texture? = null
     private var framedFor: FramedFor? = null
     private var spare: Texture? = null
+    private var developed: Texture? = null
     private var result: Texture? = null
 
     private data class FramedFor(val tile: Tile, val passes: List<NoisePass>)
@@ -90,19 +92,34 @@ class PhotoRenderer(private val resources: Resources) {
         checkGl("load the maps")
     }
 
+    /** Frees everything that belongs to one photo. */
+    fun forget() {
+        listOf(photo, tones, details, table, framed, spare, developed).forEach { it?.delete() }
+        photo = null
+        tones = null
+        details = null
+        table = null
+        tableEdits = null
+        framed = null
+        framedFor = null
+        spare = null
+        developed = null
+        result = null
+    }
+
     /** Draws [tile] off screen. [read] and [show] then use it. */
     fun draw(edits: Edits, tile: Tile) {
         val source = checkNotNull(photo) { "No photo" }
         val passes = edits.noisePasses(tile.scale)
         val wanted = FramedFor(tile, passes)
         if (wanted != framedFor) {
-            var target = fitting(framed, tile)
+            var target = fitting(framed, tile).also { framed = it }
             frame.run(target, "photo" to source) {
                 place(tile)
                 region("loaded", photoPart)
             }
             for (pass in passes) {
-                val next = fitting(spare, tile)
+                val next = fitting(spare, tile).also { spare = it }
                 denoise.run(next, "photo" to target) {
                     int("reach", pass.reach)
                     float("brightnessLimit", pass.brightnessLimit)
@@ -110,9 +127,9 @@ class PhotoRenderer(private val resources: Resources) {
                     float("colorEdge", pass.colorEdge)
                 }
                 spare = target
+                framed = next
                 target = next
             }
-            framed = target
             framedFor = wanted
         }
         val ready = checkNotNull(framed)
@@ -120,8 +137,6 @@ class PhotoRenderer(private val resources: Resources) {
         result = if (edits.changesColors && tones != null) develop(edits, tile, ready) else ready
         checkGl("draw")
     }
-
-    private var developed: Texture? = null
 
     private fun develop(edits: Edits, tile: Tile, from: Texture): Texture {
         if (tableEdits != edits) {
@@ -147,8 +162,9 @@ class PhotoRenderer(private val resources: Resources) {
             float("sharpenDetail", edits.amount(Adjustment.SHARPEN_DETAIL))
             float("sharpenMask", edits.amount(Adjustment.SHARPEN_MASK))
             // Whole pixels from the corner of the result.
-            floats("grainStart", Math.round(tile.region.left * tile.width / tile.region.width).toFloat(),
-                Math.round(tile.region.top * tile.height / tile.region.height).toFloat())
+            val left = (tile.region.left * tile.width / tile.region.width).roundToInt()
+            val top = (tile.region.top * tile.height / tile.region.height).roundToInt()
+            floats("grainStart", floatArrayOf(left.toFloat(), top.toFloat()))
         }
         return target
     }
@@ -276,7 +292,7 @@ class PhotoRenderer(private val resources: Resources) {
 
         fun float(name: String, value: Float) = GLES30.glUniform1f(at(name), value)
 
-        fun floats(name: String, vararg values: Float) = when (values.size) {
+        fun floats(name: String, values: FloatArray) = when (values.size) {
             2 -> GLES30.glUniform2fv(at(name), 1, values, 0)
             3 -> GLES30.glUniform3fv(at(name), 1, values, 0)
             else -> error("$name has ${values.size} values")

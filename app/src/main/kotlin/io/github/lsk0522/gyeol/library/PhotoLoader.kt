@@ -3,15 +3,21 @@ package io.github.lsk0522.gyeol.library
 import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import android.util.Size
 import androidx.annotation.RequiresApi
+import androidx.core.graphics.scale
+import io.github.lsk0522.gyeol.core.edit.LocalMaps
+import io.github.lsk0522.gyeol.core.edit.Picture
 import java.io.IOException
 import java.io.InputStream
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -20,9 +26,45 @@ import kotlinx.coroutines.withContext
  *
  * Null when the file is damaged, gone, or no longer allowed. Works for the gallery and for picked files alike.
  */
-suspend fun ContentResolver.loadPhoto(uri: Uri, maxEdge: Int): Bitmap? = withContext(Dispatchers.IO) {
+suspend fun ContentResolver.loadPhoto(uri: Uri, maxEdge: Int): Bitmap? = load(uri, maxEdge, toEdit = false)?.bitmap
+
+/**
+ * A photo whose pixels can be worked on.
+ *
+ * @property width the size of the full photo once upright, which [bitmap] can be a smaller copy of
+ */
+class EditablePhoto(val bitmap: Bitmap, val width: Int, val height: Int) {
+    /** Whether its colours are Display P3. Everything else is turned into sRGB when it is opened. */
+    val isWide: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        bitmap.colorSpace == ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
+
+    /** A small copy for measuring. */
+    val picture: Picture by lazy {
+        val scale = minOf(1f, LocalMaps.EDGE.toFloat() / maxOf(bitmap.width, bitmap.height))
+        val small = bitmap.scale(
+            (bitmap.width * scale).roundToInt().coerceAtLeast(1),
+            (bitmap.height * scale).roundToInt().coerceAtLeast(1),
+        )
+        val pixels = IntArray(small.width * small.height)
+        small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
+        Picture(small.width, small.height, pixels)
+    }
+
+    /** Takes a moment to work out, so ask for it away from the screen's thread. */
+    val maps: LocalMaps by lazy { LocalMaps.of(picture) }
+}
+
+/** Like [loadPhoto], with everything the editor needs. */
+suspend fun ContentResolver.openToEdit(uri: Uri, maxEdge: Int = Int.MAX_VALUE): EditablePhoto? =
+    load(uri, maxEdge, toEdit = true)
+
+private suspend fun ContentResolver.load(uri: Uri, maxEdge: Int, toEdit: Boolean) = withContext(Dispatchers.IO) {
     try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) decodeModern(uri, maxEdge) else decodeLegacy(uri, maxEdge)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            decodeModern(uri, maxEdge, toEdit)
+        } else {
+            decodeLegacy(uri, maxEdge)
+        }
     } catch (e: IOException) {
         Log.w("Gyeol", "Could not open $uri", e)
         null
@@ -33,8 +75,16 @@ suspend fun ContentResolver.loadPhoto(uri: Uri, maxEdge: Int): Bitmap? = withCon
 }
 
 @RequiresApi(Build.VERSION_CODES.P)
-private fun ContentResolver.decodeModern(uri: Uri, maxEdge: Int): Bitmap =
-    ImageDecoder.decodeBitmap(ImageDecoder.createSource(this, uri)) { decoder, info, _ ->
+private fun ContentResolver.decodeModern(uri: Uri, maxEdge: Int, toEdit: Boolean): EditablePhoto {
+    var full = Size(0, 0)
+    val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(this, uri)) { decoder, info, _ ->
+        full = info.size
+        if (toEdit) {
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            if (info.colorSpace != ColorSpace.get(ColorSpace.Named.DISPLAY_P3)) {
+                decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+            }
+        }
         val longest = maxOf(info.size.width, info.size.height)
         if (longest > maxEdge) {
             decoder.setTargetSize(
@@ -43,8 +93,18 @@ private fun ContentResolver.decodeModern(uri: Uri, maxEdge: Int): Bitmap =
             )
         }
     }
+    return EditablePhoto(if (toEdit) bitmap.withPlainPixels() else bitmap, full.width, full.height)
+}
 
-private fun ContentResolver.decodeLegacy(uri: Uri, maxEdge: Int): Bitmap? {
+/** Photos with more than eight bits per colour open in other formats, which cannot all be edited. */
+private fun Bitmap.withPlainPixels(): Bitmap {
+    if (config == Bitmap.Config.ARGB_8888) return this
+    val plain = copy(Bitmap.Config.ARGB_8888, false)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) plain.gainmap = gainmap
+    return plain
+}
+
+private fun ContentResolver.decodeLegacy(uri: Uri, maxEdge: Int): EditablePhoto? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     val longest = maxOf(bounds.outWidth, bounds.outHeight)
@@ -58,10 +118,16 @@ private fun ContentResolver.decodeLegacy(uri: Uri, maxEdge: Int): Bitmap? {
     val bitmap = openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
 
     val change = openInputStream(uri)?.use(::uprightMatrix) ?: Matrix()
+    // A quarter turn is the only thing here that leaves nothing on the diagonal.
+    val isSideways = FloatArray(9).also(change::getValues)[Matrix.MSCALE_X] == 0f
+    fun opened(bitmap: Bitmap) =
+        if (isSideways) EditablePhoto(bitmap, bounds.outHeight, bounds.outWidth)
+        else EditablePhoto(bitmap, bounds.outWidth, bounds.outHeight)
+
     val scale = maxEdge.toFloat() / maxOf(bitmap.width, bitmap.height)
     if (scale < 1) change.postScale(scale, scale)
-    if (change.isIdentity) return bitmap
-    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, change, true)
+    if (change.isIdentity) return opened(bitmap)
+    return opened(Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, change, true))
 }
 
 /** Undoes the way the camera was held. Newer Android versions do this themselves. */

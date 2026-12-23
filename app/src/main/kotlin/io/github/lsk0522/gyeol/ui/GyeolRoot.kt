@@ -40,10 +40,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.AppSettings
 import io.github.lsk0522.gyeol.core.BottomBar
 import io.github.lsk0522.gyeol.core.Destination
 import io.github.lsk0522.gyeol.core.MediaKind
+import io.github.lsk0522.gyeol.edit.DraftStore
+import io.github.lsk0522.gyeol.edit.EditorTools
 import io.github.lsk0522.gyeol.library.LibraryStore
 import io.github.lsk0522.gyeol.library.Thumbnails
 
@@ -66,15 +69,18 @@ fun GyeolRoot(
     settings: AppSettings,
     library: LibraryStore,
     thumbnails: Thumbnails,
+    tools: EditorTools,
     update: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     var viewed by rememberSaveable(stateSaver = Viewed.Saver) { mutableStateOf<Viewed?>(null) }
+    var edited by rememberSaveable(stateSaver = Edited.Saver) { mutableStateOf<Edited?>(null) }
     val saved = rememberSaveableStateHolder()
     CompositionLocalProvider(
         LocalTouchVibration provides settings.touchVibration,
         LocalThumbnails provides thumbnails,
     ) {
-        val top = if (!settings.welcomed) Top.Welcome else viewed?.let(Top::Viewer) ?: Top.Tabs
+        val top = if (!settings.welcomed) Top.Welcome
+        else edited?.let(Top::Editor) ?: viewed?.let(Top::Viewer) ?: Top.Tabs
         AnimatedContent(
             top,
             Modifier.fillMaxSize().background(LocalColors.current.background),
@@ -83,9 +89,23 @@ fun GyeolRoot(
         ) { shown ->
             when (shown) {
                 Top.Welcome -> WelcomeScreen(library) { update { it.copy(welcomed = true) } }
-                is Top.Viewer -> ViewerScreen(shown.viewed) { viewed = null }
+                is Top.Viewer -> ViewerScreen(shown.viewed, { viewed = null }) {
+                    edited = Edited(shown.viewed.uri, shown.viewed.takenAt)
+                }
+                is Top.Editor -> EditorPages(
+                    shown.edited, tools, settings.saveOptions,
+                    backTo = if (viewed != null) R.string.tab_photo else R.string.tab_expert,
+                    onBack = { edited = null },
+                    onFinish = {
+                        edited = null
+                        viewed = null
+                    },
+                    onOptions = { options -> update { it.copy(saveOptions = options) } },
+                )
                 // Keeps the tab and how far it was scrolled for when the viewer closes.
-                Top.Tabs -> saved.SaveableStateProvider("tabs") { Tabs(settings, library, { viewed = it }, update) }
+                Top.Tabs -> saved.SaveableStateProvider("tabs") {
+                    Tabs(settings, library, tools.drafts, { viewed = it }, { edited = it }, update)
+                }
             }
         }
     }
@@ -96,13 +116,16 @@ private sealed interface Top {
     data object Welcome : Top
     data object Tabs : Top
     data class Viewer(val viewed: Viewed) : Top
+    data class Editor(val edited: Edited) : Top
 }
 
 @Composable
 private fun Tabs(
     settings: AppSettings,
     library: LibraryStore,
+    drafts: DraftStore,
     onView: (Viewed) -> Unit,
+    onEdit: (Edited) -> Unit,
     update: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     val bar = settings.bottomBar
@@ -130,6 +153,7 @@ private fun Tabs(
                         Destination.PHOTO -> GalleryScreen(MediaKind.PHOTO, library, onView)
                         Destination.VIDEO -> GalleryScreen(MediaKind.VIDEO, library, onView)
                         Destination.MENU -> MenuScreen(bar, open)
+                        Destination.EXPERT -> ExpertScreen(drafts, onEdit)
                         Destination.SETTINGS -> SettingsPages(place.page, { page = it }, settings, update)
                         else -> PlaceholderScreen(place.destination)
                     }

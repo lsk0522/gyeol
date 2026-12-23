@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -17,6 +19,8 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.lsk0522.gyeol.core.AppSettings
@@ -29,6 +33,7 @@ import io.github.lsk0522.gyeol.ui.GyeolRoot
 import io.github.lsk0522.gyeol.ui.GyeolTheme
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+import java.nio.ShortBuffer
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -58,7 +63,9 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
     @Before
     fun openAPictureOnThisThread() {
         val jpeg = ByteArrayOutputStream()
-        Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, jpeg)
+        val picture = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        picture.compress(Bitmap.CompressFormat.JPEG, 90, jpeg)
+        picture.copyPixelsToBuffer(ShortBuffer.allocate(8 * 8 * 2))
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(jpeg.toByteArray())))
     }
 
@@ -123,6 +130,56 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
         shoot("video")
     }
 
+    /** Without a graphics chip the preview stays as it was opened, but everything around it is real. */
+    @Test
+    fun editorScreens() {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        RuntimeEnvironment.setFontScale(fontScale)
+        gallery.fill()
+        shadowOf(app).grantPermissions(*LibraryPermissions.toRequest)
+        rule.setContent { App() }
+        app.library.refresh()
+        rule.waitUntil(TIMEOUT) { app.library.library(MediaKind.PHOTO).value?.items?.isNotEmpty() == true }
+        awaitPhotos()
+        rule.onAllNodes(isPhoto()).onFirst().performClick()
+        awaitDescription(string(R.string.viewer_photo))
+        tap(R.string.viewer_manual)
+        awaitDescription(string(R.string.adjust_exposure))
+        awaitPhotos()
+        slide(R.string.adjust_exposure, 35f)
+        slide(R.string.adjust_highlights, -46f)
+        shoot("editor_light")
+        tap(R.string.panel_curve)
+        rule.onNode(hasContentDescription(string(R.string.curve_graph))).performTouchInput {
+            click(percentOffset(0.75f, 0.25f))
+        }
+        shoot("editor_curve")
+        tap(R.string.group_color)
+        shoot("editor_color")
+        tap(R.string.group_effect)
+        shoot("editor_effect")
+        tap(R.string.group_detail)
+        shoot("editor_sharpen")
+        tap(R.string.panel_noise)
+        shoot("editor_noise")
+        tap(R.string.group_crop)
+        rule.onNode(hasText("4:5")).performClick()
+        slide(R.string.crop_angle, 1.5f)
+        shoot("editor_crop")
+        tap(R.string.edit_save)
+        awaitPhotos()
+        shoot("save")
+        rule.onNode(hasText(string(R.string.save_note))).performScrollTo()
+        shoot("save_end")
+        repeat(3) { rule.onAllNodes(hasContentDescription(string(R.string.back))).onLast().performClick() }
+        tap(R.string.tab_expert)
+        awaitPhotos()
+        shoot("expert")
+    }
+
+    private fun slide(name: Int, to: Float) =
+        rule.onNode(hasContentDescription(string(name))).performSemanticsAction(SemanticsActions.SetProgress) { it(to) }
+
     private fun isPhoto() = hasContentDescription(string(R.string.photo_taken, ""), substring = true)
 
     /** Pictures come from another thread, so nothing in Compose knows when they are all there. */
@@ -137,7 +194,7 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
     @Composable
     private fun App() {
         GyeolTheme(settings.themeMode.isDark("night" in qualifiers.split("-"))) {
-            GyeolRoot(settings, app.library, thumbnails) { change -> settings = change(settings) }
+            GyeolRoot(settings, app.library, thumbnails, app.editorTools) { change -> settings = change(settings) }
         }
     }
 

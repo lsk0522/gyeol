@@ -1,11 +1,9 @@
 package io.github.lsk0522.gyeol.ui
 
 import android.app.ActivityManager
-import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.text.format.DateUtils
 import android.util.Log
 import android.widget.VideoView
@@ -16,7 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,7 +60,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
@@ -73,20 +69,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.MediaKind
+import io.github.lsk0522.gyeol.edit.nameOf
 import io.github.lsk0522.gyeol.library.loadPhoto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-
-private const val MAX_ZOOM = 8f
-private const val DOUBLE_TAP_ZOOM = 2.5f
 
 /** Longest side in pixels. Enough to zoom in on, and small enough for any phone to draw. */
 private const val SHARP_EDGE = 4096
 private const val SHARP_EDGE_LOW_MEMORY = 2048
 
 /** Read first, because it is ready much sooner. */
-private const val QUICK_EDGE = 1024
+internal const val QUICK_EDGE = 1024
 
 /** @property takenAt null for a file that was picked, which shows its name instead */
 data class Viewed(val uri: Uri, val kind: MediaKind, val takenAt: Long? = null) {
@@ -100,9 +94,9 @@ data class Viewed(val uri: Uri, val kind: MediaKind, val takenAt: Long? = null) 
     }
 }
 
-/** One photo or video on the whole screen. The correction buttons wait for the features behind them. */
+/** One photo or video on the whole screen. Buttons for what is not built yet are dimmed. */
 @Composable
-fun ViewerScreen(viewed: Viewed, onBack: () -> Unit) {
+fun ViewerScreen(viewed: Viewed, onBack: () -> Unit, onEdit: () -> Unit) {
     BackHandler(onBack = onBack)
     Column(
         Modifier
@@ -127,12 +121,12 @@ fun ViewerScreen(viewed: Viewed, onBack: () -> Unit) {
                 R.drawable.ic_magic_wand, enabled = false,
             )
             TextKey(
-                stringResource(R.string.viewer_manual), {}, Modifier.weight(1f),
-                R.drawable.ic_sliders_horizontal, enabled = false,
+                stringResource(R.string.viewer_manual), onEdit, Modifier.weight(1f),
+                R.drawable.ic_sliders_horizontal, enabled = viewed.kind == MediaKind.PHOTO,
             )
         }
         Text(
-            stringResource(R.string.viewer_soon),
+            stringResource(if (viewed.kind == MediaKind.PHOTO) R.string.viewer_auto_soon else R.string.viewer_soon),
             Modifier.padding(bottom = 10.dp),
             size = 14.sp, color = LocalColors.current.muted,
         )
@@ -163,7 +157,7 @@ private fun Photo(uri: Uri) {
     }
 }
 
-private val Context.sharpEdge: Int
+internal val Context.sharpEdge: Int
     get() {
         val memory = getSystemService(ActivityManager::class.java)
         return if (memory.isLowRamDevice) SHARP_EDGE_LOW_MEMORY else SHARP_EDGE
@@ -175,20 +169,8 @@ private fun Failed() = Text(stringResource(R.string.viewer_failed), color = Loca
 /** Two fingers zoom and move the photo. A double tap zooms in on that place, or back out. */
 @Composable
 private fun Zoomable(photo: Bitmap) {
-    var zoom by remember { mutableFloatStateOf(1f) }
-    var shift by remember { mutableStateOf(Offset.Zero) }
-    val shape = rememberUpdatedState(IntSize(photo.width, photo.height))
-
-    /** Zooms around [center], and keeps the photo from leaving the screen. */
-    fun change(view: Size, center: Offset, to: Float, pan: Offset = Offset.Zero) {
-        val next = to.coerceIn(1f, MAX_ZOOM)
-        val fromMiddle = center - Offset(view.width / 2, view.height / 2)
-        val moved = fromMiddle - (fromMiddle - shift) * (next / zoom) + pan
-        val room = roomToMove(shape.value.toSize(), view, next)
-        shift = Offset(moved.x.coerceIn(-room.x, room.x), moved.y.coerceIn(-room.y, room.y))
-        zoom = next
-    }
-
+    val zoom = remember { Zoom() }
+    val shape = rememberUpdatedState(Size(photo.width.toFloat(), photo.height.toFloat()))
     val description = stringResource(R.string.viewer_photo)
     Image(
         photo.asImageBitmap(),
@@ -196,30 +178,15 @@ private fun Zoomable(photo: Bitmap) {
         Modifier
             .fillMaxSize()
             .clipToBounds()
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onDoubleTap = { change(size.toSize(), it, if (zoom > 1f) 1f else DOUBLE_TAP_ZOOM) },
-                )
-            }
-            .pointerInput(Unit) {
-                detectTransformGestures { center, pan, by, _ -> change(size.toSize(), center, zoom * by, pan) }
-            }
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { zoom.toggle(shape.value, size.toSize(), it) }) }
+            .zoomedBy(zoom) { shape.value }
             .graphicsLayer {
-                scaleX = zoom
-                scaleY = zoom
-                translationX = shift.x
-                translationY = shift.y
+                scaleX = zoom.scale
+                scaleY = zoom.scale
+                translationX = zoom.shift.x
+                translationY = zoom.shift.y
             },
         contentScale = ContentScale.Fit,
-    )
-}
-
-/** How far a photo that fits in [view] can move from the middle, each way, once zoomed. */
-internal fun roomToMove(photo: Size, view: Size, zoom: Float): Offset {
-    val fit = minOf(view.width / photo.width, view.height / photo.height)
-    return Offset(
-        ((photo.width * fit * zoom - view.width) / 2).coerceAtLeast(0f),
-        ((photo.height * fit * zoom - view.height) / 2).coerceAtLeast(0f),
     )
 }
 
@@ -349,10 +316,3 @@ private fun fileName(uri: Uri): String {
     return name
 }
 
-private fun ContentResolver.nameOf(uri: Uri): String? = try {
-    query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-        ?.use { if (it.moveToFirst()) it.getString(0) else null }
-} catch (e: SecurityException) {
-    Log.w("Gyeol", "No longer allowed to read the name of $uri", e)
-    null
-}

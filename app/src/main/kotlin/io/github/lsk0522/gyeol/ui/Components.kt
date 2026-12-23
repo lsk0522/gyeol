@@ -275,6 +275,21 @@ fun TopBar(
     start: @Composable () -> Unit = {},
     end: @Composable () -> Unit = {},
     hasContentUnder: () -> Boolean = { false },
+) = TopBar(start, end, hasContentUnder) {
+    if (title != null) {
+        val spoken = if (isHeading) Modifier.semantics { heading() } else Modifier.clearAndSetSemantics {}
+        // Leaves room for the way back next to a long file name.
+        Text(title, spoken.widthIn(max = 200.dp), weight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** A top bar with something other than a title in the middle. */
+@Composable
+fun TopBar(
+    start: @Composable () -> Unit,
+    end: @Composable () -> Unit,
+    hasContentUnder: () -> Boolean = { false },
+    middle: @Composable () -> Unit,
 ) {
     val colors = LocalColors.current
     BarTextScale {
@@ -289,11 +304,7 @@ fun TopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f).padding(start = 4.dp), Alignment.CenterStart) { start() }
-            if (title != null) {
-                val spoken = if (isHeading) Modifier.semantics { heading() } else Modifier.clearAndSetSemantics {}
-                // Leaves room for the way back next to a long file name.
-                Text(title, spoken.widthIn(max = 200.dp), weight = FontWeight.SemiBold, maxLines = 1)
-            }
+            middle()
             Box(Modifier.weight(1f).padding(end = SideSpace), Alignment.CenterEnd) { end() }
         }
     }

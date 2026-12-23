@@ -4,7 +4,7 @@ set -uo pipefail
 
 # The tests take about a minute. When they stand still, this says where before giving up.
 report_standstill() {
-  sleep 360
+  sleep 360 || return # Stopped, because the tests are done.
   echo "The tests stand still. Last ones to start:"
   adb logcat -d -s TestRunner:I | grep -E 'started|finished' | tail -n 4
   adb root; adb wait-for-device
@@ -15,16 +15,11 @@ report_standstill() {
   pkill -f connectedDebugAndroidTest
 }
 
-status=0
-for round in 1 2 3 4 5; do # TEMPORARY: five rounds, to catch a rare standstill
-  report_standstill &
-  watcher=$!
-  ./gradlew :app:connectedDebugAndroidTest | grep -v "UP-TO-DATE"
-  status=$?
-  pkill -P $watcher; kill $watcher 2>/dev/null
-  echo "Round $round ended with $status"
-  [ $status = 0 ] || break
-done
+report_standstill &
+watcher=$!
+./gradlew :app:connectedDebugAndroidTest
+status=$?
+pkill -P $watcher
 mkdir -p app/build/outputs/device
 adb pull /data/local/tmp/gyeol-screens app/build/outputs/device/ || true
 echo "What the app noticed:"

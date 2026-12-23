@@ -85,7 +85,7 @@ fun SettingsScreen(
         GroupNote(stringResource(R.string.settings_sync_detail))
 
         Group(Modifier.padding(top = 24.dp)) {
-            LinkRow(stringResource(R.string.settings_about), R.drawable.ic_app_window) { onOpen(SettingsPage.ABOUT) }
+            LinkRow(stringResource(R.string.settings_about), R.drawable.ic_info) { onOpen(SettingsPage.ABOUT) }
         }
 
         // Not built yet. It cannot be pressed, so it cannot look like it works.

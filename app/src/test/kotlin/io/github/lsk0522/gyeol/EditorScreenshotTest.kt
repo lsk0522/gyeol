@@ -44,6 +44,10 @@ class EditorScreenshotTest(name: String, qualifiers: String, fontScale: Float) :
         tap(R.string.tab_expert)
         awaitPhotos()
         shoot("expert")
+        tap(R.string.tab_menu)
+        tap(R.string.tab_recent)
+        awaitPhotos()
+        shoot("recent")
     }
 
     @Test

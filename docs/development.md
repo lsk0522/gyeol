@@ -33,9 +33,13 @@ JDK 17 이상과 Android SDK가 필요하다.
 
 AI 모델 두 개는 `app/src/main/assets/scene`에 들어 있고 LiteRT로 폰 안에서만 돌린다. 장면 여덟 가지를 가르는 `subjects.bin`은 `tools/scene-head`로 다시 만든다.
 
+## 화면 검사
+
+`Screenshots.shoot()`은 화면을 그림으로 남기면서 누를 수 있는 것마다 읽어 줄 이름이 있는지, 손가락으로 누를 만큼 큰지, 글자가 잘리지 않는지도 본다(`Audit.kt`). 새 화면을 만들면 `shoot()`을 한 번 부르면 된다.
+
 ## 자동 빌드
 
-코드를 올릴 때마다 GitHub Actions가 비밀 정보 검사, 테스트, APK 빌드, 안드로이드 7과 16 에뮬레이터 실행을 한다. APK와 화면 그림은 각 실행의 Artifacts에 있다.
+코드를 올릴 때마다 GitHub Actions가 비밀 정보 검사, 테스트, APK 빌드, 안드로이드 7과 16 에뮬레이터 실행을 한다. 이어서 서명된 APK를 `.github/scripts/journey.py`가 사람처럼 눌러 쓴다. 0.3.0 위에 덮어 설치하고, 한국어와 영어, 라이트와 다크에서 자동 보정, 편집, 저장, 다시 열기까지 확인한다. APK와 화면 그림은 각 실행의 Artifacts에 있다.
 
 ## 새 버전 내보내기
 

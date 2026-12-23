@@ -24,7 +24,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.lsk0522.gyeol.core.AppSettings
+import io.github.lsk0522.gyeol.auto.fakeAutoTools
 import io.github.lsk0522.gyeol.core.LibraryAccess
+import io.github.lsk0522.gyeol.core.auto.AutoSettings
+import io.github.lsk0522.gyeol.core.auto.Style
 import io.github.lsk0522.gyeol.core.MediaKind
 import io.github.lsk0522.gyeol.library.FakeGallery
 import io.github.lsk0522.gyeol.library.LibraryPermissions
@@ -57,6 +60,8 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
     private val gallery = Robolectric.setupContentProvider(FakeGallery::class.java, "media")
     private val thumbnails = Thumbnails(app)
 
+    private val tools = fakeAutoTools(app)
+
     private var settings by mutableStateOf(AppSettings(welcomed = true))
 
     /** Robolectric's drawing library aborts when a background thread is the first to open a picture. */
@@ -82,6 +87,11 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
         shoot("settings")
         rule.onNode(hasText(string(R.string.settings_donate))).performScrollTo()
         shoot("settings_end")
+        rule.onNode(hasText(string(R.string.settings_correction))).performScrollTo()
+        tap(R.string.tab_auto)
+        tap(R.string.auto_at_once)
+        shoot("settings_auto")
+        tap(R.string.tab_settings)
         tap(R.string.settings_bar)
         shoot("settings_bar")
         tap(R.string.tab_settings)
@@ -129,6 +139,80 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
         awaitPhotos()
         shoot("video")
     }
+
+    @Test
+    fun autoScreens() {
+        openGallery()
+        rule.onAllNodes(isPhoto()).onFirst().performClick()
+        awaitDescription(string(R.string.viewer_photo))
+        tap(R.string.viewer_auto)
+        awaitDescription(string(R.string.auto_compare))
+        awaitPhotos()
+        shoot("auto")
+        tap(R.string.style_vivid)
+        slide(R.string.auto_strength, 55f)
+        awaitPhotos()
+        shoot("auto_changed")
+        tap(R.string.auto_change)
+        shoot("auto_why")
+        tap(R.string.auto_why_done)
+        back()
+
+        settings = settings.copy(auto = AutoSettings(usesAi = false))
+        tap(R.string.viewer_auto)
+        awaitDescription(string(R.string.auto_compare))
+        tap(R.string.scene_portrait)
+        awaitPhotos()
+        shoot("auto_without_ai")
+        back()
+
+        settings = settings.copy(auto = AutoSettings(appliesAtOnce = true, style = Style.VIVID))
+        tap(R.string.viewer_auto)
+        awaitDescription(string(R.string.auto_compare))
+        awaitPhotos()
+        shoot("auto_at_once")
+        back()
+        back()
+        tap(R.string.tab_menu)
+        tap(R.string.tab_auto)
+        shoot("auto_start")
+    }
+
+    @Test
+    fun manyPhotos() {
+        openGallery()
+        tap(R.string.select)
+        repeat(6) { rule.onAllNodes(isPhoto())[if (it < 2) it else it + 1].performClick() }
+        awaitPhotos()
+        shoot("select")
+        rule.onNode(hasText(plural(R.plurals.select_go, 6)) and hasClickAction()).performClick()
+        rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasText(plural(R.plurals.batch_save, 6))).fetchSemanticsNodes().isNotEmpty() }
+        awaitPhotos()
+        rule.onNode(hasContentDescription(string(R.string.batch_leave_out, 4))).performScrollTo().performClick()
+        rule.waitForIdle()
+        shoot("batch")
+        rule.onNode(hasText(plural(R.plurals.batch_save, 5)) and hasClickAction()).performClick()
+        rule.waitUntil(TIMEOUT) { tools.saver.progress.value?.done == 2 }
+        awaitPhotos()
+        shoot("batch_saving")
+        tap(R.string.batch_stop)
+        shoot("batch_stopped")
+        tap(R.string.auto_saved_done)
+    }
+
+    private fun openGallery() {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        RuntimeEnvironment.setFontScale(fontScale)
+        gallery.fill()
+        shadowOf(app).grantPermissions(*LibraryPermissions.toRequest)
+        shadowOf(app).grantPermissions("android.permission.ACCESS_MEDIA_LOCATION", "android.permission.POST_NOTIFICATIONS")
+        rule.setContent { App() }
+        app.library.refresh()
+        rule.waitUntil(TIMEOUT) { app.library.library(MediaKind.PHOTO).value?.items?.isNotEmpty() == true }
+        awaitPhotos()
+    }
+
+    private fun back() = rule.onAllNodes(hasContentDescription(string(R.string.back))).onLast().performClick()
 
     /** Without a graphics chip the preview stays as it was opened, but everything around it is real. */
     @Test
@@ -194,7 +278,7 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
     @Composable
     private fun App() {
         GyeolTheme(settings.themeMode.isDark("night" in qualifiers.split("-"))) {
-            GyeolRoot(settings, app.library, thumbnails, app.editorTools) { change -> settings = change(settings) }
+            GyeolRoot(settings, app.library, thumbnails, tools) { change -> settings = change(settings) }
         }
     }
 
@@ -206,6 +290,10 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
 
     private fun string(id: Int, vararg args: Any) =
         app.createConfigurationContext(RuntimeEnvironment.getApplication().resources.configuration).getString(id, *args)
+
+    private fun plural(id: Int, count: Int) =
+        app.createConfigurationContext(RuntimeEnvironment.getApplication().resources.configuration)
+            .resources.getQuantityString(id, count, count)
 
     private fun shoot(screen: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/${name}_$screen.png")
 

@@ -5,7 +5,8 @@ app=io.github.lsk0522.gyeol
 
 adb uninstall "$app" >/dev/null 2>&1 || true
 adb install app/build/outputs/apk/release/app-release.apk
-adb logcat -c
+# Android refuses to empty its log while anything is still reading it.
+for wait in 1 2 4 0; do adb logcat -c && break; [ $wait = 0 ] && exit 1; sleep $wait; done
 adb shell am start -W -n "$app/.MainActivity"
 sleep 5
 mkdir -p app/build/outputs/device

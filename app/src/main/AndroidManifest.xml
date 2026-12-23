@@ -16,6 +16,12 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
+    <!-- Saving many photos goes on after the user leaves the app, with a notification that says so. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Photos are edited on the graphics chip. Every phone with Android 7 that can run this has it. -->
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
 
@@ -129,6 +135,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+
+        <!-- Media processing exists since Android 15. Before that, data sync comes closest. -->
+        <service
+            android:name=".auto.SavingService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|mediaProcessing" />
 
         <!-- Lets another app read a photo the user shares with it, and nothing else. -->
         <provider

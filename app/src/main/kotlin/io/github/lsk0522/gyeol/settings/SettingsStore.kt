@@ -15,6 +15,9 @@ import io.github.lsk0522.gyeol.core.Rgb
 import io.github.lsk0522.gyeol.core.Scene
 import io.github.lsk0522.gyeol.core.SceneColors
 import io.github.lsk0522.gyeol.core.ThemeMode
+import io.github.lsk0522.gyeol.core.auto.AutoSettings
+import io.github.lsk0522.gyeol.core.auto.Style
+import io.github.lsk0522.gyeol.core.auto.Taste
 import io.github.lsk0522.gyeol.core.edit.SaveFormat
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
 import io.github.lsk0522.gyeol.core.edit.SaveQuality
@@ -89,6 +92,13 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
                     keepLocation = saved[SAVE_LOCATION] ?: default.keepLocation,
                 )
             },
+            auto = AutoSettings(
+                usesAi = saved[AUTO_AI] ?: true,
+                appliesAtOnce = saved[AUTO_AT_ONCE] ?: false,
+                style = Style.entries.find { it.id == saved[AUTO_STYLE] },
+                learns = saved[AUTO_LEARNS] ?: true,
+                taste = Taste.decode(saved[AUTO_TASTE].orEmpty()),
+            ),
         )
     }
 
@@ -105,6 +115,11 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
             prefs[SAVE_QUALITY] = settings.saveOptions.quality.id
             prefs[SAVE_SIZE] = settings.saveOptions.size.id
             prefs[SAVE_LOCATION] = settings.saveOptions.keepLocation
+            prefs[AUTO_AI] = settings.auto.usesAi
+            prefs[AUTO_AT_ONCE] = settings.auto.appliesAtOnce
+            prefs[AUTO_STYLE] = settings.auto.style?.id.orEmpty()
+            prefs[AUTO_LEARNS] = settings.auto.learns
+            prefs[AUTO_TASTE] = settings.auto.taste.encode()
             Scene.entries.forEach { scene ->
                 val color = settings.sceneColors.custom[scene]
                 if (color == null) prefs.remove(sceneKey(scene)) else prefs[sceneKey(scene)] = color.toHex()
@@ -124,6 +139,11 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
         val SAVE_QUALITY = stringPreferencesKey("save_quality")
         val SAVE_SIZE = stringPreferencesKey("save_size")
         val SAVE_LOCATION = booleanPreferencesKey("save_location")
+        val AUTO_AI = booleanPreferencesKey("auto_ai")
+        val AUTO_AT_ONCE = booleanPreferencesKey("auto_at_once")
+        val AUTO_STYLE = stringPreferencesKey("auto_style")
+        val AUTO_LEARNS = booleanPreferencesKey("auto_learns")
+        val AUTO_TASTE = stringPreferencesKey("auto_taste")
         fun sceneKey(scene: Scene) = stringPreferencesKey("scene_color_${scene.id}")
     }
 }

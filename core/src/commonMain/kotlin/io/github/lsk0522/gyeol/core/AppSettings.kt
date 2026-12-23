@@ -1,5 +1,6 @@
 package io.github.lsk0522.gyeol.core
 
+import io.github.lsk0522.gyeol.core.auto.AutoSettings
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
 
 data class AppSettings(
@@ -15,4 +16,5 @@ data class AppSettings(
     val welcomed: Boolean = false,
     /** How photos were saved the last time. */
     val saveOptions: SaveOptions = SaveOptions(),
+    val auto: AutoSettings = AutoSettings(),
 )

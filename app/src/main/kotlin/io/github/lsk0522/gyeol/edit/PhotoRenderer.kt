@@ -194,6 +194,7 @@ class PhotoRenderer(private val resources: Resources) {
             int("isWide", 0)
             int("warnings", 0)
         }
+        checkGl("round")
         val pixels = ByteBuffer.allocateDirect(drawn.width * drawn.height * 4).order(ByteOrder.nativeOrder())
         GLES30.glReadPixels(0, 0, drawn.width, drawn.height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
         target.delete()

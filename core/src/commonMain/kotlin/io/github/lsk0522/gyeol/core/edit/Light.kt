@@ -80,4 +80,30 @@ class Picture(val width: Int, val height: Int, val pixels: IntArray) {
     init {
         require(pixels.size == width * height) { "$width x $height does not hold ${pixels.size} pixels" }
     }
+
+    /** A smaller copy in which every pixel is the average of what it covers. The shape may change. */
+    fun shrunk(width: Int, height: Int): Picture {
+        val result = IntArray(width * height)
+        for (y in 0 until height) {
+            val top = y * this.height / height
+            val bottom = ((y + 1) * this.height / height).coerceAtLeast(top + 1)
+            for (x in 0 until width) {
+                val left = x * this.width / width
+                val right = ((x + 1) * this.width / width).coerceAtLeast(left + 1)
+                var red = 0
+                var green = 0
+                var blue = 0
+                for (row in top until bottom) for (at in row * this.width + left until row * this.width + right) {
+                    red += pixels[at] shr 16 and 0xFF
+                    green += pixels[at] shr 8 and 0xFF
+                    blue += pixels[at] and 0xFF
+                }
+                val count = (bottom - top) * (right - left)
+                fun average(sum: Int) = (sum + count / 2) / count
+                result[y * width + x] =
+                    (0xFF shl 24) or (average(red) shl 16) or (average(green) shl 8) or average(blue)
+            }
+        }
+        return Picture(width, height, result)
+    }
 }

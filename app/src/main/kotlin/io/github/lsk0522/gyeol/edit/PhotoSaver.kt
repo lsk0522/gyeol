@@ -80,6 +80,17 @@ class PhotoSaver(private val context: Context, private val engine: PhotoEngine) 
         }
     }
 
+    /** Takes a copy that [save] made out of the gallery again. False when that is no longer possible. */
+    suspend fun delete(copy: Uri): Boolean = withContext(Dispatchers.IO) {
+        try {
+            if (copy.scheme == ContentResolver.SCHEME_FILE) File(requireNotNull(copy.path)).delete()
+            else resolver.delete(copy, null, null) > 0
+        } catch (e: SecurityException) {
+            Log.w("Gyeol", "$copy no longer belongs to this app", e)
+            false
+        }
+    }
+
     /** Makes an edited copy that another app may read. It never says where the photo was taken. */
     suspend fun copyToShare(uri: Uri, edits: Edits, options: SaveOptions, onProgress: (Float) -> Unit = {}): Uri {
         val directory = File(context.cacheDir, "shared")

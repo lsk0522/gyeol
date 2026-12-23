@@ -103,6 +103,7 @@ fun ListRow(
     modifier: Modifier = Modifier,
     @DrawableRes icon: Int? = null,
     enabled: Boolean = true,
+    color: Color = LocalColors.current.ink,
     end: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = LocalColors.current
@@ -112,7 +113,7 @@ fun ListRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, size = RowIconSize, color = if (enabled) colors.tint else colors.muted)
-        Text(title, Modifier.weight(1f), color = if (enabled) colors.ink else colors.muted)
+        Text(title, Modifier.weight(1f), color = if (enabled) color else colors.muted)
         end()
     }
 }

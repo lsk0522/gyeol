@@ -189,7 +189,7 @@ private val SaveSize.label: Int
         SaveSize.SOCIAL -> R.string.save_size_social
     }
 
-private val SaveProblem?.message: Int
+internal val SaveProblem?.message: Int
     get() = when (this) {
         SaveProblem.UNREADABLE -> R.string.save_failed_unreadable
         SaveProblem.TOO_LARGE -> R.string.save_failed_large
@@ -250,7 +250,7 @@ private fun <T> Choice(
 }
 
 @Composable
-private fun Message(text: String, isGood: Boolean = false) {
+internal fun Message(text: String, isGood: Boolean = false) {
     val colors = LocalColors.current
     Row(
         Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -263,7 +263,7 @@ private fun Message(text: String, isGood: Boolean = false) {
 }
 
 @Composable
-private fun Progress(part: Float) {
+internal fun Progress(part: Float) {
     val colors = LocalColors.current
     Column(
         Modifier.fillMaxWidth().heightIn(min = 50.dp).semantics { progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f) },

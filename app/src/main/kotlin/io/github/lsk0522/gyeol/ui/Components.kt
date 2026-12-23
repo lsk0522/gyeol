@@ -205,7 +205,8 @@ enum class Backdrop { LIST, PHOTO }
  * The frame of every screen: a bar with what can be done here, above scrolling content.
  *
  * A tab shows its name large, on top of the content, and in the bar once that has scrolled away.
- * A page opened from another one always has its name in the bar, next to the way back to [backTo].
+ * A page opened from another one always has its name in the bar, next to the way back to [backTo],
+ * unless [hasLargeTitle] says otherwise.
  */
 @Composable
 fun Screen(
@@ -213,14 +214,15 @@ fun Screen(
     onBack: (() -> Unit)? = null,
     @StringRes backTo: Int = R.string.tab_settings,
     backdrop: Backdrop = Backdrop.LIST,
+    hasLargeTitle: Boolean = onBack == null,
     action: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalColors.current
     val scroll = rememberScrollState()
     var largeTitleHeight by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    val titleInBar by remember(onBack == null) {
-        derivedStateOf { onBack != null || scroll.value >= largeTitleHeight }
+    val titleInBar by remember(hasLargeTitle) {
+        derivedStateOf { !hasLargeTitle || scroll.value >= largeTitleHeight }
     }
     Box(
         Modifier
@@ -232,7 +234,7 @@ fun Screen(
         Column(Modifier.widthIn(max = MaxContentWidth).fillMaxSize()) {
             TopBar(
                 title.takeIf { titleInBar },
-                isHeading = onBack != null,
+                isHeading = !hasLargeTitle,
                 start = { if (onBack != null) BackKey(onBack, backTo) },
                 end = action,
                 hasContentUnder = { scroll.value > 0 },
@@ -243,7 +245,7 @@ fun Screen(
                     .verticalScroll(scroll)
                     .padding(start = SideSpace, end = SideSpace, bottom = 28.dp),
             ) {
-                if (onBack == null) {
+                if (hasLargeTitle) {
                     LargeTitle(title, Modifier.onSizeChanged { largeTitleHeight = it.height })
                 }
                 content()

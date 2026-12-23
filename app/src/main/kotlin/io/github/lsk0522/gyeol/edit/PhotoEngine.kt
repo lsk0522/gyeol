@@ -9,9 +9,11 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.graphics.createBitmap
 import io.github.lsk0522.gyeol.core.edit.Edits
+import io.github.lsk0522.gyeol.core.edit.LocalMaps
 import io.github.lsk0522.gyeol.core.edit.Placement
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import java.util.concurrent.Executors
@@ -20,6 +22,7 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
@@ -31,6 +34,7 @@ import kotlinx.coroutines.withContext
 class PhotoEngine(private val resources: Resources, private val maxPart: Int = 2048) {
     // OpenGL is tied to a thread, so all of its work stays on this one.
     private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "photo engine") }.asCoroutineDispatcher()
+    private var context: GlContext? = null
     private var renderer: PhotoRenderer? = null
 
     /**
@@ -49,35 +53,58 @@ class PhotoEngine(private val resources: Resources, private val maxPart: Int = 2
     ): Bitmap {
         val maps = if (edits.changesColors) withContext(Dispatchers.Default) { photo.maps } else null
         return withContext(dispatcher) {
-            val renderer = renderer ?: run {
-                GlContext()
-                PhotoRenderer(resources).also {
-                    if (it.largestTexture < SMALLEST_LIMIT) throw GlException("OpenGL ES 3 does not work here")
-                    renderer = it
-                }
-            }
             try {
-                maps?.let(renderer::setMaps)
-                val (fullWidth, fullHeight) = edits.crop.resultSize(photo.width, photo.height)
-                val width = Math.round(fullWidth * scale).coerceAtLeast(1)
-                val height = Math.round(fullHeight * scale).coerceAtLeast(1)
-                val placement = edits.crop.placement(photo.width, photo.height)
-                val result = emptyLike(photo.bitmap, width, height)
-                val canvas = Canvas(result)
-                val parts = partsOf(width, height, edge = minOf(maxPart, renderer.largestTexture / 2))
-                parts.forEachIndexed { index, part ->
-                    ensureActive()
-                    drawPart(renderer, photo.bitmap, edits, placement, part, width, height, scale, canvas)
-                    onProgress((index + 1f) / parts.size)
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    photo.bitmap.gainmap?.let { result.gainmap = it.placed(placement, width, height) }
-                }
-                result
-            } finally {
-                renderer.forget()
+                renderNow(photo, maps, edits, scale, onProgress)
+            } catch (e: GlException) {
+                // The chip can lose its work, for example when it restarts. A new connection then works again.
+                Log.w("Gyeol", "Starting the graphics chip anew", e)
+                disconnect()
+                ensureActive()
+                renderNow(photo, maps, edits, scale, onProgress)
             }
         }
+    }
+
+    private suspend fun renderNow(
+        photo: EditablePhoto, maps: LocalMaps?, edits: Edits, scale: Float, onProgress: (Float) -> Unit,
+    ): Bitmap {
+        val renderer = renderer ?: connect()
+        try {
+            maps?.let(renderer::setMaps)
+            val (fullWidth, fullHeight) = edits.crop.resultSize(photo.width, photo.height)
+            val width = Math.round(fullWidth * scale).coerceAtLeast(1)
+            val height = Math.round(fullHeight * scale).coerceAtLeast(1)
+            val placement = edits.crop.placement(photo.width, photo.height)
+            val result = emptyLike(photo.bitmap, width, height)
+            val canvas = Canvas(result)
+            val parts = partsOf(width, height, edge = minOf(maxPart, renderer.largestTexture / 2))
+            parts.forEachIndexed { index, part ->
+                currentCoroutineContext().ensureActive()
+                drawPart(renderer, photo.bitmap, edits, placement, part, width, height, scale, canvas)
+                onProgress((index + 1f) / parts.size)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                photo.bitmap.gainmap?.let { result.gainmap = it.placed(placement, width, height) }
+            }
+            return result
+        } finally {
+            renderer.forget()
+        }
+    }
+
+    private fun connect(): PhotoRenderer {
+        disconnect()
+        context = GlContext()
+        val made = PhotoRenderer(resources)
+        if (made.largestTexture < SMALLEST_LIMIT) throw GlException("OpenGL ES 3 does not work here")
+        renderer = made
+        return made
+    }
+
+    private fun disconnect() {
+        renderer = null
+        context?.close()
+        context = null
     }
 
     private fun drawPart(

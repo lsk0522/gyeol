@@ -65,32 +65,50 @@ private val Adjustment.trackColors: List<Color>?
         else -> null
     }
 
+@Composable
+fun AdjustSlider(name: String, adjustment: Adjustment, value: Int, onChange: (Int) -> Unit, onDone: () -> Unit) =
+    ValueSlider(
+        name, value, adjustment.range, adjustment.default, adjustment.format(value), onChange, onDone,
+        adjustment.step, trackColors = adjustment.trackColors,
+    )
+
 /**
  * One line with a name, a track and a value.
  *
  * The thumb moves along with the finger from wherever the finger is, so touching the line never makes it jump.
  * A double tap sets it back.
  *
+ * @param shown [value] as it is written
+ * @param origin where the coloured part of the track begins
  * @param onDone called when the finger lifts, and after a change made in one go
  */
 @Composable
-fun AdjustSlider(name: String, adjustment: Adjustment, value: Int, onChange: (Int) -> Unit, onDone: () -> Unit) {
+fun ValueSlider(
+    name: String,
+    value: Int,
+    range: IntRange,
+    default: Int,
+    shown: String,
+    onChange: (Int) -> Unit,
+    onDone: () -> Unit,
+    step: Int = 1,
+    origin: Int = default,
+    trackColors: List<Color>? = null,
+) {
     val colors = LocalColors.current
     val haptics = rememberHaptics()
     val now by rememberUpdatedState(value)
     val change by rememberUpdatedState(onChange)
     val done by rememberUpdatedState(onDone)
-    val range = adjustment.range
     val length = range.last - range.first
-    val shown = adjustment.format(value)
     val resetName = stringResource(R.string.edit_reset)
     val trackPart = if (hasLargeText()) 1f else TRACK_PART
     val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     fun reset(): Boolean {
-        if (now == adjustment.default) return false
+        if (now == default) return false
         haptics.step()
-        change(adjustment.default)
+        change(default)
         done()
         return true
     }
@@ -107,8 +125,8 @@ fun AdjustSlider(name: String, adjustment: Adjustment, value: Int, onChange: (In
             }
             customActions = listOf(CustomAccessibilityAction(resetName, ::reset))
         }
-        .pointerInput(adjustment) { detectTapGestures(onDoubleTap = { reset() }) }
-        .pointerInput(adjustment, trackPart) {
+        .pointerInput(range, default) { detectTapGestures(onDoubleTap = { reset() }) }
+        .pointerInput(range, default, trackPart) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 // Moving up or down still scrolls the list.
@@ -117,12 +135,12 @@ fun AdjustSlider(name: String, adjustment: Adjustment, value: Int, onChange: (In
                 fun move(by: Float) {
                     exact = (exact + (if (mirrored) -by else by) / track * length)
                         .coerceIn(range.first.toFloat(), range.last.toFloat())
-                    val next = ((exact / adjustment.step).roundToInt() * adjustment.step).coerceIn(range)
+                    val next = ((exact / step).roundToInt() * step).coerceIn(range)
                     // The start is easy to feel and to stop at.
-                    val near = if (abs(next - adjustment.default) <= length / 100) adjustment.default else next
+                    val near = if (abs(next - default) <= length / 100) default else next
                     val before = now
                     if (near == before) return
-                    if (near == adjustment.default || near == range.first || near == range.last) haptics.tick()
+                    if (near == default || near == range.first || near == range.last) haptics.tick()
                     change(near)
                 }
                 val start = awaitHorizontalTouchSlopOrCancellation(down.id) { event, _ -> event.consume() }
@@ -148,23 +166,23 @@ fun AdjustSlider(name: String, adjustment: Adjustment, value: Int, onChange: (In
         val top = Offset(radius, middle - thickness / 2)
         val bar = Size(size.width - 2 * radius, thickness)
         val round = CornerRadius(thickness / 2)
-        val special = adjustment.trackColors
+        val special = trackColors
         if (special != null) {
             drawRoundRect(Brush.horizontalGradient(if (mirrored) special.reversed() else special), top, bar, round)
         } else {
             drawRoundRect(colors.faint, top, bar, round)
-            val from = minOf(x(adjustment.default), x(value))
-            val to = maxOf(x(adjustment.default), x(value))
+            val from = minOf(x(origin), x(value))
+            val to = maxOf(x(origin), x(value))
             drawRect(colors.tint, Offset(from, top.y), Size(to - from, thickness))
         }
-        if (adjustment.default != range.first) {
+        if (origin != range.first) {
             val mark = Size(1.5.dp.toPx(), 12.dp.toPx())
-            drawRect(colors.muted, Offset(x(adjustment.default) - mark.width / 2, middle - mark.height / 2), mark)
+            drawRect(colors.muted, Offset(x(origin) - mark.width / 2, middle - mark.height / 2), mark)
         }
         drawCircle(colors.background, radius, Offset(x(value), middle))
         drawCircle(colors.tint, radius - 2.dp.toPx(), Offset(x(value), middle))
     }
-    val valueColor = if (value == adjustment.default) colors.muted else colors.ink
+    val valueColor = if (value == default) colors.muted else colors.ink
 
     if (hasLargeText()) {
         Column(Modifier.fillMaxWidth().then(touch).padding(vertical = 4.dp)) {

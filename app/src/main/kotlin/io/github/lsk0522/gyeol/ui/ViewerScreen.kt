@@ -94,9 +94,9 @@ data class Viewed(val uri: Uri, val kind: MediaKind, val takenAt: Long? = null) 
     }
 }
 
-/** One photo or video on the whole screen. Buttons for what is not built yet are dimmed. */
+/** One photo or video on the whole screen. Videos cannot be corrected yet, so their buttons are dimmed. */
 @Composable
-fun ViewerScreen(viewed: Viewed, onBack: () -> Unit, onEdit: () -> Unit) {
+fun ViewerScreen(viewed: Viewed, onBack: () -> Unit, onAuto: () -> Unit, onEdit: () -> Unit) {
     BackHandler(onBack = onBack)
     Column(
         Modifier
@@ -117,19 +117,20 @@ fun ViewerScreen(viewed: Viewed, onBack: () -> Unit, onEdit: () -> Unit) {
         }
         Row(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = SideSpace)) {
             TextKey(
-                stringResource(R.string.viewer_auto), {}, Modifier.weight(1f),
-                R.drawable.ic_magic_wand, enabled = false,
+                stringResource(R.string.viewer_auto), onAuto, Modifier.weight(1f),
+                R.drawable.ic_magic_wand, enabled = viewed.kind == MediaKind.PHOTO,
             )
             TextKey(
                 stringResource(R.string.viewer_manual), onEdit, Modifier.weight(1f),
                 R.drawable.ic_sliders_horizontal, enabled = viewed.kind == MediaKind.PHOTO,
             )
         }
-        Text(
-            stringResource(if (viewed.kind == MediaKind.PHOTO) R.string.viewer_auto_soon else R.string.viewer_soon),
-            Modifier.padding(bottom = 10.dp),
-            size = 14.sp, color = LocalColors.current.muted,
-        )
+        if (viewed.kind == MediaKind.VIDEO) {
+            Text(
+                stringResource(R.string.viewer_soon), Modifier.padding(bottom = 10.dp),
+                size = 14.sp, color = LocalColors.current.muted,
+            )
+        }
     }
 }
 

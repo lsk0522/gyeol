@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,7 +21,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -69,7 +72,8 @@ import io.github.lsk0522.gyeol.core.toHsv
 import kotlinx.coroutines.flow.filterNotNull
 
 private const val SWATCHES_PER_ROW = 9
-private val HandleSize = 26.dp
+private val SwatchSize = 31.dp
+private val HandleSize = 28.dp
 
 @Composable
 fun SceneColorsScreen(
@@ -107,42 +111,49 @@ fun SceneColorsScreen(
         stringResource(R.string.settings_scene),
         onBack,
         action = {
-            HeaderAction(stringResource(R.string.scene_reset)) {
+            TextKey(stringResource(R.string.scene_reset), {
                 update { SceneColors() }
                 show(scene.light)
-            }
+            })
         },
     ) {
+        Spacer(Modifier.height(6.dp))
         ScenePicker(sceneColors, scene) {
             scene = it
             show(sceneColors.picked(it))
         }
 
-        SectionTitle(stringResource(R.string.scene_color_for, name))
-        Palette(selected = sceneColors.picked(scene), dark, onPick = { pick(it) })
+        GroupTitle(stringResource(R.string.scene_color_for, name))
+        Group { Palette(selected = sceneColors.picked(scene), dark, onPick = { pick(it) }) }
 
-        SectionTitle(stringResource(R.string.scene_custom))
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            ShadeField(hsv) { pick(it.toRgb(), it) }
-            HueBar(hsv) { pick(it.toRgb(), it) }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CodeField(code)
-                Verdict(Rgb.parse(code.text.toString()), dark)
+        GroupTitle(stringResource(R.string.scene_custom))
+        Group {
+            Column(Modifier.padding(RowSpace), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                ShadeField(hsv) { pick(it.toRgb(), it) }
+                HueBar(hsv) { pick(it.toRgb(), it) }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CodeField(code)
+                    Verdict(Rgb.parse(code.text.toString()), dark)
+                }
             }
         }
 
-        SectionTitle(stringResource(R.string.scene_preview))
+        GroupTitle(stringResource(R.string.scene_preview))
         val tone = sceneColors.accent(scene, dark).toTone()
         Row(
-            Modifier.fillMaxWidth().raised(tone).heightIn(min = 56.dp).padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier
+                .fillMaxWidth()
+                .background(tone.fill, RoundedCornerShape(12.dp))
+                .heightIn(min = 50.dp)
+                .padding(horizontal = RowSpace),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(scene.icon, color = tone.content)
-            Text(name, size = 18.sp, weight = FontWeight.Bold, color = tone.content)
+            Icon(scene.icon, size = 22.dp, color = tone.content)
+            Text(name, weight = FontWeight.SemiBold, color = tone.content)
         }
     }
 }
@@ -157,10 +168,10 @@ private fun ScenePicker(sceneColors: SceneColors, selected: Scene, onSelect: (Sc
                     val on = scene == selected
                     val accent = sceneColors.accent(scene, colors.isDark).toTone()
                     // Only the chosen scene is filled, so the colours do not compete.
-                    val tone = if (on) accent else colors.surfaceTone
+                    val tone = if (on) accent else colors.cellTone
                     Key(
                         { onSelect(scene) },
-                        Modifier.weight(1f).heightIn(min = 50.dp).semantics { this.selected = on },
+                        Modifier.weight(1f).heightIn(min = 48.dp).semantics { this.selected = on },
                         tone,
                         role = Role.RadioButton,
                     ) {
@@ -172,7 +183,7 @@ private fun ScenePicker(sceneColors: SceneColors, selected: Scene, onSelect: (Sc
                             SceneDot(if (on) tone.content else accent.fill)
                             Text(
                                 stringResource(scene.label),
-                                size = 15.sp, weight = FontWeight.Bold, color = tone.content, maxLines = 1,
+                                size = 15.5.sp, color = tone.content, maxLines = 1,
                             )
                         }
                     }
@@ -184,8 +195,8 @@ private fun ScenePicker(sceneColors: SceneColors, selected: Scene, onSelect: (Sc
 
 @Composable
 private fun Palette(selected: Rgb, dark: Boolean, onPick: (Rgb) -> Unit) {
-    val check = if (dark) DarkColors.onInk else Color.White
-    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val check = (if (dark) DarkColors else LightColors).onTint
+    Column(Modifier.selectableGroup().padding(horizontal = 10.dp, vertical = 8.dp)) {
         SceneColors.Palette.chunked(SWATCHES_PER_ROW).forEach { row ->
             Row {
                 row.forEach { color ->
@@ -197,12 +208,13 @@ private fun Palette(selected: Rgb, dark: Boolean, onPick: (Rgb) -> Unit) {
                             .touchable(touch, role = Role.RadioButton) { onPick(color) }
                             .semantics { this.selected = on; contentDescription = color.toHex() }
                             .shrinks(touch, by = 5.dp)
-                            .padding(3.dp)
-                            .height(40.dp)
-                            .background(SceneColors.readable(color, dark).toColor(), RoundedCornerShape(10.dp)),
+                            .height(44.dp)
+                            .wrapContentSize()
+                            .size(SwatchSize)
+                            .background(SceneColors.readable(color, dark).toColor(), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (on) Icon(R.drawable.ic_check, size = 21.dp, color = check)
+                        if (on) Icon(R.drawable.ic_check, size = 18.dp, color = check)
                     }
                 }
             }
@@ -253,7 +265,7 @@ private fun HueBar(hsv: Hsv, onChange: (Hsv) -> Unit) {
             },
         contentAlignment = Alignment.CenterStart,
     ) {
-        Box(Modifier.fillMaxWidth().height(18.dp).background(rainbow, RoundedCornerShape(6.dp)))
+        Box(Modifier.fillMaxWidth().height(18.dp).background(rainbow, CircleShape))
         Handle(maxWidth * (hsv.hue / 360f), maxHeight / 2, Hsv(hsv.hue, 1f, 1f).toRgb(), held)
     }
 }
@@ -267,17 +279,16 @@ private const val HUE_MARK = 15f
 @Composable
 private fun BoxScope.Handle(x: Dp, y: Dp, color: Rgb, held: Boolean) {
     val scale by animateFloatAsState(if (held) 1.35f else 1f, spring(dampingRatio = 0.55f, stiffness = 700f))
-    val shape = RoundedCornerShape(9.dp)
     Box(
         Modifier
             .align(Alignment.TopStart)
             .offset(x - HandleSize / 2, y - HandleSize / 2)
             .size(HandleSize)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .background(color.toColor(), shape)
-            .border(1.5.dp, LightColors.ink, shape)
-            .padding(1.5.dp)
-            .border(3.5.dp, Color.White, RoundedCornerShape(7.5.dp)),
+            .background(color.toColor(), CircleShape)
+            .border(0.5.dp, LightColors.muted, CircleShape)
+            .padding(0.5.dp)
+            .border(3.dp, Color.White, CircleShape),
     )
 }
 
@@ -307,15 +318,15 @@ private fun CodeField(state: TextFieldState) {
     BasicTextField(
         state,
         Modifier.width(104.dp).semantics { contentDescription = label },
-        textStyle = TextStyle(colors.ink, 15.5.sp, FontWeight.Bold, fontFamily = Pretendard),
+        textStyle = TextStyle(colors.ink, 16.sp, fontFamily = Pretendard),
         inputTransformation = InputTransformation.maxLengthTrim(7),
         lineLimits = TextFieldLineLimits.SingleLine,
-        cursorBrush = SolidColor(colors.ink),
+        cursorBrush = SolidColor(colors.tint),
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false),
         decorator = { field ->
             Box(
                 Modifier
-                    .border(1.5.dp, colors.muted, RoundedCornerShape(9.dp))
+                    .background(colors.field, RoundedCornerShape(8.dp))
                     .heightIn(min = 44.dp)
                     .padding(horizontal = 11.dp),
                 contentAlignment = Alignment.CenterStart,
@@ -333,7 +344,7 @@ private fun Verdict(color: Rgb?, dark: Boolean) {
         else -> R.string.scene_adjusted
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (message == R.string.scene_readable) Icon(R.drawable.ic_check_circle_fill, size = 18.dp)
+        if (message == R.string.scene_readable) Icon(R.drawable.ic_check_circle_fill, size = 18.dp, color = LocalColors.current.tint)
         Text(stringResource(message), size = 14.5.sp)
     }
 }

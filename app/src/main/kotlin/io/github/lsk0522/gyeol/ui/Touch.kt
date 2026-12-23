@@ -32,6 +32,8 @@ private const val PUSH_MILLIS = 60
 /** After a hold this long the finger can tell the release apart from the press. */
 private const val HOLD_MILLIS = 150L
 
+private const val PRESSED_FADE = 0.65f
+
 /**
  * The vibrations of the app, one per kind of touch so each keeps its meaning.
  *
@@ -138,3 +140,7 @@ fun Modifier.shrinks(touch: Touch, by: Dp = 2.dp): Modifier = graphicsLayer {
     scaleX = scale
     scaleY = scale
 }
+
+/** Lets what is behind it through while pressed, for things with no shape of their own to darken. */
+fun Modifier.fades(touch: Touch, atRest: Float = 1f): Modifier =
+    graphicsLayer { alpha = atRest * (1 - PRESSED_FADE * touch.shade) }

@@ -1,5 +1,6 @@
 package io.github.lsk0522.gyeol.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +41,7 @@ fun BarEditScreen(bar: BottomBar, onBack: () -> Unit, update: ((BottomBar) -> Bo
     Screen(
         stringResource(R.string.settings_bar),
         onBack,
-        action = { TextKey(stringResource(R.string.bar_reset), { update { BottomBar.Default } }) },
+        action = { HeaderAction(stringResource(R.string.bar_reset)) { update { BottomBar.Default } } },
     ) {
         SectionTitle(
             stringResource(R.string.bar_current),
@@ -53,22 +54,19 @@ fun BarEditScreen(bar: BottomBar, onBack: () -> Unit, update: ((BottomBar) -> Bo
         }
 
         SectionTitle(stringResource(R.string.bar_available))
-        Card {
-            bar.available.forEachIndexed { index, tab ->
-                if (index > 0) Divider()
-                val name = stringResource(tab.label)
-                val addTab = stringResource(R.string.bar_add_tab, name)
-                CardRow(tab.icon, name) {
-                    TextKey(
-                        stringResource(R.string.bar_add),
-                        { update { it.add(tab) } },
-                        Modifier.semantics { contentDescription = addTab },
-                        icon = R.drawable.ic_plus,
-                        enabled = !bar.isFull,
-                        outline = LocalColors.current.line,
-                        minHeight = 44.dp,
-                    )
-                }
+        bar.available.forEachIndexed { index, tab ->
+            if (index > 0) Divider()
+            val name = stringResource(tab.label)
+            val addTab = stringResource(R.string.bar_add_tab, name)
+            ListRow(tab.icon, name) {
+                TextKey(
+                    stringResource(R.string.bar_add),
+                    { update { it.add(tab) } },
+                    Modifier.semantics { contentDescription = addTab },
+                    icon = R.drawable.ic_plus,
+                    enabled = !bar.isFull,
+                    minHeight = 44.dp,
+                )
             }
         }
         if (bar.isFull) Hint(stringResource(R.string.bar_full))
@@ -88,13 +86,15 @@ private data class Drag(val tab: Destination, val startIndex: Int, val distance:
 private fun CurrentTabs(bar: BottomBar, update: ((BottomBar) -> BottomBar) -> Unit) {
     var drag by remember { mutableStateOf<Drag?>(null) }
     var rowHeight by remember { mutableIntStateOf(1) }
-    Card {
+    Column {
         bar.tabs.forEachIndexed { index, tab ->
             key(tab) {
                 val own = drag?.takeIf { it.tab == tab }
                 Column(
                     Modifier
                         .zIndex(if (own != null) 1f else 0f)
+                        // Solid, so the rows it passes over do not show through.
+                        .background(LocalColors.current.background)
                         .onSizeChanged { rowHeight = maxOf(1, it.height) }
                         .graphicsLayer {
                             // Stay under the finger, whatever place the tab has moved to so far.
@@ -103,7 +103,7 @@ private fun CurrentTabs(bar: BottomBar, update: ((BottomBar) -> BottomBar) -> Un
                         },
                 ) {
                     if (index > 0) Divider()
-                    CardRow(tab.icon, stringResource(tab.label)) {
+                    ListRow(tab.icon, stringResource(tab.label)) {
                         if (tab == BottomBar.PINNED) AlwaysShown() else RemoveButton(tab, bar.canRemove(tab), update)
                         DragHandle(
                             tab = tab,

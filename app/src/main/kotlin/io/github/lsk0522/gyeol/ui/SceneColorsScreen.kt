@@ -107,10 +107,10 @@ fun SceneColorsScreen(
         stringResource(R.string.settings_scene),
         onBack,
         action = {
-            TextKey(stringResource(R.string.scene_reset), {
+            HeaderAction(stringResource(R.string.scene_reset)) {
                 update { SceneColors() }
                 show(scene.light)
-            })
+            }
         },
     ) {
         ScenePicker(sceneColors, scene) {
@@ -122,17 +122,15 @@ fun SceneColorsScreen(
         Palette(selected = sceneColors.picked(scene), dark, onPick = { pick(it) })
 
         SectionTitle(stringResource(R.string.scene_custom))
-        Card {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                ShadeField(hsv) { pick(it.toRgb(), it) }
-                HueBar(hsv) { pick(it.toRgb(), it) }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CodeField(code)
-                    Verdict(Rgb.parse(code.text.toString()), dark)
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            ShadeField(hsv) { pick(it.toRgb(), it) }
+            HueBar(hsv) { pick(it.toRgb(), it) }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CodeField(code)
+                Verdict(Rgb.parse(code.text.toString()), dark)
             }
         }
 
@@ -152,34 +150,29 @@ fun SceneColorsScreen(
 @Composable
 private fun ScenePicker(sceneColors: SceneColors, selected: Scene, onSelect: (Scene) -> Unit) {
     val colors = LocalColors.current
-    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Scene.entries.chunked(if (hasLargeText()) 2 else 3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { scene ->
                     val on = scene == selected
-                    val tone = sceneColors.accent(scene, colors.isDark).toTone()
+                    val accent = sceneColors.accent(scene, colors.isDark).toTone()
+                    // Only the chosen scene is filled, so the colours do not compete.
+                    val tone = if (on) accent else colors.surfaceTone
                     Key(
                         { onSelect(scene) },
-                        Modifier
-                            .weight(1f)
-                            .border(3.dp, if (on) colors.ink else Color.Transparent, RoundedCornerShape(16.dp))
-                            .padding(5.dp)
-                            .heightIn(min = 48.dp)
-                            .semantics { this.selected = on },
+                        Modifier.weight(1f).heightIn(min = 50.dp).semantics { this.selected = on },
                         tone,
-                        radius = 11.dp,
-                        depth = 3.dp,
                         role = Role.RadioButton,
                     ) {
                         Row(
                             Modifier.padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(scene.icon, size = 18.dp, color = tone.content)
+                            SceneDot(if (on) tone.content else accent.fill)
                             Text(
                                 stringResource(scene.label),
-                                size = 14.5.sp, weight = FontWeight.Bold, color = tone.content, maxLines = 1,
+                                size = 15.sp, weight = FontWeight.Bold, color = tone.content, maxLines = 1,
                             )
                         }
                     }

@@ -11,7 +11,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,8 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -53,7 +51,7 @@ import io.github.lsk0522.gyeol.core.Destination
 private const val MAX_LABEL_SCALE = 1.2f
 
 /** The pages inside the settings tab. */
-enum class SettingsPage { HOME, BAR, THEME, SCENE_COLORS }
+enum class SettingsPage { HOME, BAR, THEME, SCENE_COLORS, ICON }
 
 private data class Place(val destination: Destination, val page: SettingsPage)
 
@@ -95,7 +93,7 @@ private fun Tabs(settings: AppSettings, update: ((AppSettings) -> AppSettings) -
             AnimatedContent(Place(current, page), transitionSpec = { pageChange() }, label = "page") { place ->
                 saved.SaveableStateProvider("$place") {
                     when (place.destination) {
-                        Destination.MENU -> MenuScreen(open)
+                        Destination.MENU -> MenuScreen(bar, open)
                         Destination.SETTINGS -> SettingsPages(place.page, { page = it }, settings, update)
                         else -> PlaceholderScreen(place.destination)
                     }
@@ -125,6 +123,7 @@ private fun SettingsPages(
         SettingsPage.SCENE_COLORS -> SceneColorsScreen(settings.sceneColors, back) { change ->
             update { it.copy(sceneColors = change(it.sceneColors)) }
         }
+        SettingsPage.ICON -> IconScreen(settings.icon, back) { choice -> update { it.copy(icon = choice) } }
     }
 }
 
@@ -138,7 +137,8 @@ private fun BottomBarView(bar: BottomBar, selected: Destination, onSelect: (Dest
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(colors.bar)
+                .background(colors.background)
+                .drawBehind { drawRect(colors.line, size = Size(size.width, 1.dp.toPx())) }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                 .padding(horizontal = 8.dp)
                 .selectableGroup(),
@@ -146,41 +146,28 @@ private fun BottomBarView(bar: BottomBar, selected: Destination, onSelect: (Dest
             bar.tabs.forEach { tab ->
                 val on = tab == selected
                 val touch = rememberTouch()
-                val focused by touch.interaction.collectIsFocusedAsState()
                 Column(
                     Modifier
                         .weight(1f)
                         .selectable(on, touch.interaction, indication = null, role = Role.Tab) { onSelect(tab) }
-                        .padding(top = 9.dp, bottom = 8.dp),
+                        .padding(top = 7.dp, bottom = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
-                        Modifier
-                            .size(54.dp, 38.dp)
-                            .shrinks(touch, by = 3.dp)
-                            .then(
-                                if (on) {
-                                    Modifier.raised(colors.inkTone, radius = 11.dp, touch = touch)
-                                } else {
-                                    Modifier.drawBehind {
-                                        val alpha = if (focused) 1f else touch.shade
-                                        drawRoundRect(colors.line, cornerRadius = CornerRadius(11.dp.toPx()), alpha = alpha)
-                                    }.padding(bottom = 4.dp)
-                                },
-                            )
-                            .graphicsLayer { translationY = touch.depth * 4.dp.toPx() },
+                        Modifier.size(54.dp, 34.dp).pressShade(touch).shrinks(touch, by = 3.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             if (on) tab.selectedIcon else tab.icon,
-                            color = if (on) colors.onInk else colors.muted,
+                            size = 25.dp,
+                            color = if (on) colors.ink else colors.muted,
                         )
                     }
                     Text(
                         stringResource(tab.label),
-                        Modifier.padding(top = 3.dp),
-                        size = 13.5.sp,
-                        weight = if (on) FontWeight.ExtraBold else FontWeight.Bold,
+                        Modifier.padding(top = 1.dp),
+                        size = 13.sp,
+                        weight = if (on) FontWeight.ExtraBold else FontWeight.Medium,
                         color = if (on) colors.ink else colors.muted,
                         align = TextAlign.Center,
                         maxLines = 1,

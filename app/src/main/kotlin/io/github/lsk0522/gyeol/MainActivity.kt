@@ -1,7 +1,10 @@
 package io.github.lsk0522.gyeol
 
+import android.app.ActivityManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
+import android.os.PowerManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -9,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.core.content.getSystemService
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.lsk0522.gyeol.ui.GyeolRoot
 import io.github.lsk0522.gyeol.ui.GyeolTheme
@@ -27,6 +31,25 @@ class MainActivity : ComponentActivity() {
                 GyeolTheme(dark) { GyeolRoot(current, store::update) }
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (hasLeftTheApp()) updateLauncherIcon()
+    }
+
+    /** False while turning the screen, picking a file in another app or with the display off. */
+    private fun hasLeftTheApp(): Boolean {
+        if (isChangingConfigurations || getSystemService<PowerManager>()?.isInteractive != true) return false
+        val top = getSystemService<ActivityManager>()?.appTasks?.firstOrNull()?.taskInfo?.topActivity
+        return top == null || top.className == MainActivity::class.java.name
+    }
+
+    private fun updateLauncherIcon() {
+        val settings = (application as GyeolApp).settingsStore.settings.value ?: return
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val dark = settings.themeMode.isDark(night == Configuration.UI_MODE_NIGHT_YES)
+        LauncherIcon(this).show(settings.icon.icon, settings.icon.isDark(dark))
     }
 
     /** The app's own mode can differ from the system's, so the bar icons follow the app. */

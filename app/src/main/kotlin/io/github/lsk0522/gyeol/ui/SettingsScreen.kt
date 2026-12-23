@@ -4,15 +4,8 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
@@ -21,9 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -31,15 +22,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.AppSettings
+import io.github.lsk0522.gyeol.core.Scene
 import io.github.lsk0522.gyeol.core.ThemeMode
-
-/** How dark a pressed row gets. */
-private const val ROW_SHADE = 0.1f
 
 val ThemeMode.label: Int
     get() = when (this) {
@@ -54,106 +42,84 @@ fun SettingsScreen(
     onOpen: (SettingsPage) -> Unit,
     update: ((AppSettings) -> AppSettings) -> Unit,
 ) {
+    val dark = LocalColors.current.isDark
     Screen(stringResource(R.string.tab_settings)) {
-        SectionTitle(stringResource(R.string.settings_auto), first = true)
-        Card {
-            SoonRow(
-                R.drawable.ic_magic_wand,
-                stringResource(R.string.settings_auto_apply),
-                stringResource(R.string.settings_auto_apply_detail),
-            )
-            Divider()
-            SoonRow(R.drawable.ic_list_checks, stringResource(R.string.settings_auto_option))
-        }
-
-        SectionTitle(stringResource(R.string.settings_display))
-        Card {
-            LinkRow(
-                R.drawable.ic_dots_six,
-                stringResource(R.string.settings_bar),
-                stringResource(R.string.settings_bar_detail),
-            ) { onOpen(SettingsPage.BAR) }
-            Divider()
-            LinkRow(
-                R.drawable.ic_circle_half,
-                stringResource(R.string.settings_theme),
-                stringResource(R.string.settings_theme_detail),
-                value = stringResource(settings.themeMode.label),
-            ) { onOpen(SettingsPage.THEME) }
-            Divider()
-            LinkRow(
-                R.drawable.ic_palette,
-                stringResource(R.string.settings_scene),
-                stringResource(R.string.settings_scene_detail),
-            ) { onOpen(SettingsPage.SCENE_COLORS) }
-        }
+        SectionTitle(stringResource(R.string.settings_display), first = true)
+        LinkRow(
+            R.drawable.ic_dots_six,
+            stringResource(R.string.settings_bar),
+            stringResource(R.string.settings_bar_detail),
+        ) { onOpen(SettingsPage.BAR) }
+        Divider()
+        LinkRow(
+            R.drawable.ic_circle_half,
+            stringResource(R.string.settings_theme),
+            value = { Text(stringResource(settings.themeMode.label), size = 15.sp, color = LocalColors.current.muted) },
+        ) { onOpen(SettingsPage.THEME) }
+        Divider()
+        LinkRow(
+            R.drawable.ic_palette,
+            stringResource(R.string.settings_scene),
+            stringResource(R.string.settings_scene_detail),
+            value = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (Scene.entries - Scene.OTHER).forEach {
+                        SceneDot(settings.sceneColors.accent(it, dark).fill.toColor())
+                    }
+                }
+            },
+        ) { onOpen(SettingsPage.SCENE_COLORS) }
+        Divider()
+        LinkRow(
+            R.drawable.ic_app_window,
+            stringResource(R.string.settings_icon),
+            stringResource(R.string.settings_icon_detail),
+            value = { IconPicture(settings.icon.icon, settings.icon.isDark(dark), 34.dp) },
+        ) { onOpen(SettingsPage.ICON) }
 
         SectionTitle(stringResource(R.string.settings_touch))
-        Card {
-            SwitchRow(
-                R.drawable.ic_vibrate,
-                stringResource(R.string.settings_vibration),
-                stringResource(R.string.settings_vibration_detail),
-                checked = settings.touchVibration,
-            ) { on -> update { it.copy(touchVibration = on) } }
-        }
+        SwitchRow(
+            R.drawable.ic_vibrate,
+            stringResource(R.string.settings_vibration),
+            stringResource(R.string.settings_vibration_detail),
+            checked = settings.touchVibration,
+        ) { on -> update { it.copy(touchVibration = on) } }
 
-        SectionTitle(stringResource(R.string.settings_library))
-        Card {
-            SoonRow(
-                R.drawable.ic_arrows_clockwise,
-                stringResource(R.string.settings_sync),
-                stringResource(R.string.settings_sync_detail),
-            )
-            Divider()
-            SoonRow(
-                R.drawable.ic_copy,
-                stringResource(R.string.settings_keep_original),
-                stringResource(R.string.settings_keep_original_detail),
-            )
-            Divider()
-            SoonRow(R.drawable.ic_file_image, stringResource(R.string.settings_format))
-        }
-
-        Spacer(Modifier.height(20.dp))
-        val tone = LocalColors.current.inkTone
-        Key(onClick = {}, Modifier.fillMaxWidth(), tone, radius = 15.dp, enabled = false) {
-            Row(
-                Modifier.heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(R.drawable.ic_hand_heart_fill, size = 30.dp, color = tone.content)
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.settings_donate),
-                        size = 16.5.sp, weight = FontWeight.Bold, color = tone.content,
-                    )
-                    Text(stringResource(R.string.settings_donate_detail), size = 13.5.sp, color = tone.content)
-                }
-                Text(stringResource(R.string.coming_soon), size = 14.sp, color = tone.content)
-            }
+        // Not built yet. They have no switch, so they cannot look like they work.
+        SectionTitle(stringResource(R.string.coming_soon))
+        Upcoming.forEachIndexed { index, (icon, title, detail) ->
+            if (index > 0) Divider()
+            ListRow(icon, stringResource(title), detail = detail?.let { stringResource(it) }, enabled = false)
         }
     }
 }
+
+private val Upcoming = listOf(
+    Triple(R.drawable.ic_magic_wand, R.string.settings_auto_apply, R.string.settings_auto_apply_detail),
+    Triple(R.drawable.ic_list_checks, R.string.settings_auto_option, null),
+    Triple(R.drawable.ic_arrows_clockwise, R.string.settings_sync, R.string.settings_sync_detail),
+    Triple(R.drawable.ic_copy, R.string.settings_keep_original, R.string.settings_keep_original_detail),
+    Triple(R.drawable.ic_file_image, R.string.settings_format, null),
+    Triple(R.drawable.ic_hand_heart, R.string.settings_donate, R.string.settings_donate_detail),
+)
 
 @Composable
 private fun LinkRow(
     @DrawableRes icon: Int,
     title: String,
-    detail: String,
-    value: String? = null,
+    detail: String? = null,
+    value: @Composable () -> Unit = {},
     onClick: () -> Unit,
 ) {
     val touch = rememberTouch()
-    CardRow(icon, title, Modifier.touchable(touch, onClick = onClick).pressedRow(touch), detail) {
-        if (value != null) Text(value, size = 14.5.sp, color = LocalColors.current.muted)
-        Icon(R.drawable.ic_caret_right, size = 18.dp)
+    ListRow(icon, title, Modifier.touchable(touch, onClick = onClick).pressedRow(touch), detail) {
+        value()
+        Icon(R.drawable.ic_caret_right, size = 18.dp, color = LocalColors.current.muted)
     }
 }
 
 @Composable
-private fun SwitchRow(
+fun SwitchRow(
     @DrawableRes icon: Int,
     title: String,
     detail: String,
@@ -171,7 +137,7 @@ private fun SwitchRow(
     val look = Modifier
         .toggleable(checked, touch.interaction, indication = null, role = Role.Switch, onValueChange = onChange)
         .pressedRow(touch)
-    CardRow(icon, title, look, detail) { Switch(checked, touch) }
+    ListRow(icon, title, look, detail) { Switch(checked, touch) }
 }
 
 /** The moving part of a [SwitchRow]. The whole row takes the touch. */
@@ -186,29 +152,16 @@ private fun Switch(checked: Boolean, touch: Touch) {
         // The thumb stretches a little under the finger.
         val width = height + 5.dp.toPx() * touch.shade
         val left = gap + (size.width - 2 * gap - width) * place
-        drawRoundRect(lerp(colors.surfaceEdge, colors.ink, on), cornerRadius = CornerRadius(9.dp.toPx()))
+        drawRoundRect(lerp(colors.surfaceEdge, colors.ink, on), cornerRadius = CornerRadius(size.height / 2))
         drawRoundRect(
             lerp(Color.White, colors.onInk, on),
             Offset(left, gap),
             Size(width, height),
-            CornerRadius(7.dp.toPx()),
+            CornerRadius(height / 2),
         )
     }
 }
 
-/** Darkens a row and pulls it in a little while pressed. */
+/** Darkens a row a little past its sides and pulls it in while pressed. */
 @Composable
-private fun Modifier.pressedRow(touch: Touch): Modifier {
-    val focused by touch.interaction.collectIsFocusedAsState()
-    val ink = LocalColors.current.ink
-    return drawBehind { drawRect(ink, alpha = ROW_SHADE * if (focused) 1f else touch.shade) }
-        .shrinks(touch, by = 4.dp)
-}
-
-/** A setting whose feature is not built yet. It has no switch, so it cannot look like it works. */
-@Composable
-private fun SoonRow(@DrawableRes icon: Int, title: String, detail: String? = null) {
-    CardRow(icon, title, detail = detail, enabled = false) {
-        Text(stringResource(R.string.coming_soon), size = 14.sp)
-    }
-}
+private fun Modifier.pressedRow(touch: Touch): Modifier = pressShade(touch, outset = 12.dp).shrinks(touch, by = 4.dp)

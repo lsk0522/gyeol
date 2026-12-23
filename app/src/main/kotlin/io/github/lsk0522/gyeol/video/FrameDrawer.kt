@@ -182,6 +182,7 @@ class FrameDrawer(resources: Resources, colorFiles: (String) -> ColorCube?) {
     /** Copies a whole picture into another one. In the oldest shader language, the only one all phones know here. */
     private class Copier(private val isExternal: Boolean) {
         private val id = GLES30.glCreateProgram()
+        private val speck = IntArray(1).also { GLES30.glGenTextures(1, it, 0) }[0]
 
         init {
             val head = if (isExternal) "#extension GL_OES_EGL_image_external : require\n" else ""
@@ -224,10 +225,21 @@ class FrameDrawer(resources: Resources, colorFiles: (String) -> ColorCube?) {
             GLES30.glDisableVertexAttribArray(0)
             GLES30.glBindTexture(kind, 0)
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            if (isExternal) {
+                // Some older drivers refuse to shrink any texture after a decoder's was drawn, until one is filled.
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, speck)
+                GLES30.glTexImage2D(
+                    GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA, 1, 1, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null,
+                )
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+            }
             checkGl("copy a frame")
         }
 
-        fun delete() = GLES30.glDeleteProgram(id)
+        fun delete() {
+            GLES30.glDeleteProgram(id)
+            GLES30.glDeleteTextures(1, intArrayOf(speck), 0)
+        }
     }
 
     companion object {

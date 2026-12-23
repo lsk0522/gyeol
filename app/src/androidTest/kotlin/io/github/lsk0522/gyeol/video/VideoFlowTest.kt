@@ -7,8 +7,10 @@ import android.net.Uri
 import android.os.Build
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
@@ -130,7 +132,7 @@ class VideoFlowTest {
         rule.waitUntil(2 * TIMEOUT) { rule.onAllNodes(hasText(text(R.string.auto_save))).fetchSemanticsNodes().isNotEmpty() }
         screen("video_auto_1_first")
         val second = hasText(text(R.string.video_scene_plain, 2), true) and hasClickAction()
-        rule.onNode(second).performClick()
+        rule.onNode(second).performScrollTo().performClick()
         rule.waitUntil(TIMEOUT) { position() > 2f }
         tap(R.string.style_vivid)
         screen("video_auto_2_second")
@@ -211,6 +213,9 @@ class VideoFlowTest {
     private fun tap(name: String, byDescription: Boolean = false) {
         val matcher = if (byDescription) hasContentDescription(name) else hasText(name) and hasClickAction()
         rule.waitUntil(TIMEOUT) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        // On a small screen, part of a panel lies below its edge, where a touch would hit something else.
+        val scrolls = matcher and hasAnyAncestor(hasScrollAction())
+        if (rule.onAllNodes(scrolls).fetchSemanticsNodes().isNotEmpty()) rule.onAllNodes(scrolls).onFirst().performScrollTo()
         rule.onAllNodes(matcher).onFirst().performClick()
         rule.waitForIdle()
     }

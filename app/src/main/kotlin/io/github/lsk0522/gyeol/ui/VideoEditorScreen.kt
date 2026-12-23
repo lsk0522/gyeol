@@ -121,7 +121,8 @@ internal fun VideoEditorScreen(
                         Column(Modifier.width(380.dp).fillMaxHeight()) { controls(Modifier.weight(1f)) }
                     }
                 } else {
-                    val height = minOf(minOf(state.panel.height, 232.dp), maxHeight * 0.3f)
+                    // The keys and the timeline always need the same room. On a small phone the video needs what is left most.
+                    val height = minOf(state.panel.height, ((maxHeight - 400.dp) * 0.6f).coerceIn(128.dp, 232.dp))
                     Column(Modifier.fillMaxSize()) {
                         preview(Modifier.weight(1f).fillMaxWidth())
                         controls(Modifier.height(height))

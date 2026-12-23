@@ -19,7 +19,12 @@ JDK 17 이상과 Android SDK가 필요하다.
 - 보정값은 `core/edit/Edits.kt` 한 곳에 모은다. 원본은 읽기만 하고, 그릴 때마다 보정값을 다시 적용한다. 자동 보정과 필터도 같은 값을 만든다.
 - 그림은 OpenGL ES 3.0 셰이더(`app/src/main/res/raw`)로 그린다. 편집 화면(`PhotoPreview`)과 저장(`PhotoEngine`)이 같은 `PhotoRenderer`를 써서 결과가 같다. 저장할 때는 사진을 나눠 그려 이어 붙인다.
 - 밝은 곳과 어두운 곳을 가르는 지도(`LocalMaps`)와 색 표(`ToneTable`)는 `core`에서 계산한다.
-- `Adjustment`, `CurveChannel`, `CropRatio`의 `id`는 저장된 편집에 쓰이므로 바꾸지 않는다.
+- 색만 바꾸는 도구(색상 혼합, 색 지정, 그레이딩, 흑백, 기본색, 프로파일, LUT, 필터)는 `ColorWork.kt`가 33단계 색 표 하나로 합치고 셰이더는 그 표만 읽는다. 그래서 그래픽 칩 없이 시험할 수 있다.
+- 필터와 프로파일은 `Looks.kt`에 보정값으로 적혀 있다.
+- 원근은 `Warp.kt`와 `Upright.kt`, 렌즈 색 번짐은 `Aberration.kt`가 계산해 보통 보정값으로 남긴다.
+- `Adjustment`, `CurveChannel`, `CropRatio`, `Part`, `Filter`, `Profile`의 `id`는 저장된 편집에 쓰이므로 바꾸지 않는다.
+- 편집 기록과 버전은 `HistoryStore`, 프리셋은 `PresetStore`, 불러온 LUT는 `ColorFileStore`가 앱 폴더에 보관한다. 프리셋 백업 파일에는 필요한 LUT도 함께 들어간다.
+- 셰이더에서 `if`나 `?:` 안의 `texture()`는 쓰지 않는다. 갈라지는 경계에서 점이 생기므로 `textureGrad()`를 쓴다. 3차원 텍스처(`sampler3D`)도 쓰지 않는다. 에뮬레이터의 예전 드라이버가 첫 층만 읽는다.
 - 셰이더 결과는 에뮬레이터에서 `PhotoEngineTest`로 확인한다. JVM 테스트에는 그래픽 칩이 없어 화면 그림에 보정이 보이지 않는다.
 
 ## 자동 보정

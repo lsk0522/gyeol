@@ -330,14 +330,8 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
         return texture
     }
 
-    private fun cube(cube: ColorCube): Texture {
-        val texture = Texture(cube.size, cube.size, GLES30.GL_TEXTURE_3D)
-        GLES30.glTexImage3D(
-            GLES30.GL_TEXTURE_3D, 0, GLES30.GL_RGBA16F, cube.size, cube.size, cube.size, 0,
-            GLES30.GL_RGBA, GLES30.GL_FLOAT, FloatBuffer.wrap(cube.moves()),
-        )
-        return texture
-    }
+    /** The layers of a cube one below the other, because older chips lose all but the first layer of a real one. */
+    private fun cube(cube: ColorCube): Texture = floats(cube.size, cube.size * cube.size, cube.moves())
 
     /** [old] when it has the right size, or else a new one in its place. */
     private fun fitting(old: Texture?, tile: Tile): Texture {
@@ -349,19 +343,17 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
     }
 
     /** A picture on the graphics chip. Making one also selects it, so it can be filled right away. */
-    private class Texture(val width: Int, val height: Int, val kind: Int = GLES30.GL_TEXTURE_2D) {
+    private class Texture(val width: Int, val height: Int) {
         val id = IntArray(1).also { GLES30.glGenTextures(1, it, 0) }[0]
 
         init {
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-            GLES30.glBindTexture(kind, id)
-            for (side in intArrayOf(GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_TEXTURE_WRAP_R)) {
-                GLES30.glTexParameteri(kind, side, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, id)
+            for (side in intArrayOf(GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_TEXTURE_WRAP_T)) {
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, side, GLES30.GL_CLAMP_TO_EDGE)
             }
-            // The steps of a cube are blended in develop.frag.
-            val blending = if (kind == GLES30.GL_TEXTURE_2D) GLES30.GL_LINEAR else GLES30.GL_NEAREST
             for (filter in intArrayOf(GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_TEXTURE_MAG_FILTER)) {
-                GLES30.glTexParameteri(kind, filter, blending)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, filter, GLES30.GL_LINEAR)
             }
         }
 
@@ -427,7 +419,7 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
             GLES30.glUseProgram(id)
             inputs.forEachIndexed { slot, (name, texture) ->
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + slot)
-                GLES30.glBindTexture(texture.kind, texture.id)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture.id)
                 int(name, slot)
             }
             values()

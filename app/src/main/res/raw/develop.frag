@@ -1,7 +1,6 @@
 #version 300 es
 // Light, colour and detail. The order is that of a darkroom: air, light, tones, colour, sharpness, and last the print.
 precision highp float;
-precision highp sampler3D;
 
 #pragma placement
 
@@ -10,7 +9,7 @@ uniform sampler2D tones;   // LocalMaps.tones and .details, lying over the whole
 uniform sampler2D details;
 uniform sampler2D table;   // ToneTable
 uniform sampler2D glow;    // GlowMap, lying over the whole photo
-uniform sampler3D recolor; // ColorTables: how far each colour moves
+uniform sampler2D recolor; // ColorTables: how far each colour moves, with a square for each step of blue
 uniform bool recolors;
 
 uniform vec3 haze;
@@ -93,6 +92,10 @@ float dither(vec2 pixel) {
     return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715)))) - 0.5;
 }
 
+vec3 moveOf(ivec3 spot) {
+    return texelFetch(recolor, ivec2(spot.r, spot.g + spot.b * textureSize(recolor, 0).x), 0).rgb;
+}
+
 // Between the four steps around a colour that form a tetrahedron, as in ColorCube.
 vec3 recolored(vec3 value) {
     int last = textureSize(recolor, 0).x - 1;
@@ -108,10 +111,10 @@ vec3 recolored(vec3 value) {
     // The third corner lacks only the direction with the smallest part.
     ivec3 third = part.b <= part.r && part.b <= part.g ? ivec3(1, 1, 0)
         : (part.g <= part.r ? ivec3(1, 0, 1) : ivec3(0, 1, 1));
-    return value + texelFetch(recolor, here, 0).rgb * (1.0 - high)
-        + texelFetch(recolor, here + second, 0).rgb * (high - middle)
-        + texelFetch(recolor, here + third, 0).rgb * (middle - low)
-        + texelFetch(recolor, here + 1, 0).rgb * low;
+    return value + moveOf(here) * (1.0 - high)
+        + moveOf(here + second) * (high - middle)
+        + moveOf(here + third) * (middle - low)
+        + moveOf(here + 1) * low;
 }
 
 // As in Oklab: the first number is the brightness, the others are the colour.

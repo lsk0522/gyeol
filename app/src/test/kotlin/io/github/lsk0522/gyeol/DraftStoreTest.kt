@@ -79,7 +79,7 @@ class DraftStoreTest {
         assertEquals(emptyList<Draft>(), store.await { true })
         repeat(55) {
             store.put(Draft("content://a/$it".toUri(), brighter, editedAt = it.toLong()))
-            store.await { drafts -> drafts.first().editedAt == it.toLong() }
+            store.await { drafts -> drafts.firstOrNull()?.editedAt == it.toLong() }
         }
         assertEquals(50, store.drafts.value!!.size)
         awaitFiles(51)

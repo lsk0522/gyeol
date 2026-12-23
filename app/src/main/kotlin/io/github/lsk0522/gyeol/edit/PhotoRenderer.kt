@@ -82,6 +82,7 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
     private val show = Program(R.raw.show)
     private val prepareLens by lazy { Program(R.raw.lens_prepare) }
     private val blurLens by lazy { Program(R.raw.lens_blur) }
+    private val smoothLens by lazy { Program(R.raw.lens_smooth) }
     private val mixLens by lazy { Program(R.raw.lens_mix) }
     private val overlay by lazy { Program(R.raw.overlay) }
 
@@ -365,9 +366,9 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
         val before = blurred(edits, tile, sharp, showsDepth)
         // Without the maps there is nothing to judge the surroundings by, so the photo waits as it is.
         result = if ((edits.changesColors || headroom > 1) && tones != null && !showsDepth) {
-            val from = masked(edits, tile, sharp, before)
+            val from = masked(edits, tile, before)
             val target = fitting(developed, tile).also { developed = it }
-            develop(edits.withMasks(emptyList()), tile, target, from, before, sharp)
+            develop(edits.withMasks(emptyList()), tile, target, from, before)
             target
         } else {
             before
@@ -397,11 +398,14 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
             }
             prepared.makeSmaller()
             val target = blurred ?: Texture(whole.width, whole.height).apply { hold(GLES30.GL_RGB10_A2) }.also { blurred = it }
-            blurLens.run(target, "photo" to prepared) {
+            val rough = Texture(whole.width, whole.height).apply { hold(GLES30.GL_RGB10_A2) }
+            blurLens.run(rough, "photo" to prepared) {
                 float("radius", radius)
                 float("lights", blur.lights)
                 int("shape", blur.shape.ordinal)
             }
+            smoothLens.run(target, "blurred" to rough, "photo" to prepared) { float("radius", radius) }
+            rough.delete()
             prepared.delete()
             blurredFor = blur
             lensedFor = null
@@ -424,7 +428,7 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
     }
 
     /** [before] with what every mask does, one after the other. */
-    private fun masked(edits: Edits, tile: Tile, sharp: Texture, before: Texture): Texture {
+    private fun masked(edits: Edits, tile: Tile, before: Texture): Texture {
         val active = edits.masks.filter { it.changesSomething && it.area in masks }
         if (active.isEmpty()) return before
         if (active == maskedFor) return masked!!
@@ -439,7 +443,7 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
                 from = next
             }
             val target = fitting(maskedSpare, tile)
-            develop(mask.edits, tile, target, from, before, sharp, under, masks.getValue(mask.area), mask.strength / 100f)
+            develop(mask.edits, tile, target, from, before, under, masks.getValue(mask.area), mask.strength / 100f)
             maskedSpare = masked
             masked = target
             under = target
@@ -451,11 +455,11 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
     /**
      * Applies light, colour and detail to [from].
      *
-     * @param before what the maps know, and [sharp] the same without a blurred background
+     * @param before what the maps and the masks go by
      * @param under what stays where [mask] is not
      */
     private fun develop(
-        edits: Edits, tile: Tile, target: Texture, from: Texture, before: Texture, sharp: Texture,
+        edits: Edits, tile: Tile, target: Texture, from: Texture, before: Texture,
         under: Texture = from, mask: Texture? = null, strength: Float = -1f,
     ) {
         val table = tables.get(edits) { floats(ToneTable.SIZE, 1, ToneTable(edits, headroom).values) }
@@ -469,7 +473,7 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
         develop.run(
             target, "photo" to from, "tones" to tones!!, "details" to details!!, "table" to table,
             "recolor" to recolor, "glow" to (glow ?: tones!!),
-            "before" to before, "sharp" to sharp, "under" to under, "mask" to (mask ?: tones!!),
+            "before" to before, "under" to under, "mask" to (mask ?: tones!!),
         ) {
             place(tile)
             float("masked", strength)

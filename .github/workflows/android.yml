@@ -48,6 +48,12 @@ jobs:
           "$apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee signer.txt
           # A key that is set but not used would make an APK that cannot update the app.
           if [ -n "${GYEOL_KEYSTORE_FILE:-}" ]; then grep -q "CN=Gyeol" signer.txt; fi
+      - name: Make sure photos cannot leave the phone
+        # The app says that it has no permission to use the internet. A library could add one.
+        run: |
+          aapt2="$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)"
+          "$aapt2" dump permissions app/build/outputs/apk/release/app-release.apk | tee permissions.txt
+          ! grep -E "INTERNET|ACCESS_NETWORK_STATE" permissions.txt
       - uses: actions/upload-artifact@v7
         with:
           name: gyeol-apk
@@ -95,7 +101,6 @@ jobs:
           script: |
             .github/scripts/device-tests.sh
             .github/scripts/launch-release.sh
-            .github/scripts/try-release.py
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -104,9 +109,57 @@ jobs:
             app/build/reports/androidTests
             app/build/outputs/device
 
+  # The signed APK, used by hand from the first start to saved photos, and installed over older releases.
+  journey:
+    name: Use the app on Android ${{ matrix.name }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # An old phone with a small screen and little memory, and a new one.
+          - { name: 7, api: 24, target: default, profile: Nexus S, ram: 1024M, heap: 128M }
+          - { name: 16, api: 36, target: google_apis, profile: pixel_7, ram: 4096M, heap: 512M }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: gyeol-apk
+          path: apk
+      - name: Get an older release to update from
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Forks have no signing key, and their APK cannot be installed over a release.
+          HAS_KEY: ${{ secrets.GYEOL_KEY != '' }}
+        run: |
+          pip install --quiet pillow
+          if [ "$HAS_KEY" = true ]; then gh release download v0.3.0 --pattern '*.apk' --output old.apk; fi
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          profile: ${{ matrix.profile }}
+          ram-size: ${{ matrix.ram }}
+          heap-size: ${{ matrix.heap }}
+          arch: x86_64
+          disable-animations: true
+          script: python3 -u .github/scripts/journey.py apk/app-release.apk $(ls old.apk 2>/dev/null)
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: journey-${{ matrix.api }}
+          path: app/build/outputs/device/journey
+
   # A version is published once, when it first reaches main and every check above has passed.
   release:
-    needs: [secrets-scan, build, android]
+    needs: [secrets-scan, build, android, journey]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

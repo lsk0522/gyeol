@@ -112,23 +112,7 @@ fun SaveScreen(
 
     Screen(stringResource(R.string.edit_save), onBack, backTo = R.string.edit_short) {
         Result(session, options)
-        Group {
-            Choice(R.string.save_format, SaveFormat.entries, options.format, { it.name }, !isWorking) {
-                choose(options.copy(format = it))
-            }
-            // A PNG keeps everything, so there is nothing to choose.
-            if (options.format == SaveFormat.JPG) {
-                Divider(start = RowSpace)
-                Choice(
-                    R.string.save_quality, SaveQuality.entries, options.quality,
-                    { stringResource(it.label) }, !isWorking,
-                ) { choose(options.copy(quality = it)) }
-            }
-            Divider(start = RowSpace)
-            Choice(R.string.save_size, SaveSize.entries, options.size, { stringResource(it.label) }, !isWorking) {
-                choose(options.copy(size = it))
-            }
-        }
+        Group { SaveChoices(options, !isWorking, ::choose) }
         SaveExtras(session, options, !isWorking, ::choose)
         val none = hasLocation == false || !options.keepsDetails
         Group {
@@ -174,6 +158,25 @@ fun SaveScreen(
                 size = 13.5.sp, color = LocalColors.current.muted, align = TextAlign.Center,
             )
         }
+    }
+}
+
+/** Rows of a [Group] for the format, quality and size. */
+@Composable
+internal fun SaveChoices(options: SaveOptions, enabled: Boolean = true, onOptions: (SaveOptions) -> Unit) {
+    Choice(R.string.save_format, SaveFormat.entries, options.format, { it.name }, enabled) {
+        onOptions(options.copy(format = it))
+    }
+    // A PNG keeps everything, so there is nothing to choose.
+    if (options.format == SaveFormat.JPG) {
+        Divider(start = RowSpace)
+        Choice(R.string.save_quality, SaveQuality.entries, options.quality, { stringResource(it.label) }, enabled) {
+            onOptions(options.copy(quality = it))
+        }
+    }
+    Divider(start = RowSpace)
+    Choice(R.string.save_size, SaveSize.entries, options.size, { stringResource(it.label) }, enabled) {
+        onOptions(options.copy(size = it))
     }
 }
 

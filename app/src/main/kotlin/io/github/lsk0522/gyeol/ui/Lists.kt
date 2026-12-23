@@ -47,8 +47,8 @@ import io.github.lsk0522.gyeol.R
 /** The space at both ends of a row inside a [Group]. */
 val RowSpace = 16.dp
 
-private val RowIconSize = 26.dp
-private val RowIconGap = 14.dp
+internal val RowIconSize = 26.dp
+internal val RowIconGap = 14.dp
 
 /** Where the words of a [ListRow] with an icon start. Lines between rows start there too. */
 private val RowTextStart = RowSpace + RowIconSize + RowIconGap

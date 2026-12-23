@@ -346,15 +346,20 @@ private fun SelectedOnly(kind: MediaKind, request: LibraryRequest) {
 @Composable
 private fun DayTitle(kind: MediaKind, day: GalleryRow.Day, today: Long, arrived: Int, onAll: (() -> Unit)?) {
     Row(
-        Modifier.fillMaxWidth().padding(start = SideSpace, end = SideSpace, top = 14.dp, bottom = 7.dp),
+        Modifier.fillMaxWidth().padding(
+            start = SideSpace, end = SideSpace,
+            top = if (onAll == null) 14.dp else 8.dp, bottom = if (onAll == null) 7.dp else 2.dp,
+        ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom,
     ) {
         if (onAll != null) {
             val touch = rememberTouch()
-            Text(dayName(day.epochDay, today), Modifier.semantics { heading() }, size = 17.sp, weight = FontWeight.SemiBold)
+            Text(dayName(day.epochDay, today), Modifier.semantics { heading() }.padding(bottom = 5.dp), size = 17.sp, weight = FontWeight.SemiBold)
             Text(
-                stringResource(R.string.select_day), Modifier.touchable(touch, onClick = onAll).fades(touch),
+                stringResource(R.string.select_day),
+                // Larger than the words, and into the space around them so the title stays where it was.
+                Modifier.touchable(touch, onClick = onAll).fades(touch).padding(start = 16.dp, top = 8.dp, bottom = 5.dp),
                 size = 14.sp, color = LocalColors.current.tint,
             )
             return@Row

@@ -30,6 +30,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,9 +39,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -59,6 +60,7 @@ import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Presets
 import io.github.lsk0522.gyeol.core.edit.ToolList
 import io.github.lsk0522.gyeol.core.edit.WhiteBalance
+import io.github.lsk0522.gyeol.edit.EditTarget
 import io.github.lsk0522.gyeol.edit.EditorSession
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import kotlinx.coroutines.Dispatchers
@@ -88,7 +90,8 @@ internal fun EditorScreen(
         )
     }
     val controls = @Composable { panelModifier: Modifier ->
-        PanelTabs(session, state) { onOpen(EditorPage.TOOLS) }
+        val tabs = @Composable { PanelTabs(session, state) { onOpen(EditorPage.TOOLS) } }
+        if (state.group == ToolGroup.MASK) MaskHeader(session, state, tabs) else tabs()
         Column(panelModifier) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 // Each panel starts at its top.
@@ -97,13 +100,21 @@ internal fun EditorScreen(
             when (state.panel) {
                 Panel.MIX -> RubRow(state)
                 Panel.WARP -> FillRow(session)
+                Panel.BLUR -> DepthRow(state)
+                Panel.MASK_AREA -> MaskSwitch(session, state)
+                Panel.ERASE_OBJECT -> ObjectKeys(session, state)
+                Panel.HEAL, Panel.CLONE -> PatchKeys(session, state)
+                Panel.BLEMISH -> SpotCount(session)
+                Panel.PEOPLE -> PeopleKeys(session, state)
                 else -> Unit
             }
         }
         GroupBar(state.group, state::open)
     }
     Box(Modifier.fillMaxSize()) {
-        EditorFrame(session, state, backTo, onBack, onOpen, preview, controls)
+        CompositionLocalProvider(LocalExplain provides state::explain) {
+            EditorFrame(session, state, backTo, onBack, onOpen, preview, controls)
+        }
         if (photo != null) EditorSheets(session, state)
     }
 }
@@ -121,7 +132,9 @@ private fun EditorFrame(
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
         TopBar(
-            start = { BackKey(onBack, backTo) },
+            start = {
+                BoxWithConstraints { BackKey(onBack, backTo, hasRoom = maxWidth > 100.dp) }
+            },
             end = { TextKey(stringResource(R.string.edit_save), { onOpen(EditorPage.SAVE) }, enabled = photo != null) },
         ) {
             StepKey(R.drawable.ic_arrow_u_up_left, R.string.edit_undo, session.history.canUndo, session::undo)
@@ -130,6 +143,7 @@ private fun EditorFrame(
                 session.commit()
                 state.open(SheetKind.HISTORY)
             }
+            StepKey(R.drawable.ic_magnifying_glass, R.string.find_tool, photo != null) { onOpen(EditorPage.FIND) }
         }
         BoxWithConstraints(Modifier.weight(1f)) {
             if (maxWidth > maxHeight) {
@@ -151,7 +165,7 @@ private fun EditorFrame(
 
 @Composable
 private fun StepKey(@DrawableRes icon: Int, @StringRes name: Int, enabled: Boolean, onClick: () -> Unit) {
-    BareKey(onClick, Modifier.width(52.dp), enabled) {
+    BareKey(onClick, Modifier.width(48.dp), enabled) {
         Icon(icon, color = LocalColors.current.tint, description = stringResource(name))
     }
 }
@@ -191,11 +205,14 @@ private fun PanelTabs(session: EditorSession, state: EditorState, onPickTools: (
                     )
                 }
                 Panel.MINE -> TextKey(stringResource(R.string.tools_pick), onPickTools, Modifier.padding(start = 8.dp))
+                Panel.MASK_AREA ->
+                    TextKey(stringResource(R.string.mask_more), { state.open(SheetKind.MASK) }, Modifier.padding(start = 8.dp))
                 else -> {
-                    val reset = state.panel.reset(edits)
+                    val target = if (state.group != ToolGroup.MASK) session else MaskTarget(session, state.places.placeOf(edits))
+                    val reset = state.panel.reset(target.edits)
                     TextKey(
-                        stringResource(R.string.edit_reset), { session.apply(reset) },
-                        Modifier.padding(start = 8.dp), enabled = session.photo != null && reset != edits,
+                        stringResource(R.string.edit_reset), { target.apply(reset) },
+                        Modifier.padding(start = 8.dp), enabled = session.photo != null && reset != target.edits,
                     )
                 }
             }
@@ -246,11 +263,18 @@ internal fun Padded(content: @Composable ColumnScope.() -> Unit) =
 /** The slider for one value of the photo. */
 @Composable
 internal fun EditSlider(
-    session: EditorSession, adjustment: Adjustment, name: String = stringResource(adjustment.label),
-) = AdjustSlider(
-    name, adjustment, session.edits[adjustment],
-    { session.change(session.edits.with(adjustment, it)) }, session::commit,
-)
+    session: EditTarget, adjustment: Adjustment, name: String = stringResource(adjustment.label),
+) {
+    val explain = LocalExplain.current
+    AdjustSlider(
+        name, adjustment, session.edits[adjustment],
+        { session.change(session.edits.with(adjustment, it)) }, session::commit,
+        onExplain = { explain(adjustment) },
+    )
+}
+
+/** Tells what a value does, for the one whose name is held. */
+internal val LocalExplain = staticCompositionLocalOf<(Adjustment) -> Unit> { {} }
 
 @Composable
 private fun PanelContent(
@@ -282,8 +306,17 @@ private fun PanelContent(
         Panel.CROP -> FramePanel(session, photo)
         Panel.WARP -> WarpPanel(session) { onOpen(EditorPage.GUIDES) }
         Panel.LENS -> LensPanel(session, state)
-        Panel.RESTORE -> RestorePanel(session, photo)
+        Panel.RESTORE -> RestorePanel(session, state, photo)
         Panel.HDR -> HdrPanel(session)
+        Panel.BLUR -> BlurPanel(session, state)
+        Panel.MASK_AREA, Panel.MASK_LIGHT, Panel.MASK_CURVE, Panel.MASK_COLOR, Panel.MASK_GRADE, Panel.MASK_EFFECT, Panel.MASK_DETAIL,
+        -> MaskPanel(session, state, histogram)
+        Panel.ERASE_OBJECT -> ObjectPanel(session, state)
+        Panel.HEAL, Panel.CLONE -> PatchPanel(session, state)
+        Panel.BLEMISH -> BlemishPanel(session, state)
+        Panel.RED_EYE -> RedEyePanel(session, state)
+        Panel.DUST -> DustPanel(session, state)
+        Panel.PEOPLE -> PeoplePanel(session, state)
         Panel.LIGHT, Panel.TEXTURE, Panel.VIGNETTE, Panel.GRAIN, Panel.SHARPEN, Panel.NOISE,
         -> Padded { panel.adjustments.forEach { EditSlider(session, it) } }
     }
@@ -342,14 +375,12 @@ private fun GroupBar(selected: ToolGroup, onSelect: (ToolGroup) -> Unit) {
         ) {
             ToolGroup.entries.forEach { group ->
                 val on = group == selected
-                val enabled = group.panels.isNotEmpty()
                 val touch = rememberTouch()
                 val color = if (on) colors.tint else colors.muted
                 Column(
                     Modifier
                         .weight(1f)
-                        .alpha(if (enabled) 1f else 0.4f)
-                        .selectable(on, touch.interaction, null, enabled, Role.Tab) { if (!on) onSelect(group) }
+                        .selectable(on, touch.interaction, null, role = Role.Tab) { if (!on) onSelect(group) }
                         .pressShade(touch)
                         .shrinks(touch, by = 4.dp)
                         .padding(vertical = 7.dp),

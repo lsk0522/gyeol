@@ -51,18 +51,22 @@ internal fun StateCard(title: String, note: String? = null) {
 
 /** What image models do to all of the photo. */
 @Composable
-internal fun RestorePanel(session: EditorSession, photo: EditablePhoto) {
+internal fun RestorePanel(session: EditorSession, state: EditorState, photo: EditablePhoto) {
     val edits = session.edits
     Padded {
-        EditSlider(session, Adjustment.AI_NOISE)
-        EditSlider(session, Adjustment.AI_SHARPEN)
+        AiSlider(session, state, Adjustment.AI_NOISE)
+        AiSlider(session, state, Adjustment.AI_SHARPEN)
     }
     val (width, height) = edits.crop.resultSize(photo.width, photo.height)
     val canEnlarge = 4L * width * height <= SaveOptions.MOST_PIXELS
     val enlarges = edits[Adjustment.ENLARGE] == 1
+    val ai = LocalAi.current
     SwitchLine(
         stringResource(R.string.adjust_enlarge), enlarges && canEnlarge,
-        { session.apply(edits.with(Adjustment.ENLARGE, if (it) 1 else 0)) },
+        { on ->
+            if (on) state.withAi(ai) { session.apply(session.edits.with(Adjustment.ENLARGE, 1)) }
+            else session.apply(edits.with(Adjustment.ENLARGE, 0))
+        },
         enabled = canEnlarge,
     )
     val restorer = session.tools.preparer.restorer

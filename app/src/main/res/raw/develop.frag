@@ -6,7 +6,6 @@ precision highp float;
 
 uniform sampler2D photo;   // the region after framing and noise reduction
 uniform sampler2D before;  // the same before any mask, to judge the surroundings by
-uniform sampler2D sharp;   // the same before the background was blurred, to find the edges of a mask
 uniform sampler2D under;   // what stays where the mask is not
 uniform sampler2D mask;    // MaskMap, lying over the whole photo
 uniform float masked;      // how much of the mask counts, or below 0 for the whole region
@@ -280,7 +279,7 @@ void main() {
         value += grain * 0.2 * grainAt(spot * size) * sqrt(max(4.0 * level * (1.0 - level), 0.0));
     }
     vec4 line = texture(mask, at);
-    float part = clamp(dot(line.rgb, plain(texture(sharp, place).rgb)) + line.a, 0.0, 1.0);
+    float part = clamp(dot(line.rgb, plain(texture(before, place).rgb)) + line.a, 0.0, 1.0);
     value = mix(texture(under, place).rgb, value, masked < 0.0 ? 1.0 : part * masked);
     value += dither(gl_FragCoord.xy + ditherStart) * ditherStep;
     color = vec4(clamp(value, 0.0, top), original.a);

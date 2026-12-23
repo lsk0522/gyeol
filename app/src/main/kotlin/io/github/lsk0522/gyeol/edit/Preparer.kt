@@ -14,19 +14,24 @@ import io.github.lsk0522.gyeol.ai.Restorer
 import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.BodyPart
 import io.github.lsk0522.gyeol.core.edit.Cover
+import io.github.lsk0522.gyeol.core.edit.DUST_EDGE
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Hole
+import io.github.lsk0522.gyeol.core.edit.LensBlur
 import io.github.lsk0522.gyeol.core.edit.Mask
 import io.github.lsk0522.gyeol.core.edit.MaskMaker
 import io.github.lsk0522.gyeol.core.edit.MaskMap
 import io.github.lsk0522.gyeol.core.edit.Picture
 import io.github.lsk0522.gyeol.core.edit.Pixels
+import io.github.lsk0522.gyeol.core.edit.Point
 import io.github.lsk0522.gyeol.core.edit.Repair
 import io.github.lsk0522.gyeol.core.edit.Shape
 import io.github.lsk0522.gyeol.core.edit.Stroke
+import io.github.lsk0522.gyeol.core.edit.Thing
 import io.github.lsk0522.gyeol.core.edit.blemishes
 import io.github.lsk0522.gyeol.core.edit.blursLens
 import io.github.lsk0522.gyeol.core.edit.calmRedEye
+import io.github.lsk0522.gyeol.core.edit.dust
 import io.github.lsk0522.gyeol.core.edit.edgeLines
 import io.github.lsk0522.gyeol.core.edit.even
 import io.github.lsk0522.gyeol.core.edit.fill
@@ -34,6 +39,8 @@ import io.github.lsk0522.gyeol.core.edit.filledPlainly
 import io.github.lsk0522.gyeol.core.edit.hole
 import io.github.lsk0522.gyeol.core.edit.patch
 import io.github.lsk0522.gyeol.core.edit.placeToCover
+import io.github.lsk0522.gyeol.core.edit.redEyeAt
+import io.github.lsk0522.gyeol.core.edit.redEyes
 import io.github.lsk0522.gyeol.core.edit.repairWork
 import io.github.lsk0522.gyeol.core.edit.repairsPhoto
 import io.github.lsk0522.gyeol.core.edit.repairsPlaces
@@ -118,6 +125,10 @@ class Preparer(private val finder: Finder?, private val filler: Filler?, val res
                     }
                 }
             }
+            for (stroke in dustIn(pixels, edits)) {
+                val way = photo.picture.placeToCover(stroke)
+                pixels.patch(Repair.Patch(stroke, way.first, way.second))
+            }
             repairSkin(pixels, findings, edits, photo)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 bitmap.gainmap = original.gainmap?.let { if (holes.isEmpty()) it else it.without(holes, bitmap.width, bitmap.height) }
@@ -130,7 +141,7 @@ class Preparer(private val finder: Finder?, private val filler: Filler?, val res
     ): Filling? {
         val kept = synchronized(fillings) { fillings.getOrPut(photo) { LruCache(FILLINGS) } }
         kept[soFar]?.let { return it }
-        val hole = pixels.hole(erase, erase.touched?.let { findings.find(it) }) ?: return null
+        val hole = pixels.hole(erase, erase.found?.let { findings.find(it) }) ?: return null
         val box = hole.box
         val around = pixels.read(box.left, box.top, box.width, box.height)
         val filled = filler?.fill(around, hole.isGone) ?: around.filledPlainly(hole.isGone)
@@ -167,6 +178,19 @@ class Preparer(private val finder: Finder?, private val filler: Filler?, val res
         return findings.faces().flatMap { pixels.blemishes(it, skin, strength / 100f) }
     }
 
+    private fun dustIn(pixels: BitmapPixels, edits: Edits): List<Stroke> {
+        if (edits[Adjustment.DUST] == 0) return emptyList()
+        val shrink = minOf(1f, DUST_EDGE / maxOf(pixels.width, pixels.height).toFloat())
+        val small = pixels.smallCopy(
+            (pixels.width * shrink).roundToInt().coerceAtLeast(1), (pixels.height * shrink).roundToInt().coerceAtLeast(1),
+        )
+        return small.dust(edits.amount(Adjustment.DUST))
+    }
+
+    /** How many spots of dust are painted over. */
+    suspend fun countDust(photo: EditablePhoto, edits: Edits): Int =
+        withContext(Dispatchers.Default) { dustIn(BitmapPixels(photo.bitmap), edits).size }
+
     /** How many faces there are, and how many spots on them are painted over. */
     suspend fun countSpots(photo: EditablePhoto, edits: Edits): Pair<Int, Int> = withContext(Dispatchers.Default) {
         val findings = findings(photo)
@@ -187,6 +211,21 @@ class Preparer(private val finder: Finder?, private val filler: Filler?, val res
         }
     }
 
+    /** Where [mask] is in [photo] itself, for a small picture of it. */
+    suspend fun cover(photo: EditablePhoto, mask: Mask): Cover? {
+        val findings = findings(photo)
+        for (part in mask.parts) if (part.shape.needsModel) findings.find(part.shape)
+        return withContext(Dispatchers.Default) { MaskMaker(photo.picture, findings::known).cover(mask) }
+    }
+
+    /** Eyes that shine red: all that are found on faces, or the one around [point]. */
+    suspend fun redEyes(photo: EditablePhoto, point: Point? = null): List<Repair.RedEye> {
+        val pixels = BitmapPixels(photo.bitmap)
+        if (point != null) return withContext(Dispatchers.Default) { listOf(pixels.redEyeAt(point)) }
+        val faces = findings(photo).faces()
+        return withContext(Dispatchers.Default) { pixels.redEyes(faces) }
+    }
+
     /** What a blurred background is made from, or null when nothing is blurred or the depth cannot be told. */
     suspend fun lens(photo: EditablePhoto, edits: Edits): LensSource? = if (edits.blursLens) lens(photo) else null
 
@@ -202,6 +241,14 @@ class Preparer(private val finder: Finder?, private val filler: Filler?, val res
             val cover = depth.resized(picture.width, picture.height)
             LensSource(small, MaskMap(picture.width, picture.height, picture.edgeLines(cover, radius = 2, flat = 0.0004f)))
         }
+    }
+
+    /** The focus and its range that keep what [photo] is about sharp, or null when that cannot be told. */
+    suspend fun focus(photo: EditablePhoto): Pair<Int, Int>? {
+        val findings = findings(photo)
+        val depth = findings.depth() ?: return null
+        val subject = findings.find(Shape.Found(Thing.SUBJECT))
+        return withContext(Dispatchers.Default) { LensBlur.around(subject, depth) }
     }
 
     private companion object {

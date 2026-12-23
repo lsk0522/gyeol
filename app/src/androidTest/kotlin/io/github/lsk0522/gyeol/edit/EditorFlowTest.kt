@@ -122,8 +122,12 @@ class EditorFlowTest {
         tap(R.string.group_collection)
         tap(R.string.filters_mono)
         tap(R.string.filter_strong_mono)
-        val filtered = screen("8_filter")
-        assertTrue("From ${colour(before)} to ${colour(filtered)}", colour(filtered) < 3)
+        // The small pictures of all filters are drawn at the same time, which can take a slow emulator a while.
+        var filtered = screen("8_filter")
+        val end = System.currentTimeMillis() + TIMEOUT
+        while (colour(filtered) >= 3 && System.currentTimeMillis() < end) filtered = screen("8_filter")
+        val filter = app.drafts.drafts.value?.firstOrNull()?.edits?.filter
+        assertTrue("$filter went from ${colour(before)} to ${colour(filtered)}", colour(filtered) < 3)
         tap(R.string.panel_presets)
         tap(R.string.preset_new)
         rule.onNode(hasContentDescription(text(R.string.edit_name))).performTextInput(PRESET)

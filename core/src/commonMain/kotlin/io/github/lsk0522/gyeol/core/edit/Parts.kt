@@ -29,7 +29,7 @@ val Adjustment.part: Part
         in Adjustment.ZONE_HIGHLIGHTS..Adjustment.CURVE_SATURATION -> Part.CURVE
         in Adjustment.MIX_RED_HUE..Adjustment.PRIMARY_BLUE_SATURATION -> Part.COLOR
         in Adjustment.VIGNETTE..Adjustment.GLOW_SOFTNESS -> Part.EFFECT
-        in Adjustment.LENS_BLUR..Adjustment.MOIRE -> Part.PLACES
+        in Adjustment.LENS_BLUR..Adjustment.MOIRE, Adjustment.DUST -> Part.PLACES
         else -> Part.FRAME
     }
 

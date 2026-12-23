@@ -185,7 +185,11 @@ class Restorer(private val models: Models) {
         /** Room for a copy in another size that knows as much. */
         fun EditablePhoto.empty(width: Int, height: Int): EditablePhoto {
             val space = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) bitmap.colorSpace else null
-            val room = if (space != null) createBitmap(width, height, colorSpace = space) else createBitmap(width, height)
+            val room = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && space != null) {
+                createBitmap(width, height, colorSpace = space)
+            } else {
+                createBitmap(width, height)
+            }
             room.setHasAlpha(false)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) room.gainmap = bitmap.gainmap
             return EditablePhoto(room, this.width, this.height, fine?.let { PhotoParts.fine(it, width, height) }, source ?: this)

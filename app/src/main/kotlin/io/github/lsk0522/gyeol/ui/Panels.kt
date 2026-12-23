@@ -21,6 +21,8 @@ import io.github.lsk0522.gyeol.core.edit.Curves
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.GradedZone
 import io.github.lsk0522.gyeol.core.edit.HueBand
+import io.github.lsk0522.gyeol.core.edit.Repair
+import io.github.lsk0522.gyeol.core.edit.Shape
 
 private fun values(range: ClosedRange<Adjustment>) = Adjustment.entries.filter { it in range }
 
@@ -57,7 +59,36 @@ internal enum class Panel(@StringRes val label: Int, val adjustments: List<Adjus
         R.string.panel_lens,
         values(Adjustment.ABERRATION..Adjustment.DEFRINGE_GREEN_RANGE) + values(Adjustment.LENS_PROFILE..Adjustment.LENS_SHADE_FAR),
     ),
+
+    BLUR(R.string.panel_lens_blur, values(Adjustment.LENS_BLUR..Adjustment.LENS_BLUR_LIGHTS)),
+
+    MASK_AREA(R.string.panel_area),
+    MASK_LIGHT(R.string.group_light),
+    MASK_CURVE(R.string.panel_curve),
+    MASK_COLOR(R.string.group_color),
+    MASK_GRADE(R.string.panel_grade),
+    MASK_EFFECT(R.string.group_effect),
+    MASK_DETAIL(R.string.group_detail),
+
+    ERASE_OBJECT(R.string.panel_object),
+    HEAL(R.string.panel_heal),
+    CLONE(R.string.panel_clone),
+    BLEMISH(R.string.panel_blemish, listOf(Adjustment.BLEMISHES, Adjustment.SKIN_SMOOTH)),
+    RED_EYE(R.string.panel_red_eye, listOf(Adjustment.RED_EYE_SIZE, Adjustment.RED_EYE_DARK)),
+    DUST(R.string.panel_dust, listOf(Adjustment.DUST)),
+    PEOPLE(R.string.panel_people),
     ;
+
+    /** What a panel for masks changes, inside of the mask only. */
+    val inMask: List<Adjustment>
+        get() = when (this) {
+            MASK_LIGHT -> LIGHT.adjustments
+            MASK_COLOR -> COLOR.adjustments + MIX.adjustments
+            MASK_GRADE -> GRADE.adjustments
+            MASK_EFFECT -> TEXTURE.adjustments + GRAIN.adjustments + GLOW.adjustments
+            MASK_DETAIL -> SHARPEN.adjustments + NOISE.adjustments + Adjustment.MOIRE
+            else -> emptyList()
+        }
 
     fun reset(edits: Edits): Edits = when (this) {
         FILTERS -> edits.withFilter(null)
@@ -65,18 +96,29 @@ internal enum class Panel(@StringRes val label: Int, val adjustments: List<Adjus
         PICK -> edits.with(emptyList())
         PROFILE -> edits.reset(adjustments).withProfile(null)
         CROP -> edits.with(Crop())
+        MASK_CURVE -> edits.with(Curves())
+        MASK_LIGHT, MASK_COLOR, MASK_GRADE, MASK_EFFECT, MASK_DETAIL -> edits.reset(inMask)
+        ERASE_OBJECT, HEAL, CLONE, RED_EYE, PEOPLE -> edits.reset(adjustments).withRepairs(edits.repairs.filterNot { it in this })
         else -> edits.reset(adjustments)
+    }
+
+    /** Whether [repair] is made and undone here. */
+    operator fun contains(repair: Repair): Boolean = when (repair) {
+        is Repair.Erase -> this == if (repair.found is Shape.Person) PEOPLE else ERASE_OBJECT
+        is Repair.Patch -> this == if (repair.heals) HEAL else CLONE
+        is Repair.RedEye -> this == RED_EYE
     }
 
     val height: Dp
         get() = when (this) {
-            FILTERS, GRAIN, TEXTURE, CROP -> 208.dp
+            FILTERS, GRAIN, TEXTURE, CROP, ERASE_OBJECT, HEAL, CLONE, BLEMISH, RED_EYE, DUST, PEOPLE -> 208.dp
+            MASK_AREA, MASK_LIGHT, MASK_COLOR, MASK_EFFECT, MASK_DETAIL -> 236.dp
             CURVE, ZONES, GRADE, WARP, GLOW -> 312.dp
             else -> 276.dp
         }
 }
 
-/** The tools at the bottom. Those without panels are not built yet. */
+/** The tools at the bottom. */
 internal enum class ToolGroup(
     @StringRes val label: Int, @DrawableRes val icon: Int, @DrawableRes val selectedIcon: Int, vararg val panels: Panel,
 ) {
@@ -91,15 +133,23 @@ internal enum class ToolGroup(
     ),
     EFFECT(
         R.string.group_effect, R.drawable.ic_sparkle, R.drawable.ic_sparkle_fill,
-        Panel.TEXTURE, Panel.VIGNETTE, Panel.GRAIN, Panel.GLOW,
+        Panel.TEXTURE, Panel.VIGNETTE, Panel.GRAIN, Panel.GLOW, Panel.BLUR,
     ),
     DETAIL(
         R.string.group_detail, R.drawable.ic_triangle, R.drawable.ic_triangle_fill,
         Panel.SHARPEN, Panel.NOISE, Panel.RESTORE,
     ),
     CROP(R.string.group_crop, R.drawable.ic_crop, R.drawable.ic_crop_fill, Panel.CROP, Panel.WARP, Panel.LENS),
-    MASK(R.string.group_mask, R.drawable.ic_selection_plus, R.drawable.ic_selection_plus),
-    ERASE(R.string.group_erase, R.drawable.ic_eraser, R.drawable.ic_eraser),
+    MASK(
+        R.string.group_mask, R.drawable.ic_selection_plus, R.drawable.ic_selection_plus_fill,
+        Panel.MASK_AREA, Panel.MASK_LIGHT, Panel.MASK_CURVE, Panel.MASK_COLOR, Panel.MASK_GRADE, Panel.MASK_EFFECT,
+        Panel.MASK_DETAIL,
+    ),
+    ERASE(
+        R.string.group_erase, R.drawable.ic_eraser, R.drawable.ic_eraser_fill,
+        Panel.ERASE_OBJECT, Panel.HEAL, Panel.CLONE, Panel.BLEMISH, Panel.RED_EYE, Panel.DUST,
+        Panel.PEOPLE,
+    ),
 }
 
 /** What touching the photo picks. */
@@ -115,7 +165,8 @@ internal enum class MixValue(@StringRes val label: Int, val of: (HueBand) -> Adj
 /** What lies over the editor. */
 internal enum class SheetKind {
     HISTORY, VERSIONS, MORE, NAME_VERSION, DELETE_VERSION,
-    NEW_PRESET, PASTE, NAME_PRESET, REPLACE_PRESET, DELETE_PRESET, DELETE_FILE,
+    NEW_PRESET, PASTE, NAME_PRESET, REPLACE_PRESET, DELETE_PRESET, DELETE_FILE, EXPLAIN,
+    PEOPLE, LANDSCAPE, MASK, NAME_MASK, ASK_AI,
     LENSES,
 }
 
@@ -152,8 +203,15 @@ internal class EditorState(group: ToolGroup = ToolGroup.LIGHT) {
     var sheet by mutableStateOf<SheetKind?>(null)
         private set
 
-    /** Which preset or version the sheet is about. */
+    /** Which preset, version or [Adjustment] the sheet is about. */
     var target by mutableIntStateOf(0)
+        private set
+
+    /** What was chosen in the tools for only some places. */
+    val places = PlacesState()
+
+    /** What waits for the AI to be turned on. */
+    var asked: (() -> Unit)? = null
         private set
 
     fun open(group: ToolGroup) {
@@ -164,6 +222,7 @@ internal class EditorState(group: ToolGroup = ToolGroup.LIGHT) {
     fun open(panel: Panel) {
         this.panel = panel
         picks = null
+        places.enter(panel)
     }
 
     fun open(sheet: SheetKind?, target: Int = 0) {
@@ -172,12 +231,35 @@ internal class EditorState(group: ToolGroup = ToolGroup.LIGHT) {
         picks = null
     }
 
+    /** Goes to where [adjustment] can be changed. */
+    fun open(adjustment: Adjustment) {
+        val group = ToolGroup.entries.find { group -> group.panels.any { adjustment in it.adjustments } } ?: return
+        this.group = group
+        open(group.panels.first { adjustment in it.adjustments })
+        HueBand.entries.find { adjustment in it.shift..it.brightness }?.let { band = it }
+        GradedZone.entries.find { adjustment in it.hue..it.brightness }?.let { zone = it }
+    }
+
+    fun open(group: ToolGroup, panel: Panel) {
+        this.group = group
+        open(panel)
+    }
+
+    fun explain(adjustment: Adjustment) = open(SheetKind.EXPLAIN, adjustment.ordinal)
+
+    /** Does [action] now, or once the user has agreed to turn the AI on. */
+    fun withAi(ai: Ai, action: () -> Unit) {
+        if (ai.isOn) return action()
+        asked = action
+        open(SheetKind.ASK_AI)
+    }
+
     companion object {
         val Saver: Saver<EditorState, Any> = listSaver(
             save = {
                 listOf(
                     it.group, it.panel, it.picks, it.band, it.rubs, it.rubbed, it.pickedColor, it.zone, it.preset,
-                    it.showsScope, it.sheet, it.target,
+                    it.showsScope, it.sheet, it.target, it.places.save(),
                 )
             },
             restore = {
@@ -191,8 +273,10 @@ internal class EditorState(group: ToolGroup = ToolGroup.LIGHT) {
                     zone = it[7] as GradedZone
                     preset = it[8] as Int
                     showsScope = it[9] as Boolean?
-                    sheet = it[10] as SheetKind?
+                    // What the AI was asked for is not known any more.
+                    sheet = (it[10] as SheetKind?).takeIf { kind -> kind != SheetKind.ASK_AI }
                     target = it[11] as Int
+                    places.restore(it[12] as IntArray)
                 }
             },
         )

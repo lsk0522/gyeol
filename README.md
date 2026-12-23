@@ -45,7 +45,7 @@
 
 <p align="center">
   노을에는 노을의 빛이, 밤에는 밤의 어둠이 있죠.<br>
-  Gyeol은 그 결을 읽고, 거스르지 않게 다듬는 앱이 되려고 해요.
+  Gyeol은 그 결을 읽고, 거스르지 않게 다듬는 앱이에요.
 </p>
 
 <br>
@@ -55,8 +55,8 @@
 <br>
 
 <p align="center">
-  사진과 영상을 보고 어떤 장면인지 알아서 읽고, 어울리는 보정 세 가지를 보여 줘요.<br>
-  마음에 드는 하나만 고르면 끝. 더 만지고 싶다면 빛, 색, 곡선까지 전부 직접 조절할 수 있게 만들 거예요.
+  사진을 보고 어떤 장면인지 알아서 읽고, 어울리는 보정 세 가지를 보여 줘요.<br>
+  마음에 드는 하나만 고르면 끝. 더 만지고 싶다면 빛, 색, 곡선까지 전부 직접 조절할 수 있어요.
 </p>
 
 <br>
@@ -64,12 +64,17 @@
 <h2 align="center">지금은</h2>
 
 <p align="center">
-  <b>이제 막 만들기 시작했어요.</b> 아직 내려받을 수 있는 앱은 없습니다.<br>
-  안드로이드 7 이상에서 먼저, iOS 18 이상은 그다음에 만나요.
+  <b>안드로이드 7 이상이면 바로 써 볼 수 있어요.</b> 아직 다듬는 중인 시험 버전이에요.<br>
+  영상 보정은 만들고 있고, iOS 18 이상은 그다음에 만나요.
 </p>
 
 <p align="center">
-  사진은 폰 밖으로 나가지 않게, 광고는 하나도 없게 만들고 있어요.
+  <a href="https://github.com/lsk0522/gyeol/releases"><b>안드로이드용 내려받기</b></a><br>
+  <sub>맨 위 버전의 Assets에서 apk 파일을 받아 설치하면 돼요.</sub>
+</p>
+
+<p align="center">
+  사진은 폰 밖으로 나가지 않아요. 앱에 인터넷 권한이 아예 없거든요. 광고도 하나도 없어요.
 </p>
 
 <br>
@@ -87,9 +92,9 @@
 
 It means *grain*, the pattern that layers and fibers leave behind. Koreans hear it in 나뭇결 (wood grain), 물결 (ripples on water), 비단결 (the weave of silk) and 숨결 (breath).
 
-Photos have a grain too, in their light and color. Gyeol will be a photo and video app that reads the scene, offers three fitting corrections, and lets you pick one, with full manual control for those who want it. It is being designed to process everything on your device, with no ads.
+Photos have a grain too, in their light and color. Gyeol reads the scene in a photo, offers three fitting corrections, and lets you pick one, with full manual control for those who want it. Everything happens on your device: the app has no permission to use the internet, and there are no ads.
 
-Work has only just begun, so there is nothing to download yet. Android 7+ comes first, then iOS 18+. The pictures on this page are illustrations, not app screenshots.
+Test versions for Android 7+ are on the [releases page](https://github.com/lsk0522/gyeol/releases). Video correction is being built, and iOS 18+ comes after that. The pictures on this page are illustrations, not app screenshots.
 
 </details>
 

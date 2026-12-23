@@ -45,6 +45,7 @@ import io.github.lsk0522.gyeol.core.edit.HueBand
 import io.github.lsk0522.gyeol.core.edit.LookChoice
 import io.github.lsk0522.gyeol.core.edit.PickedColor
 import io.github.lsk0522.gyeol.core.edit.Profile
+import io.github.lsk0522.gyeol.edit.EditTarget
 import io.github.lsk0522.gyeol.edit.EditorSession
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +54,7 @@ import kotlinx.coroutines.withContext
 
 /** The eight colours, and what becomes of the chosen one. */
 @Composable
-internal fun MixPanel(session: EditorSession, state: EditorState) = Padded {
+internal fun MixPanel(session: EditTarget, state: EditorState) = Padded {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 2.dp).selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -78,7 +79,7 @@ internal fun RubRow(state: EditorState) = Column {
 }
 
 @Composable
-private fun Swatch(color: Color, name: String, on: Boolean, onClick: () -> Unit) {
+internal fun Swatch(color: Color, name: String, on: Boolean, onClick: () -> Unit) {
     val touch = rememberTouch()
     val tint = LocalColors.current.tint
     Box(
@@ -158,7 +159,7 @@ private val Both = -100..100
 
 /** Wheels that tint dark, middle and bright places, or everything. */
 @Composable
-internal fun GradePanel(session: EditorSession, state: EditorState) = Padded {
+internal fun GradePanel(session: EditTarget, state: EditorState) = Padded {
     val isWhole = state.zone == GradedZone.ALL
     BarTextScale {
         Segments(

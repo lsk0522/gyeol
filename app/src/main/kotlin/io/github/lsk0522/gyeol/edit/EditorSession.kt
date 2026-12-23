@@ -81,12 +81,15 @@ class EditorSession(
     val takenAt: Long?,
     start: Edits?,
     maxEdge: Int,
-) : RetainObserver {
+) : RetainObserver, EditTarget {
     private val scope: CoroutineScope = MainScope()
+
+    /** What masks and repairs have to find out about the photo. */
+    val places = PlaceWork(this, scope)
 
     var history by mutableStateOf(EditHistory())
         private set
-    val edits: Edits get() = history.current
+    override val edits: Edits get() = history.current
 
     /** Newest first. */
     var versions by mutableStateOf<List<Version>>(emptyList())
@@ -140,12 +143,11 @@ class EditorSession(
         }
     }
 
-    /** Shows [edits] right away. They become a step of their own with [commit]. */
-    fun change(edits: Edits) {
+    override fun change(edits: Edits) {
         history = history.change(edits)
     }
 
-    fun commit() = step { it.commit() }
+    override fun commit() = step { it.commit() }
 
     fun undo() = step { it.undo() }
 
@@ -154,8 +156,7 @@ class EditorSession(
     /** Goes to one of [EditHistory.steps]. */
     fun goTo(step: Int) = step { it.goTo(step) }
 
-    /** Changes and commits in one go, for buttons. */
-    fun apply(edits: Edits) = step { it.commit().change(edits).commit() }
+    override fun apply(edits: Edits) = step { it.commit().change(edits).commit() }
 
     private fun step(change: (EditHistory) -> EditHistory) {
         hasNoLines = false

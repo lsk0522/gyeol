@@ -98,11 +98,13 @@ internal val HueBand.color: Color
     }
 
 @Composable
-fun AdjustSlider(name: String, adjustment: Adjustment, value: Int, onChange: (Int) -> Unit, onDone: () -> Unit) =
-    ValueSlider(
-        name, value, adjustment.range, adjustment.default, adjustment.format(value), onChange, onDone,
-        adjustment.step, trackColors = adjustment.trackColors,
-    )
+fun AdjustSlider(
+    name: String, adjustment: Adjustment, value: Int, onChange: (Int) -> Unit, onDone: () -> Unit,
+    onExplain: (() -> Unit)? = null,
+) = ValueSlider(
+    name, value, adjustment.range, adjustment.default, adjustment.format(value), onChange, onDone,
+    adjustment.step, trackColors = adjustment.trackColors, onExplain = onExplain,
+)
 
 /**
  * One line with a name, a track and a value.
@@ -113,6 +115,7 @@ fun AdjustSlider(name: String, adjustment: Adjustment, value: Int, onChange: (In
  * @param shown [value] as it is written
  * @param origin where the coloured part of the track begins
  * @param onDone called when the finger lifts, and after a change made in one go
+ * @param onExplain called when the name is held
  */
 @Composable
 fun ValueSlider(
@@ -126,6 +129,7 @@ fun ValueSlider(
     step: Int = 1,
     origin: Int = default,
     trackColors: List<Color>? = null,
+    onExplain: (() -> Unit)? = null,
 ) {
     val colors = LocalColors.current
     val haptics = rememberHaptics()
@@ -133,7 +137,9 @@ fun ValueSlider(
     val change by rememberUpdatedState(onChange)
     val done by rememberUpdatedState(onDone)
     val length = range.last - range.first
+    val explain by rememberUpdatedState(onExplain)
     val resetName = stringResource(R.string.edit_reset)
+    val explainName = stringResource(R.string.explain)
     val trackPart = if (hasLargeText()) 1f else TRACK_PART
     val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
 
@@ -155,7 +161,15 @@ fun ValueSlider(
                 done()
                 true
             }
-            customActions = listOf(CustomAccessibilityAction(resetName, ::reset))
+            customActions = listOfNotNull(
+                CustomAccessibilityAction(resetName, ::reset),
+                onExplain?.let {
+                    CustomAccessibilityAction(explainName) {
+                        it()
+                        true
+                    }
+                },
+            )
         }
         .pointerInput(range, default) { detectTapGestures(onDoubleTap = { reset() }) }
         .pointerInput(range, default, trackPart) {
@@ -214,19 +228,31 @@ fun ValueSlider(
         drawCircle(colors.background, radius, Offset(x(value), middle))
         drawCircle(colors.tint, radius - 2.dp.toPx(), Offset(x(value), middle))
     }
+    // Only the name, because a finger may also rest on the track before it moves.
+    val held = Modifier.pointerInput(range, default) {
+        detectTapGestures(
+            onDoubleTap = { reset() },
+            onLongPress = {
+                explain?.let {
+                    haptics.grab()
+                    it()
+                }
+            },
+        )
+    }
     val valueColor = if (value == default) colors.muted else colors.ink
 
     if (hasLargeText()) {
         Column(Modifier.fillMaxWidth().then(touch).padding(vertical = 4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(name, Modifier.weight(1f), size = 16.sp)
+                Text(name, held.weight(1f), size = 16.sp)
                 Text(shown, size = 16.sp, color = valueColor)
             }
             Spacer(track.fillMaxWidth())
         }
     } else {
         Row(Modifier.fillMaxWidth().then(touch), verticalAlignment = Alignment.CenterVertically) {
-            Text(name, Modifier.width(94.dp), size = 16.sp, maxLines = 1)
+            Text(name, held.width(94.dp).padding(vertical = 10.dp), size = 16.sp, maxLines = 1)
             Spacer(track.weight(1f))
             Text(shown, Modifier.width(52.dp), size = 16.sp, color = valueColor, align = TextAlign.End, maxLines = 1)
         }

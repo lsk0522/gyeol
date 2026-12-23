@@ -200,6 +200,9 @@ enum class Adjustment(val id: String, val range: IntRange, val default: Int = 0)
     LENS_BEND("lens_bend", -3000..3000),
     LENS_SHADE("lens_shade", -50_000..50_000),
     LENS_SHADE_FAR("lens_shade_far", -50_000..50_000),
+
+    /** How faint the spots of dust may be that are painted over. */
+    DUST("dust", 0..100),
     ;
 
     companion object {

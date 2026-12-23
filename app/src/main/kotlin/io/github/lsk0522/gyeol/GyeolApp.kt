@@ -4,11 +4,12 @@ import android.app.Application
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
 import io.github.lsk0522.gyeol.ai.Filler
-import io.github.lsk0522.gyeol.ai.Finder
+import io.github.lsk0522.gyeol.ai.ModelFinder
 import io.github.lsk0522.gyeol.ai.Models
 import io.github.lsk0522.gyeol.ai.Restorer
 import io.github.lsk0522.gyeol.auto.AutoTools
 import io.github.lsk0522.gyeol.auto.BatchSaver
+import io.github.lsk0522.gyeol.auto.NewPhotos
 import io.github.lsk0522.gyeol.auto.PhotoReader
 import io.github.lsk0522.gyeol.auto.SavingService
 import io.github.lsk0522.gyeol.auto.SceneModels
@@ -29,10 +30,11 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 
 class GyeolApp : Application() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** One per process: DataStore does not allow two readers of the same file. */
     val settingsStore by lazy {
@@ -49,7 +51,7 @@ class GyeolApp : Application() {
     private val colorFiles by lazy { ColorFileStore(File(filesDir, "colors"), scope) }
     val presets by lazy { PresetStore(File(filesDir, "presets.txt"), colorFiles, scope) }
     private val models by lazy { Models(assets) }
-    private val preparer by lazy { Preparer(Finder(models), Filler(models), Restorer(models)) }
+    private val preparer by lazy { Preparer(ModelFinder(models), Filler(models), Restorer(models)) }
     val photoEngine by lazy { PhotoEngine(resources, colorFiles::cube, preparer) }
     val photoSaver by lazy { PhotoSaver(this, photoEngine) }
     val editorTools by lazy {
@@ -67,6 +69,11 @@ class GyeolApp : Application() {
         )
     }
     val autoTools by lazy { AutoTools(editorTools, PhotoReader(contentResolver, SceneModels(models, assets)), batchSaver) }
+
+    val newPhotos by lazy { NewPhotos(this, autoTools, settingsStore.settings) }
+
+    /** What another app has sent here and nobody has opened yet. */
+    val arrival = MutableStateFlow<Arrival?>(null)
 
     /** Whether the user can see the app right now. */
     var isOnScreen = false

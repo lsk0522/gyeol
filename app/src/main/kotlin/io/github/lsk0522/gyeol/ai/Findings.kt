@@ -8,6 +8,7 @@ import io.github.lsk0522.gyeol.core.edit.Cover
 import io.github.lsk0522.gyeol.core.edit.PeopleReader
 import io.github.lsk0522.gyeol.core.edit.Person
 import io.github.lsk0522.gyeol.core.edit.Picture
+import io.github.lsk0522.gyeol.core.edit.Point
 import io.github.lsk0522.gyeol.core.edit.PlaceReader
 import io.github.lsk0522.gyeol.core.edit.Shape
 import io.github.lsk0522.gyeol.core.edit.Thing
@@ -45,22 +46,39 @@ internal fun Interpreter.look(picture: Picture): List<Face> {
     )
 }
 
-/** Everything the image models can say about any picture. Each answer is null when the model does not run here. */
-class Finder(private val models: Models) {
-    suspend fun depth(picture: Picture): Cover? = models.use("ai/depth.tflite") { model ->
+/** Says what is where in any picture. Each answer is null when that cannot be told here. */
+interface Finder {
+    /** How near each place is, 0 to 1. */
+    suspend fun depth(picture: Picture): Cover?
+
+    /** What the picture is about. */
+    suspend fun subject(picture: Picture): Cover?
+    suspend fun places(picture: Picture): Map<Thing, Cover>?
+
+    /** The thing that [touched] lies on. */
+    suspend fun touched(picture: Picture, touched: Cover): Cover?
+    suspend fun faces(picture: Picture): List<Face>?
+
+    /** People from left to right. */
+    suspend fun people(picture: Picture, faces: List<Face>, depth: Cover?): List<Person>?
+}
+
+/** Asks the image models in the app. */
+class ModelFinder(private val models: Models) : Finder {
+    override suspend fun depth(picture: Picture): Cover? = models.use("ai/depth.tflite") { model ->
         val answer = numbers(DEPTH_EDGE * DEPTH_EDGE)
         model.run(picture.squared(DEPTH_EDGE).toInput(), answer)
         picture.depthOf(Cover(DEPTH_EDGE, DEPTH_EDGE, answer.toFloats()))
     }
 
-    suspend fun subject(picture: Picture): Cover? = models.use("ai/subject.tflite") { model ->
+    override suspend fun subject(picture: Picture): Cover? = models.use("ai/subject.tflite") { model ->
         val answer = numbers(SUBJECT_EDGE * SUBJECT_EDGE)
         model.run(picture.squared(SUBJECT_EDGE).toInput(), answer)
         picture.refined(Cover(SUBJECT_EDGE, SUBJECT_EDGE, answer.toFloats()))
     }
 
     /** What the landscape consists of. Only things that are there are named. */
-    suspend fun places(picture: Picture): Map<Thing, Cover>? = models.use("ai/places.tflite") { model ->
+    override suspend fun places(picture: Picture): Map<Thing, Cover>? = models.use("ai/places.tflite") { model ->
         val small = picture.squared(PLACES_EDGE)
         val input = ByteBuffer.allocateDirect(PLACES_EDGE * PLACES_EDGE * 3)
         for (pixel in small.pixels) {
@@ -74,13 +92,13 @@ class Finder(private val models: Models) {
     }
 
     /** The thing at the places where [touched] is 1. */
-    suspend fun touched(picture: Picture, touched: Cover): Cover? = models.use("ai/touched.tflite") { model ->
+    override suspend fun touched(picture: Picture, touched: Cover): Cover? = models.use("ai/touched.tflite") { model ->
         val answer = numbers(TOUCHED_EDGE * TOUCHED_EDGE)
         model.run(picture.squared(TOUCHED_EDGE).toInput(more = 1) { putFloat(touched.values[it]) }, answer)
         Cover(TOUCHED_EDGE, TOUCHED_EDGE, answer.toFloats())
     }
 
-    suspend fun faces(picture: Picture): List<Face>? = models.use(FACE_MODEL) { model ->
+    override suspend fun faces(picture: Picture): List<Face>? = models.use(FACE_MODEL) { model ->
         // The model knows near faces only, so parts of the photo are looked at too.
         val found = model.look(picture).toMutableList()
         for (edge in listOf(minOf(picture.width, picture.height), maxOf(picture.width, picture.height) * 2 / 5)) {
@@ -104,8 +122,7 @@ class Finder(private val models: Models) {
         return (0..steps).map { (length - edge) * it / steps }
     }
 
-    /** People from left to right. */
-    suspend fun people(picture: Picture, faces: List<Face>, depth: Cover?): List<Person>? {
+    override suspend fun people(picture: Picture, faces: List<Face>, depth: Cover?): List<Person>? {
         val longest = maxOf(picture.width, picture.height)
         val width = (picture.width.toLong() * PEOPLE_GRID / longest).toInt().coerceAtLeast(1)
         val height = (picture.height.toLong() * PEOPLE_GRID / longest).toInt().coerceAtLeast(1)
@@ -167,6 +184,7 @@ class Findings(private val picture: Picture, private val finder: Finder?) {
     private var faces: List<Face>? = null
     private var people: List<Person>? = null
     private var places: Map<Thing, Cover>? = null
+    private var subject: Cover? = null
 
     /** What was already found, or null. Never waits. */
     fun known(shape: Shape): Cover? = covers[shape.question]
@@ -191,15 +209,30 @@ class Findings(private val picture: Picture, private val finder: Finder?) {
 
     private suspend fun theFaces() = faces ?: finder?.faces(picture).orEmpty().also { faces = it }
 
-    private suspend fun thePeople() = people ?: finder?.people(picture, theFaces(), nearness()).orEmpty().also { people = it }
+    private suspend fun thePeople() = people ?: finder?.people(picture, theFaces(), nearness()).orEmpty()
+        .let { all -> all.map { it.filledUp(all - it) } }.also { people = it }
+
+    /** The model for parts of the body leaves holes in what people wear. The one that finds things by a touch does not. */
+    private suspend fun Person.filledUp(others: List<Person>): Person {
+        val touched = finder?.touched(picture, mark(listOf(all.likeliest().first)))?.resized(all.width, all.height) ?: return this
+        for (other in others) for (i in touched.values.indices) touched.values[i] *= 1 - other.all.values[i]
+        return if (touched.agreesWith(all) && touched.values.sum() < 2 * all.values.sum()) with(touched) else this
+    }
+
+    /** Where the most of it is close together, and how much that is. */
+    private fun Cover.likeliest(): Pair<Point, Float> {
+        val even = blurred(maxOf(width, height) / 40f)
+        val best = even.values.indices.maxBy { even.values[it] }
+        return Point.at((best % width + 0.5f) / width, (best / width + 0.5f) / height) to even.values[best]
+    }
 
     private suspend fun thePlaces() = places ?: finder?.places(picture).orEmpty().also { places = it }
 
     private suspend fun look(shape: Shape): Cover? = when (shape) {
         is Shape.Depth -> nearness()
         is Shape.Found -> when (shape.thing) {
-            Thing.SUBJECT -> finder?.subject(picture)
-            Thing.BACKGROUND -> finder?.subject(picture)?.map { 1 - it }
+            Thing.SUBJECT -> subject()
+            Thing.BACKGROUND -> subject()?.map { 1 - it }
             else -> thePlaces()[shape.thing]?.let { picture.refined(it) }
         }
         is Shape.Person -> {
@@ -212,31 +245,50 @@ class Findings(private val picture: Picture, private val finder: Finder?) {
         else -> null
     }
 
+    /**
+     * What the photo is about.
+     *
+     * The model for this knows well where to look but often finds only a piece, so what it points at is touched as well,
+     * and people always count.
+     */
+    private suspend fun subject(): Cover? = subject ?: run {
+        val all = thePeople()
+        val most = all.maxOfOrNull { it.size } ?: 0f
+        // Not those who only pass by in the background.
+        val people = all.filter { it.size > most / 6 }.map { picture.refined(it.all, step = PEOPLE_STEP) }
+            .reduceOrNull { some, one -> some.with(one) { a, b -> maxOf(a, b) } }
+        var seen = finder?.subject(picture)?.map { ((it - 0.25f) / 0.5f).coerceIn(0f, 1f) } ?: return people
+        if (people != null) seen = seen.reachedFrom(people)
+        val (place, strength) = seen.likeliest()
+        val whole = if (people == null && strength > 0.05f) touched(Shape.Touched(listOf(place))) else null
+        listOfNotNull(whole?.takeIf { it.agreesWith(seen) }, people)
+            .fold(seen) { some, one -> some.with(one) { a, b -> maxOf(a, b) } }
+            .also { subject = it }
+    }
+
+    /** Whether most of what was [seen] is in it, and it is not nearly the whole photo. */
+    private fun Cover.agreesWith(seen: Cover): Boolean {
+        val both = values.indices.sumOf { minOf(values[it], seen.values[it]).toDouble() }
+        return both > 0.4 * seen.values.sumOf { it.toDouble() } && values.average() < 0.7
+    }
+
     private suspend fun touched(shape: Shape.Touched): Cover? {
-        val edge = Finder.TOUCHED_EDGE
-        val marked = Cover(edge, edge)
-        fun mark(x: Float, y: Float) {
-            for (row in -MARK..MARK) for (column in -MARK..MARK) {
-                if (row * row + column * column > MARK * MARK) continue
-                val toX = (x * edge).toInt() + column
-                val toY = (y * edge).toInt() + row
-                if (toX in 0 until edge && toY in 0 until edge) marked.values[toY * edge + toX] = 1f
-            }
-        }
-        shape.points.forEach { mark(it.x, it.y) }
+        val edge = ModelFinder.TOUCHED_EDGE
         val from = shape.from
         val to = shape.to
-        if (from == null || to == null) return finder?.touched(picture, marked)?.let { picture.refined(it) }
+        if (from == null || to == null) return finder?.touched(picture, mark(shape.points))?.let { picture.refined(it) }
         // A box says that its middle is the thing, and that nothing beyond it is.
-        for (step in -4..4) {
-            mark((from.x + to.x) / 2 + (to.x - from.x) * step * 0.06f, (from.y + to.y) / 2)
-            mark((from.x + to.x) / 2, (from.y + to.y) / 2 + (to.y - from.y) * step * 0.06f)
+        val middle = (-4..4).flatMap { step ->
+            listOf(
+                Point.at((from.x + to.x) / 2 + (to.x - from.x) * step * 0.06f, (from.y + to.y) / 2),
+                Point.at((from.x + to.x) / 2, (from.y + to.y) / 2 + (to.y - from.y) * step * 0.06f),
+            )
         }
         val left = minOf(from.x, to.x)
         val right = maxOf(from.x, to.x)
         val top = minOf(from.y, to.y)
         val bottom = maxOf(from.y, to.y)
-        val raw = finder?.touched(picture, marked) ?: return null
+        val raw = finder?.touched(picture, mark(shape.points + middle)) ?: return null
         return picture.refined(
             Cover(edge, edge, FloatArray(edge * edge) {
                 val x = (it % edge + 0.5f) / edge
@@ -244,6 +296,19 @@ class Findings(private val picture: Picture, private val finder: Finder?) {
                 if (x in left..right && y in top..bottom) raw.values[it] else 0f
             }),
         )
+    }
+
+    /** Touches at [points], the way the model wants to see them. */
+    private fun mark(points: List<Point>): Cover {
+        val edge = ModelFinder.TOUCHED_EDGE
+        val marked = Cover(edge, edge)
+        for (point in points) for (row in -MARK..MARK) for (column in -MARK..MARK) {
+            if (row * row + column * column > MARK * MARK) continue
+            val x = (point.x * edge).toInt() + column
+            val y = (point.y * edge).toInt() + row
+            if (x in 0 until edge && y in 0 until edge) marked.values[y * edge + x] = 1f
+        }
+        return marked
     }
 
     private companion object {

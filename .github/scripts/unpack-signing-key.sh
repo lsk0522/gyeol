@@ -8,7 +8,7 @@ if [ -z "${SIGNING_KEY:-}" ]; then
 fi
 
 # Says what is wrong without showing any of the value.
-if ! [[ "$SIGNING_KEY" =~ ^[A-Za-z0-9]+:[A-Za-z0-9+/]{1000,}=*$ ]]; then
+if [ "${#SIGNING_KEY}" -lt 1000 ] || ! [[ "$SIGNING_KEY" =~ ^[A-Za-z0-9]+:[A-Za-z0-9+/]+=*$ ]]; then
   echo "::error::GYEOL_KEY does not look like what tools/make-signing-key.cmd copies. Paste it again."
   exit 1
 fi

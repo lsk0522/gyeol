@@ -13,11 +13,14 @@ if gh release view "$tag" > /dev/null 2>&1; then
 fi
 
 # An APK with a debug signature could never be updated by a later release.
-"$tools/apksigner" verify --print-certs "$apk" | grep -q "CN=Gyeol"
+"$tools/apksigner" verify --print-certs "$apk" | grep "CN=Gyeol"
+
+notes=(--generate-notes)
+if [ -f "release-notes/$version.md" ]; then notes=(--notes-file "release-notes/$version.md"); fi
 
 mv "$apk" "Gyeol-$version.apk"
 gh release create "$tag" "Gyeol-$version.apk" \
   --target "$GITHUB_SHA" \
   --title "Gyeol $version" \
-  --notes-file "release-notes/$version.md" \
+  "${notes[@]}" \
   --prerelease

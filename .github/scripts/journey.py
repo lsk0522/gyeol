@@ -17,7 +17,7 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageStat
 
 APP = "io.github.lsk0522.gyeol"
 PHOTO = "/sdcard/Pictures/gyeol-journey.jpg"
@@ -43,6 +43,9 @@ class Words:
     def __init__(self, folder):
         tree = ET.parse(ROOT / f"app/src/main/res/{folder}/strings.xml")
         self.all = {s.get("name"): "".join(s.itertext()) for s in tree.getroot().iter("string")}
+        # The form for many. The number in it fits any.
+        for many in tree.getroot().iter("plurals"):
+            self.all[many.get("name")] = "".join(many.find("item[@quantity='other']").itertext())
 
     def __getitem__(self, name):
         text = self.all[name].replace("\\n", "\n").replace("\\'", "'").replace("%%", "%")
@@ -184,14 +187,15 @@ def saved():
     return dict(re.findall(r"_id=(\d+), _data=(\S*_Gyeol\S*)", rows))
 
 
-def wait_for_new(before):
-    end = time.time() + 90
+def wait_for_new(before, count=1):
+    """The places of [count] photos that were not there before, or of the only one."""
+    end = time.time() + 90 * count
     while time.time() < end:
-        new = {key: path for key, path in saved().items() if key not in before}
-        if new:
-            return next(iter(new.values()))
+        new = [path for key, path in saved().items() if key not in before]
+        if len(new) >= count:
+            return new if count > 1 else new[0]
         time.sleep(1)
-    sys.exit("Nothing new came into the gallery")
+    sys.exit(f"Less than {count} new photos came into the gallery")
 
 
 def picture(path):
@@ -425,6 +429,31 @@ def journey(language, folder, dark):
         "--eu", "android.intent.extra.STREAM", f"{IMAGES}/{sent}", "-n", f"{APP}/.MainActivity")
     phone.find(words["auto_compare"], seconds=120)
     phone.shoot("shared")
+
+    # The same filter for every photo at once.
+    adb("am", "force-stop", APP)
+    phone.open()
+    phone.tap(words["tab_photo"], last=True)
+    phone.tap(words["select"])
+    phone.tap(words["select_all"])
+    phone.shoot("selected")
+    before = saved()
+    phone.tap(words["select_go"])
+    phone.find(words["batch_save"], seconds=180)
+    phone.tap(words["batch_same"])
+    phone.scroll_to(words["filter_strong_mono"])
+    phone.tap(words["filter_strong_mono"])
+    time.sleep(6)
+    phone.shoot("same_for_all")
+    phone.tap(words["batch_save"])
+    phone.find(words["batch_saved"], seconds=300)
+    phone.shoot("all_saved")
+    all_gray = [picture(path) for path in wait_for_new(before, count=len(before) + 1)]
+    for gray in all_gray:
+        red, green, blue = ImageStat.Stat(gray).mean
+        if gray.size != SIZE or max(red, green, blue) - min(red, green, blue) > 3:
+            sys.exit(f"A black and white photo came out with {gray.size} and {red:.0f}, {green:.0f}, {blue:.0f}")
+    print(f"{phone.name}: the same filter on {len(all_gray)} photos")
     phone.check_health()
     for key in saved():
         adb("content", "delete", "--uri", f"{IMAGES}/{key}")

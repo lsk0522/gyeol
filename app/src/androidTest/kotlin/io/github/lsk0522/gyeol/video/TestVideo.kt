@@ -7,6 +7,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.os.Build
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -18,7 +19,7 @@ import kotlin.math.sin
 private const val RATE = 48_000
 
 /** How much later than it should Android's own encoder puts the sound, in samples. Nothing in the file says so. */
-private const val ENCODER_DELAY = 1600
+private val EncoderDelay = if (Build.VERSION.SDK_INT < 29) 2048 else 1600
 
 /** One frame of a video as numbers: its time in microseconds and the average colour of the middle. */
 class SeenFrame(val time: Long, val color: Int) {
@@ -78,7 +79,7 @@ object TestVideo {
             val count = minOf(buffer.remaining() / 2, 1024, total - done)
             val time = done * 1_000_000L / RATE
             repeat(count) {
-                val at = (done + it + ENCODER_DELAY).toDouble() / RATE
+                val at = (done + it + EncoderDelay).toDouble() / RATE
                 buffer.putShort((loudness(at) * sin(2 * PI * 1000 * at) * 32767).roundToInt().toShort())
             }
             done += count

@@ -72,6 +72,7 @@ class VideoPreview(
     override fun prepare(): PhotoRenderer {
         val made = FrameDrawer(resources, colorFiles).also { drawer = it }
         texture = IntArray(1).also { GLES30.glGenTextures(1, it, 0) }[0]
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + FrameDrawer.DECODER_SLOT)
         GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
         for (side in intArrayOf(GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_TEXTURE_WRAP_T)) {
             GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, side, GLES30.GL_CLAMP_TO_EDGE)
@@ -96,6 +97,8 @@ class VideoPreview(
     private fun take() {
         val frames = frames ?: return
         val drawer = drawer ?: return
+        // This also binds it.
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + FrameDrawer.DECODER_SLOT)
         frames.updateTexImage()
         val sourceTime = timeOf(frames.timestamp) ?: return
         val edits = edits

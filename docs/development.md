@@ -33,6 +33,17 @@ JDK 17 이상과 Android SDK가 필요하다.
 
 AI 모델 두 개는 `app/src/main/assets/scene`에 들어 있고 LiteRT로 폰 안에서만 돌린다. 장면 여덟 가지를 가르는 `subjects.bin`은 `tools/scene-head`로 다시 만든다.
 
+## 영상 보정
+
+- 계산은 `core/video`에 있습니다. `VideoEdits`가 영상 한 편의 모든 편집을 담습니다: 원본 파일(`Source`), 조각(`Clip`), 조각마다 사진과 같은 `Edits`, 키프레임, 속도, 소리. 앱은 이 값을 바꾸기만 하고 원본 파일은 읽기만 합니다.
+- 화면과 저장은 같은 길을 지납니다. `FrameDrawer`가 프레임 하나를 받아 사진과 같은 `PhotoRenderer`로 그립니다. 재생할 때는 `VideoPreview`가, 저장할 때는 `FrameEffect`가 이것을 부릅니다. 소리도 재생과 저장이 같은 `SoundShaper`를 씁니다.
+- 재생, 디코딩, 인코딩, 파일 쓰기는 Media3(ExoPlayer와 Transformer)가 합니다. Media3가 넣는 네트워크 권한은 매니페스트에서 뺍니다.
+- 깜빡임을 막는 방법: 장면 안에서는 값이 하나이거나 천천히만 바뀝니다. 안개 색처럼 프레임마다 재는 값은 앞 프레임과 섞고, 그레인은 시간에서 계산해 두 번 저장해도 같습니다.
+- 자동 보정: `SceneFinder`가 장면이 바뀌는 곳을 찾고, 장면마다 가운데 프레임을 사진처럼 읽습니다. 밝기가 많이 달라지는 장면에는 키프레임을 넣습니다.
+- 저장은 `VideoSaver`와 포그라운드 서비스 `VideoSavingService`가 하며, 앱을 떠나도 계속됩니다.
+- 기기 테스트는 영상을 직접 만들어 씁니다(`TestVideo`). 번쩍임과 삐 소리가 같은 때에 나는 영상으로 소리 밀림을, 멈춘 장면으로 깜빡임을 잽니다. 안드로이드의 기본 AAC 인코더는 소리를 1600샘플(안드로이드 9까지는 2048샘플) 늦게 내보내는데 그 말을 해 주지 않아서, `EncoderFactory`가 그만큼 당깁니다.
+- 드라이버 문제: 에뮬레이터의 안드로이드 7에서는 여러 단계로 만든 `glTexStorage2D` 텍스처에 그릴 수 없습니다. `glTexImage2D`로 만들고 `glGenerateMipmap`을 부릅니다.
+
 ## 자동 빌드
 
 코드를 올릴 때마다 GitHub Actions가 비밀 정보 검사, 테스트, APK 빌드, 안드로이드 7과 16 에뮬레이터 실행을 한다. APK와 화면 그림은 각 실행의 Artifacts에 있다.

@@ -35,6 +35,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 import org.junit.runner.RunWith
 
 /** From the gallery to a saved video, by touching the real app. */
@@ -66,6 +68,15 @@ class VideoFlowTest {
         rule.onAllNodes(video).onFirst().performClick()
     }
 
+    /** Shows what was on the screen when something went wrong. */
+    @get:Rule
+    val watcher = object : TestWatcher() {
+        override fun failed(e: Throwable, description: Description) {
+            shell("mkdir -p $SCREENS")
+            shell("screencap -p $SCREENS/failed_${description.methodName}.png")
+        }
+    }
+
     @After
     fun tidyUp() = added.forEach { app.contentResolver.delete(it, null, null) }
 
@@ -95,9 +106,9 @@ class VideoFlowTest {
         slide(R.string.adjust_exposure, 150f)
         val brighter = screen("video_6_brighter")
         assertTrue("From ${brightness(before)} to ${brightness(brighter)}", brightness(brighter) > brightness(before) + 15)
-        assertEquals(150, draft().clips[0].edits[Adjustment.EXPOSURE])
+        rule.waitUntil(TIMEOUT) { draft().clips[0].edits[Adjustment.EXPOSURE] == 150 }
         tap(R.string.video_look_everywhere)
-        assertEquals(150, draft().clips[1].edits[Adjustment.EXPOSURE])
+        rule.waitUntil(TIMEOUT) { draft().clips[1].edits[Adjustment.EXPOSURE] == 150 }
 
         // The line moves on by itself, over the cut and to the end.
         seek(0f)

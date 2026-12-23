@@ -1,4 +1,4 @@
-@file:OptIn(UnstableApi::class)
+@file:OptIn(UnstableApi::class, ExperimentalApi::class)
 
 package io.github.lsk0522.gyeol.video
 
@@ -15,6 +15,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.SpeedParameters
 import androidx.media3.common.audio.SpeedProvider
+import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.container.Mp4LocationData
 import androidx.media3.container.Mp4TimestampData
@@ -147,7 +148,7 @@ class VideoExporter(
         return Transformer.Builder(context)
             .setVideoMimeType(options.format.mimeType)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
-            .setEncoderFactory(encoders)
+            .setEncoderFactory(EncoderFactory(context, encoders))
             .setMuxerFactory(muxer)
             .build()
     }

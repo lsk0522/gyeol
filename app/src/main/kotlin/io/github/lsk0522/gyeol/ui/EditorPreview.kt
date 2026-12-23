@@ -132,7 +132,10 @@ private fun Problem(message: Int, action: @Composable () -> Unit = {}) {
 @Composable
 private fun QuickPhoto(session: EditorSession, surroundings: Color) {
     val resolver = LocalContext.current.contentResolver
-    val quick by produceState<Bitmap?>(null, session.uri) { value = resolver.loadPhoto(session.uri, QUICK_EDGE) }
+    val photo = session.photo
+    val quick by produceState(photo?.bitmap, session.uri, photo) {
+        if (value == null) value = resolver.loadPhoto(session.uri, QUICK_EDGE)
+    }
     val opening = stringResource(R.string.edit_opening)
     Box(Modifier.fillMaxSize().background(surroundings).semantics { contentDescription = opening }) {
         // A cropped photo would jump, so that one waits.
@@ -144,7 +147,12 @@ private fun QuickPhoto(session: EditorSession, surroundings: Color) {
 
 /** What [preview] draws, with a stand-in until it does. */
 @Composable
-internal fun PreviewSurface(session: EditorSession, preview: Preview, surroundings: Color) {
+internal fun PreviewSurface(session: EditorSession, preview: Preview, surroundings: Color) =
+    PreviewSurface(preview) { QuickPhoto(session, surroundings) }
+
+/** @param standIn what is seen until there is something to draw */
+@Composable
+internal fun PreviewSurface(preview: Preview, standIn: @Composable () -> Unit) {
     AndroidEmbeddedExternalSurface(Modifier.fillMaxSize()) {
         onSurface { surface, startWidth, startHeight ->
             preview.attach(surface, startWidth, startHeight)
@@ -152,7 +160,7 @@ internal fun PreviewSurface(session: EditorSession, preview: Preview, surroundin
             surface.onDestroyed { preview.detach(surface) }
         }
     }
-    if (!preview.isReady.collectAsState().value) QuickPhoto(session, surroundings)
+    if (!preview.isReady.collectAsState().value) standIn()
 }
 
 /** Red, green and blue as the renderer takes them. */

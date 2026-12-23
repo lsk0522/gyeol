@@ -2,9 +2,11 @@
 # Runs the tests on the connected device and writes any failure into the log, where it can be read without a download.
 set -uo pipefail
 
-# The tests take about a minute. When they stand still, this says where before giving up.
+# When the tests stand still, this says where before giving up.
+stuck="$(mktemp -u)"
 report_standstill() {
-  sleep 360 || return # Stopped, because the tests are done.
+  sleep 720 || return # Stopped, because the tests are done.
+  touch "$stuck"
   echo "The tests stand still. Last ones to start:"
   adb logcat -d -s TestRunner:I | grep -E 'started|finished' | tail -n 4
   adb root; adb wait-for-device
@@ -24,6 +26,19 @@ mkdir -p app/build/outputs/device
 adb pull /data/local/tmp/gyeol-screens app/build/outputs/device/ || true
 echo "What the app noticed:"
 adb logcat -d -s Gyeol:W AndroidRuntime:E | grep -v $'\tat ' | tail -n 60
+# Gradle also calls it a success when the connection broke before any test ran.
+count() { grep -ohE '<testcase ' -r "$1" --include '*.xml' 2>/dev/null | wc -l; }
+ran="$(count app/build/outputs/androidTest-results)"
+api="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+# Some tests are only meant for newer Androids.
+meant="$(cat $(find app/src/androidTest -name '*.kt') | awk -v api="$api" '
+  /@SdkSuppress\(minSdkVersion = [0-9]+\)/ { least = $0; gsub(/[^0-9]/, "", least); if (least + 0 > api + 0) newer++ }
+  /^ *@Test/ { all++ }
+  END { print all - newer }')"
+echo "Ran $ran of $meant tests"
+if [ -e "$stuck" ] || [ -z "$api" ] || [ "$ran" -lt "$meant" ]; then status=1; fi
 [ $status = 0 ] && exit 0
+echo "What crashed, also in Android itself:"
+adb logcat -d -b crash | tail -n 80 | cut -c1-240
 find app/build/outputs/androidTest-results -name '*.xml' -exec grep -B 1 -A 12 -h -E '<(failure|error)' {} + | cut -c1-400
 exit $status

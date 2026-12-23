@@ -153,8 +153,10 @@ class FrameDrawer(resources: Resources, colorFiles: (String) -> ColorCube?) {
         init {
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, id)
-            val levels = if (hasLevels) 32 - Integer.numberOfLeadingZeros(maxOf(width, height)) else 1
-            GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, levels, GLES30.GL_RGBA8, width, height)
+            // Room for the levels comes with glGenerateMipmap. Older drivers cannot draw to a texture that got it before.
+            GLES30.glTexImage2D(
+                GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, width, height, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null,
+            )
             for (side in intArrayOf(GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_TEXTURE_WRAP_T)) {
                 GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, side, GLES30.GL_CLAMP_TO_EDGE)
             }
@@ -165,6 +167,8 @@ class FrameDrawer(resources: Resources, colorFiles: (String) -> ColorCube?) {
             GLES30.glFramebufferTexture2D(
                 GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, id, 0,
             )
+            val status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+            if (status != GLES30.GL_FRAMEBUFFER_COMPLETE) throw GlException("No room for a frame: 0x${status.toString(16)}")
             checkGl("make room for a frame")
         }
 

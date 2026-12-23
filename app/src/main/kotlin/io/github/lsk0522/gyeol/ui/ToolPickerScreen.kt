@@ -45,7 +45,7 @@ internal fun ToolPickerScreen(tools: ToolList, onBack: () -> Unit, update: ((Too
             }
         }
         var found = false
-        ToolGroup.entries.forEach { group ->
+        ToolGroup.OfPhotos.forEach { group ->
             val rows = group.panels.flatMap { panel -> panel.adjustments.filter { it in Choices }.map { panel to it } }
                 .filter { (panel, tool) ->
                     query.isEmpty() || tool.fullName().contains(query, ignoreCase = true) ||

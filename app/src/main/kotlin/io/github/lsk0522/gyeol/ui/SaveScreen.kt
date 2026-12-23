@@ -235,7 +235,7 @@ private fun Result(session: PhotoSession, options: SaveOptions) {
 }
 
 @Composable
-private fun <T> Choice(
+internal fun <T> Choice(
     title: Int, options: List<T>, selected: T, name: @Composable (T) -> String, enabled: Boolean, onSelect: (T) -> Unit,
 ) {
     val segments = @Composable { Segments(options, selected, name) { if (enabled && it != selected) onSelect(it) } }
@@ -281,7 +281,7 @@ internal fun Progress(part: Float) {
     }
 }
 
-private fun Context.share(uri: Uri, mimeType: String) {
+internal fun Context.share(uri: Uri, mimeType: String) {
     val send = Intent(Intent.ACTION_SEND)
         .setType(mimeType)
         .putExtra(Intent.EXTRA_STREAM, uri)

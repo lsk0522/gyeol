@@ -41,8 +41,6 @@ private val UpcomingTools = listOf(
     Tool(R.string.tool_erase, R.drawable.ic_eraser),
     Tool(R.string.tool_portrait, R.drawable.ic_user_focus),
     Tool(R.string.tool_blur, R.drawable.ic_aperture),
-    Tool(R.string.tool_trim, R.drawable.ic_scissors),
-    Tool(R.string.tool_speed, R.drawable.ic_speedometer),
     Tool(R.string.tool_stabilize, R.drawable.ic_vibrate),
 )
 

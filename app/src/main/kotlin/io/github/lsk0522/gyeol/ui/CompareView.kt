@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,22 +51,43 @@ private val HandleSize = 36.dp
 /** The photo before on the left and after on the right, with a line between them that follows the finger. */
 @Composable
 internal fun CompareView(comparison: Comparison, modifier: Modifier = Modifier) {
-    val haptics = rememberHaptics()
     var split by rememberSaveable { mutableFloatStateOf(0.5f) }
     val before = remember(comparison.before) { comparison.before.asImageBitmap() }
     val after = remember(comparison.after) { comparison.after.asImageBitmap() }
+    SplitView(IntSize(after.width, after.height), split, { split = it }, modifier) {
+        Canvas(Modifier.fillMaxSize()) {
+            val x = size.width * split
+            val whole = IntSize(size.width.roundToInt(), size.height.roundToInt())
+            clipRect(right = x) { drawImage(before, dstSize = whole, filterQuality = FilterQuality.Medium) }
+            clipRect(left = x) { drawImage(after, dstSize = whole, filterQuality = FilterQuality.Medium) }
+        }
+    }
+}
+
+/**
+ * Something of the shape [size], as large as fits, with a line across it that a finger can move.
+ *
+ * @param split where the line is, from 0 on the left to 1
+ */
+@Composable
+internal fun SplitView(
+    size: IntSize, split: Float, onSplit: (Float) -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit,
+) {
+    val haptics = rememberHaptics()
     val name = stringResource(R.string.auto_compare)
+    val now by rememberUpdatedState(split)
+    val change by rememberUpdatedState(onSplit)
     fun move(to: Float) {
         val next = to.coerceIn(0f, 1f)
-        if (next == split) return
+        if (next == now) return
         // The middle and both ends can be felt.
-        if (next == 0f || next == 1f || (split < 0.5f) != (next < 0.5f)) haptics.tick()
-        split = next
+        if (next == 0f || next == 1f || (now < 0.5f) != (next < 0.5f)) haptics.tick()
+        change(next)
     }
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val scale = minOf(maxWidth / after.width, maxHeight / after.height)
-        val width = scale * after.width
-        val height = scale * after.height
+        val scale = minOf(maxWidth / size.width, maxHeight / size.height)
+        val width = scale * size.width
+        val height = scale * size.height
         Box(
             Modifier
                 .size(width, height)
@@ -84,22 +106,19 @@ internal fun CompareView(comparison: Comparison, modifier: Modifier = Modifier) 
                             ?: return@awaitEachGesture
                         haptics.grab()
                         // The line stays the same distance from the finger, so it never jumps under it.
-                        val apart = split * size.width - start.position.x
+                        val apart = now * this.size.width - start.position.x
                         horizontalDrag(start.id) {
-                            move((it.position.x + apart) / size.width)
+                            move((it.position.x + apart) / this.size.width)
                             it.consume()
                         }
                         haptics.drop()
                     }
                 },
         ) {
+            content()
             Canvas(Modifier.fillMaxSize()) {
-                val x = size.width * split
-                val whole = IntSize(size.width.roundToInt(), size.height.roundToInt())
-                clipRect(right = x) { drawImage(before, dstSize = whole, filterQuality = FilterQuality.Medium) }
-                clipRect(left = x) { drawImage(after, dstSize = whole, filterQuality = FilterQuality.Medium) }
                 val line = 1.5.dp.toPx()
-                drawRect(Color.White, Offset(x - line / 2, 0f), Size(line, size.height))
+                drawRect(Color.White, Offset(this.size.width * split - line / 2, 0f), Size(line, this.size.height))
             }
             Caption(stringResource(R.string.auto_before), Modifier.align(Alignment.BottomStart)) { split * 4 }
             Caption(stringResource(R.string.auto_after), Modifier.align(Alignment.BottomEnd)) { (1 - split) * 4 }

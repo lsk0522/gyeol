@@ -121,9 +121,8 @@ class VideoPreview(
         due.remove(dueAt) ?: due.keys.minByOrNull { abs(it - dueAt) }?.let(due::remove)
 
     /** Uses other edits from now on. The frame that is shown gets them at once. */
-    fun update(edits: VideoEdits, split: Float? = this.split) {
-        if (edits == this.edits && split == this.split) return
-        this.split = split
+    fun update(edits: VideoEdits) {
+        if (edits == this.edits) return
         onThread {
             val before = this.edits
             this.edits = edits
@@ -139,6 +138,13 @@ class VideoPreview(
             } ?: return@onThread
             redraw()
         }
+    }
+
+    /** Shows the original up to [at], from 0 on the left to 1. Null shows only the result. */
+    fun splitAt(at: Float?) {
+        if (at == split) return
+        split = at
+        onThread(::redraw)
     }
 
     /** The unedited frame that is shown, with its longer side at most [edge]. Waits for the first one. */

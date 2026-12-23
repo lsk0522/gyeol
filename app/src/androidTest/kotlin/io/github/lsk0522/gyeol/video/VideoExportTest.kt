@@ -70,7 +70,7 @@ class VideoExportTest {
     private fun assertInStep(file: File, times: Int) {
         val seen = flashes(file)
         val heard = beeps(file)
-        Log.i("Gyeol", "Flashes $seen, beeps $heard")
+        Log.i("Gyeol", "Flashes $seen, beeps $heard, in the original ${beeps(File(folder, "in.mp4"))}")
         assertEquals("Flashes $seen and beeps $heard", times, seen.size)
         assertEquals("Flashes $seen and beeps $heard", times, heard.size)
         seen.zip(heard).forEach { (flash, beep) ->
@@ -105,7 +105,8 @@ class VideoExportTest {
         // Each piece but the very first one begins a third of a second before a flash.
         val result = export(edits)
         val frames = TestVideo.frames(result)
-        assertEquals(edits.length / 1000.0, frames.last().time / 1000.0, 80.0)
+        // The sound of a file goes on a little after its last frame.
+        assertEquals(edits.length / 1000.0, frames.last().time / 1000.0, 150.0)
         val expected = edits.clips.indices.filter { edits.clips[it].from > 0 }
             .map { (edits.starts[it] + 333_000L * 100 / edits.clips[it].speed) / 1000 }
         val seen = flashes(result)
@@ -156,8 +157,9 @@ class VideoExportTest {
         val result = export(VideoEdits(source), ExportOptions(size = VideoSize.HD, rate = VideoRate.FILM))
         val made = open(result)
         assertEquals(360 to 640, made.width to made.height)
-        assertEquals(24f, made.frameRate, 3f)
-        val color = TestVideo.frames(result)[10].color
+        val frames = TestVideo.frames(result)
+        assertEquals(24.0, frames.size.toDouble(), 2.0)
+        val color = frames[10].color
         assertTrue("Red became ${Integer.toHexString(color)}", Color.red(color) > 160 && Color.green(color) < 80)
     }
 
@@ -171,7 +173,7 @@ class VideoExportTest {
         val result = export(edits)
         val made = open(result)
         assertEquals(240 to 320, made.width to made.height)
-        assertEquals(6_000_000.0, made.length.toDouble(), 80_000.0)
+        assertEquals(edits.length.toDouble(), made.length.toDouble(), 80_000.0)
         val heard = beeps(result)
         Log.i("Gyeol", "Beeps $heard")
         assertEquals("$heard", 3, heard.size)

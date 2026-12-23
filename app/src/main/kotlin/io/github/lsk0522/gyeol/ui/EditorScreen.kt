@@ -159,9 +159,10 @@ internal fun StepKey(@DrawableRes icon: Int, @StringRes name: Int, enabled: Bool
 
 /** The panels of a group, next to the way back to how it was. */
 @Composable
-internal fun PanelTabs(session: EditorSession, state: EditorState, onPickTools: () -> Unit) {
+internal fun PanelTabs(
+    session: EditorSession, state: EditorState, reset: @Composable () -> Unit = { ResetKey(session, state) }, onPickTools: () -> Unit,
+) {
     val colors = LocalColors.current
-    val edits = session.edits
     BarTextScale {
         var width by remember { mutableIntStateOf(0) }
         Row(
@@ -192,16 +193,21 @@ internal fun PanelTabs(session: EditorSession, state: EditorState, onPickTools: 
                     )
                 }
                 Panel.MINE -> TextKey(stringResource(R.string.tools_pick), onPickTools, Modifier.padding(start = 8.dp))
-                else -> {
-                    val reset = state.panel.reset(edits)
-                    TextKey(
-                        stringResource(R.string.edit_reset), { session.apply(reset) },
-                        Modifier.padding(start = 8.dp), enabled = session.photo != null && reset != edits,
-                    )
-                }
+                else -> reset()
             }
         }
     }
+}
+
+/** Takes everything back that the open panel did. */
+@Composable
+private fun ResetKey(session: EditorSession, state: EditorState) {
+    val edits = session.edits
+    val reset = state.panel.reset(edits)
+    TextKey(
+        stringResource(R.string.edit_reset), { session.apply(reset) },
+        Modifier.padding(start = 8.dp), enabled = session.photo != null && reset != edits,
+    )
 }
 
 /** Follows the finger to the sides when there is more than fits. */
@@ -285,6 +291,8 @@ internal fun PanelContent(
         Panel.LENS -> LensPanel(session)
         Panel.LIGHT, Panel.TEXTURE, Panel.VIGNETTE, Panel.GRAIN, Panel.SHARPEN, Panel.NOISE,
         -> Padded { panel.adjustments.forEach { EditSlider(session, it) } }
+        // The video editor has these itself.
+        Panel.TRIM, Panel.SPEED, Panel.ORDER, Panel.SOUND -> Unit
     }
 }
 
@@ -327,7 +335,9 @@ private fun BalanceRow(session: EditorSession, photo: EditablePhoto, state: Edit
 }
 
 @Composable
-internal fun GroupBar(selected: ToolGroup, onSelect: (ToolGroup) -> Unit) {
+internal fun GroupBar(
+    selected: ToolGroup, onSelect: (ToolGroup) -> Unit, groups: List<ToolGroup> = ToolGroup.OfPhotos,
+) {
     val colors = LocalColors.current
     BarTextScale {
         Row(
@@ -339,7 +349,7 @@ internal fun GroupBar(selected: ToolGroup, onSelect: (ToolGroup) -> Unit) {
                 .padding(horizontal = 2.dp)
                 .selectableGroup(),
         ) {
-            ToolGroup.entries.forEach { group ->
+            groups.forEach { group ->
                 val on = group == selected
                 val enabled = group.panels.isNotEmpty()
                 val touch = rememberTouch()

@@ -111,7 +111,7 @@ abstract class Screenshots(private val name: String, private val qualifiers: Str
     @Composable
     protected fun App() {
         GyeolTheme(settings.themeMode.isDark("night" in qualifiers.split("-"))) {
-            GyeolRoot(settings, app.library, thumbnails, tools) { change -> settings = change(settings) }
+            GyeolRoot(settings, app.library, thumbnails, tools, app.videoTools) { change -> settings = change(settings) }
         }
     }
 

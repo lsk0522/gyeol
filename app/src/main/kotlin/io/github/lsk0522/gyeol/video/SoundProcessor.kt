@@ -1,11 +1,15 @@
+@file:OptIn(UnstableApi::class)
+
 package io.github.lsk0522.gyeol.video
 
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Timeline
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.audio.AudioProcessor.StreamMetadata
 import androidx.media3.common.audio.AudioProcessor.UnhandledAudioFormatException
 import androidx.media3.common.audio.BaseAudioProcessor
+import androidx.media3.common.util.UnstableApi
 import io.github.lsk0522.gyeol.core.video.Loudness
 import io.github.lsk0522.gyeol.core.video.Run
 import io.github.lsk0522.gyeol.core.video.SECOND

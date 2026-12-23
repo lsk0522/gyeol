@@ -52,6 +52,12 @@ internal enum class Panel(@StringRes val label: Int, val adjustments: List<Adjus
     CROP(R.string.panel_crop),
     WARP(R.string.panel_perspective, values(Adjustment.WARP_VERTICAL..Adjustment.WARP_FILL)),
     LENS(R.string.panel_lens, values(Adjustment.ABERRATION..Adjustment.DEFRINGE_GREEN_RANGE)),
+
+    // Only for videos.
+    TRIM(R.string.panel_trim),
+    SPEED(R.string.panel_speed),
+    ORDER(R.string.panel_order),
+    SOUND(R.string.panel_sound),
     ;
 
     fun reset(edits: Edits): Edits = when (this) {
@@ -92,6 +98,17 @@ internal enum class ToolGroup(
     CROP(R.string.group_crop, R.drawable.ic_crop, R.drawable.ic_crop_fill, Panel.CROP, Panel.WARP, Panel.LENS),
     MASK(R.string.group_mask, R.drawable.ic_selection_plus, R.drawable.ic_selection_plus),
     ERASE(R.string.group_erase, R.drawable.ic_eraser, R.drawable.ic_eraser),
+    TIME(R.string.group_time, R.drawable.ic_timer, R.drawable.ic_timer_fill, Panel.TRIM, Panel.SPEED, Panel.ORDER),
+    SOUND(R.string.group_sound, R.drawable.ic_speaker_high, R.drawable.ic_speaker_high_fill, Panel.SOUND),
+    ;
+
+    companion object {
+        /** The tools for a photo, in their order. */
+        val OfPhotos = entries - TIME - SOUND
+
+        /** The tools for a video. */
+        val OfVideos = listOf(COLLECTION, TIME, LIGHT, COLOR, EFFECT, DETAIL, CROP, SOUND)
+    }
 }
 
 /** What touching the photo picks. */

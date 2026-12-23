@@ -17,6 +17,9 @@ import kotlin.math.sin
 
 private const val RATE = 48_000
 
+/** How much later than it should Android's own encoder puts the sound, in samples. Nothing in the file says so. */
+private const val ENCODER_DELAY = 1600
+
 /** One frame of a video as numbers: its time in microseconds and the average colour of the middle. */
 class SeenFrame(val time: Long, val color: Int) {
     val brightness: Int get() = (Color.red(color) * 3 + Color.green(color) * 6 + Color.blue(color)) / 10
@@ -69,18 +72,23 @@ object TestVideo {
         }
         val total = (seconds * RATE).toInt()
         var done = 0
-        return encode(format) { codec, input ->
+        val pieces = encode(format) { codec, input ->
             if (done == total) return@encode null
             val buffer = codec.getInputBuffer(input)!!.order(ByteOrder.nativeOrder())
             val count = minOf(buffer.remaining() / 2, 1024, total - done)
             val time = done * 1_000_000L / RATE
             repeat(count) {
-                val at = (done + it).toDouble() / RATE
+                val at = (done + it + ENCODER_DELAY).toDouble() / RATE
                 buffer.putShort((loudness(at) * sin(2 * PI * 1000 * at) * 32767).roundToInt().toShort())
             }
             done += count
             count * 2 to time
+        }.pieces
+        // Android 7 gives the setup data in a much larger buffer, which its own muxer cannot take. This is the same data.
+        val written = MediaFormat.createAudioFormat("audio/mp4a-latm", RATE, 1).apply {
+            setByteBuffer("csd-0", ByteBuffer.wrap(byteArrayOf(0x11, 0x88.toByte())))
         }
+        return Encoded(written, pieces)
     }
 
     /** @param feed fills an input buffer and returns its size and time, or null at the end */

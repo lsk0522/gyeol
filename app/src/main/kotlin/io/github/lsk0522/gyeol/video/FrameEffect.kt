@@ -1,10 +1,14 @@
+@file:OptIn(UnstableApi::class)
+
 package io.github.lsk0522.gyeol.video
 
 import android.content.Context
 import android.content.res.Resources
 import android.opengl.GLES30
+import androidx.annotation.OptIn
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.Size
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram

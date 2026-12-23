@@ -182,7 +182,7 @@ class AppFlowTest {
         search.performTextInput(text(R.string.tool_crop))
         // Cropping is one of the expert tools, so that tab is found next to the one in the bar.
         rule.onAllNodes(hasText(text(R.string.tab_expert)) and hasClickAction()).assertCountEquals(2)
-        rule.onAllNodesWithText(text(R.string.tool_speed)).assertCountEquals(0)
+        rule.onAllNodesWithText(text(R.string.tool_stabilize)).assertCountEquals(0)
         search.performTextInput("zzz")
         rule.onNode(hasText(text(R.string.menu_no_results))).assertExists()
     }

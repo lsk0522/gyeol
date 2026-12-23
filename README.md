@@ -95,4 +95,4 @@ Work has only just begun, so there is nothing to download yet. Android 7+ comes 
 
 <br>
 
-<p align="center"><sub>이 페이지의 그림은 모두 코드로 그렸어요. 글자는 <a href="https://github.com/orioncactus/pretendard">Pretendard</a> (SIL Open Font License 1.1)입니다.</sub></p>
+<p align="center"><sub>made by Sunggwan</sub></p>

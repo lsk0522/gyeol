@@ -36,7 +36,7 @@ jobs:
       - name: Unpack the signing key
         # Empty for pull requests from forks, which then get a debug signature.
         env:
-          SIGNING_KEY: ${{ secrets.GYEOL_SIGNING_KEY }}
+          SIGNING_KEY: ${{ secrets.GYEOL_KEY }}
         run: .github/scripts/unpack-signing-key.sh
       - name: Build the APK
         env:

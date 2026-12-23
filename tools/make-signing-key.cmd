@@ -13,7 +13,7 @@ exit /b
 # The key and its password are never shown on screen or sent anywhere by this script.
 $ErrorActionPreference = 'Stop'
 
-$secretName = 'GYEOL_SIGNING_KEY'
+$secretName = 'GYEOL_KEY'
 $secretPage = 'https://github.com/lsk0522/gyeol/settings/secrets/actions/new'
 $folder = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Gyeol 서명 키'
 $keyFile = Join-Path $folder 'gyeol-release.p12'

@@ -72,21 +72,6 @@ class PhotoEngineTest {
     }
 
     @Test
-    fun temporaryLook() {
-        val small = PhotoEngine(resources, maxPart = 256)
-        val cases = mapOf(
-            "nothing" to Edits(), "exposure" to Edits().with(Adjustment.EXPOSURE, 30),
-            "noise" to Edits().with(Adjustment.NOISE, 50), "sharpen" to Edits().with(Adjustment.SHARPEN, 50),
-            "clarity" to Edits().with(Adjustment.CLARITY, 50),
-        )
-        fun show(b: Bitmap) = java.io.ByteArrayOutputStream().also { b.scale(300, 200).compress(Bitmap.CompressFormat.JPEG, 70, it) }
-            .let { android.util.Base64.encodeToString(it.toByteArray(), android.util.Base64.NO_WRAP) }
-        val noise = cases.getValue("noise")
-        val flat = render(noise, EditablePhoto(flat(90), 64, 64)).getPixel(30, 30)
-        error("FLAT ${Integer.toHexString(flat)} IMG " + listOf(picture, render(noise), render(noise, with = small)).joinToString(" ", transform = ::show) + " END")
-    }
-
-    @Test
     fun partsMeetWithoutASeam() {
         val whole = render(rich)
         val inParts = render(rich, with = PhotoEngine(resources, maxPart = 256))

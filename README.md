@@ -14,7 +14,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/assemble-dark.svg">
-  <img src="docs/readme/assemble-light.svg" alt="G는 ㄱ, yeo는 ㅕ, l은 ㄹ. 셋을 합치면 한글 '결'이 됩니다" width="100%">
+  <img src="docs/readme/assemble-light.svg" alt="Gyeol을 소리 나는 대로 따라가며 가는 결로 한글 '결'을 써 내려가는 그림" width="100%">
 </picture>
 
 <h2 align="center">네, 그 "결"이에요.</h2>

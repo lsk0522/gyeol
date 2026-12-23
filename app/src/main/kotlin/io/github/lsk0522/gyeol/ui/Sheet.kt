@@ -71,11 +71,12 @@ internal fun Sheet(
     // One that is open from the start slides in as well.
     val motion = remember { MutableTransitionState(false) }.apply { targetState = isOpen }
     AnimatedVisibility(motion, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
+        val close = stringResource(R.string.sheet_close)
         Spacer(
             Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)).clickable(
                 remember { MutableInteractionSource() }, null,
-                onClickLabel = stringResource(R.string.auto_why_done), onClick = onClose,
-            ),
+                onClick = onClose,
+            ).semantics { contentDescription = close },
         )
     }
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {

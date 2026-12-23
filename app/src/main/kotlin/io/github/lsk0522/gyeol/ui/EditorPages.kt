@@ -51,7 +51,7 @@ data class Edited(
 }
 
 /** What the editor consists of. The last one saves what the others made. */
-internal enum class EditorPage { EDIT, GUIDES, TOOLS, SAVE }
+internal enum class EditorPage { EDIT, GUIDES, TOOLS, FIND, SAVE }
 
 /** One photo from opening to saving it. */
 @Composable
@@ -96,6 +96,7 @@ fun EditorPages(
                 }
                 EditorPage.GUIDES -> GuideScreen(session, toEditor)
                 EditorPage.TOOLS -> ToolPickerScreen(myTools, toEditor, onTools)
+                EditorPage.FIND -> FinderScreen(session, state, myTools, toEditor, onTools)
                 EditorPage.SAVE -> SaveScreen(
                     session, options, onOptions, onFinish,
                     onBack = {

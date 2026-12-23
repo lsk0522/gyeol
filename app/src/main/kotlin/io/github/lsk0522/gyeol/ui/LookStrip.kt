@@ -82,7 +82,7 @@ private fun LookFrame(name: String, on: Boolean?, onClick: () -> Unit, picture: 
             size = 12.5.sp,
             weight = if (on == true) FontWeight.SemiBold else FontWeight.Normal,
             color = if (on == false) colors.muted else colors.tint,
-            align = TextAlign.Center, maxLines = 1,
+            align = TextAlign.Center, maxLines = if (hasLargeText()) 2 else 1,
         )
     }
 }

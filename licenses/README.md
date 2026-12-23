@@ -8,3 +8,5 @@
 | Subject head (`subjects.bin`), trained for this app by [`tools/scene-head`](../tools/scene-head) on image labels from [Open Images V7](https://storage.googleapis.com/openimages/web/index.html) by Google | `app/src/main/assets/scene` | Labels: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The photos themselves are not part of this repository or the app |
 
 Libraries downloaded by the build are listed in [`gradle/libs.versions.toml`](../gradle/libs.versions.toml). AndroidX, Jetpack Compose, Kotlin, LiteRT and Roborazzi use the Apache License 2.0. Robolectric (MIT) and JUnit 4 (EPL 1.0) are used only for tests.
+
+The app shows the same list under Settings > About, from [`Credits.kt`](../app/src/main/kotlin/io/github/lsk0522/gyeol/ui/Credits.kt). Add new files to both.

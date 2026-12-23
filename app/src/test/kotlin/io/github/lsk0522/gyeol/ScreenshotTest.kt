@@ -14,6 +14,7 @@ import io.github.lsk0522.gyeol.core.auto.AutoSettings
 import io.github.lsk0522.gyeol.core.auto.Style
 import io.github.lsk0522.gyeol.library.FakeGallery
 import io.github.lsk0522.gyeol.library.LibraryPermissions
+import io.github.lsk0522.gyeol.ui.License
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
 
@@ -49,6 +50,24 @@ class ScreenshotTest(name: String, qualifiers: String, fontScale: Float) : Scree
         shoot("settings_icon")
         tap(R.string.icon_follow)
         shoot("settings_icon_fixed")
+        tap(R.string.tab_settings)
+        tap(R.string.settings_format)
+        shoot("settings_saving")
+        tap(R.string.tab_settings)
+        tap(R.string.settings_about)
+        shoot("settings_about")
+        tap(R.string.about_licenses)
+        shoot("settings_licenses")
+        License.entries.indices.forEach { index ->
+            rule.onAllNodes(hasText(string(R.string.about_read_license)))[index].performScrollTo().performClick()
+            rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasText(string(R.string.about_read_license))).fetchSemanticsNodes().isEmpty() }
+            awaitPhotos()
+            if (index == 1) shoot("settings_license")
+            rule.onAllNodes(hasContentDescription(string(R.string.back))).onFirst().performClick()
+        }
+        tap(R.string.tab_menu)
+        tap(R.string.tab_recent)
+        shoot("recent_empty")
     }
 
     @Test

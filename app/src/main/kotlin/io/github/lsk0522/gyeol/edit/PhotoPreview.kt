@@ -11,15 +11,28 @@ import androidx.compose.ui.geometry.Rect
 import io.github.lsk0522.gyeol.core.edit.ColorCube
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Histogram
+import io.github.lsk0522.gyeol.core.edit.Mask
+import io.github.lsk0522.gyeol.core.edit.MaskMaker
+import io.github.lsk0522.gyeol.core.edit.MaskMap
 import io.github.lsk0522.gyeol.core.edit.Picture
 import io.github.lsk0522.gyeol.core.edit.Placement
 import io.github.lsk0522.gyeol.core.edit.Vectorscope
+import io.github.lsk0522.gyeol.core.edit.blursLens
+import io.github.lsk0522.gyeol.core.edit.repairWork
+import io.github.lsk0522.gyeol.core.edit.repairsPhoto
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +47,9 @@ import kotlinx.coroutines.flow.asStateFlow
  * @property frame the part of the picture that is kept then
  * @property background red, green and blue around the photo
  * @property loupe a place to show larger, on top of the picture
+ * @property isMoving whether a finger is changing something right now, so that being quick counts for more
+ * @property marked a mask to show on top
+ * @property showsDepth whether how near everything is is shown instead of the photo
  */
 data class Look(
     val edits: Edits,
@@ -46,6 +62,9 @@ data class Look(
     val background: Triple<Float, Float, Float> = Triple(0f, 0f, 0f),
     val warnings: Boolean = false,
     val loupe: Loupe? = null,
+    val isMoving: Boolean = false,
+    val marked: Overlay? = null,
+    val showsDepth: Boolean = false,
 )
 
 /**
@@ -67,6 +86,7 @@ class PhotoPreview(
     private val resources: Resources,
     private val photo: EditablePhoto,
     private val colorFiles: (String) -> ColorCube? = { null },
+    private val preparer: Preparer = Preparer(null, null),
 ) {
     private val thread = HandlerThread("photo preview").apply { start() }
     private val handler = Handler(thread.looper)
@@ -76,6 +96,7 @@ class PhotoPreview(
     private val scopeState = MutableStateFlow<Vectorscope?>(null)
     private val readyState = MutableStateFlow(false)
     private val failedState = MutableStateFlow(false)
+    private val workState = MutableStateFlow(false)
 
     /** Of the whole picture as edited. Follows a moment after the picture itself. */
     val histogram: StateFlow<Histogram?> = histogramState.asStateFlow()
@@ -89,6 +110,12 @@ class PhotoPreview(
     /** Whether this phone cannot draw it at all. */
     val hasFailed: StateFlow<Boolean> = failedState.asStateFlow()
 
+    /** Whether something of the last [Look] is still being worked out and is missing from the picture. */
+    val isWorking: StateFlow<Boolean> = workState.asStateFlow()
+
+    /** Works out what the thread must not wait for. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     // Everything below belongs to the thread.
     private var context: GlContext? = null
     private var renderer: PhotoRenderer? = null
@@ -99,15 +126,123 @@ class PhotoPreview(
     private var last: Look? = null
     private var measured: Pair<Edits, Placement>? = null
 
+    /** The photo that the renderer has the pixels of: this one, or its last repaired copy. */
+    private var loaded = photo
+
+    /** The photo that the renderer has the maps of. */
+    private var ground: EditablePhoto? = null
+    private var maker: MaskMaker? = null
+    private var repaired: Pair<Edits, EditablePhoto>? = null
+
+    /** Masks that are shown but have to be worked out again. */
+    private val stale = HashSet<Mask>()
+    private var hasOldLens = false
+
+    /** What is being worked out, by what it is. */
+    private val jobs = HashMap<Any, Job>()
+
     init {
         onThread {
             context = GlContext()
             renderer = PhotoRenderer(resources, colorFiles).also { it.setPhoto(photo.bitmap, shrinks = true) }
             drawLatest()
             // The photo can already be seen while its surroundings are being measured.
-            renderer!!.setMaps(photo.maps, photo.picture)
+            photo.maps
+            if (ground == null) standOn(photo)
             last?.let(::draw)
         }
+    }
+
+    /** Works on [photo] from now on, whose maps are ready. */
+    private fun standOn(photo: EditablePhoto) {
+        val renderer = renderer ?: return
+        renderer.setMaps(photo.maps, photo.picture)
+        ground = photo
+        maker = MaskMaker(photo.picture, preparer.findings(photo)::known)
+        stale += knownAreas
+        hasOldLens = renderer.hasLens
+        // What is under way is about the other photo.
+        jobs.filterKeys { it !is Edits }.forEach { (what, job) ->
+            job.cancel()
+            jobs -= what
+        }
+    }
+
+    private var knownAreas: Set<Mask> = emptySet()
+
+    /** Gives the renderer what [look] needs, as far as it is known, and starts working out the rest. */
+    private fun prepare(look: Look, renderer: PhotoRenderer) {
+        val edits = look.edits
+        val work = edits.repairWork
+        val from = if (!edits.repairsPhoto) photo else repaired?.takeIf { it.first == work }?.second
+        jobs.filterKeys { it is Edits && (it != work || from != null) }.forEach { (what, job) ->
+            job.cancel()
+            jobs -= what
+        }
+        if (from == null) {
+            ask(work, {
+                preparer.repaired(photo, work).also { it.maps }
+            }) { repaired = work to it }
+        } else {
+            if (from !== loaded) {
+                renderer.setPhoto(from.bitmap, shrinks = true)
+                loaded = from
+            }
+            // The original is shown without colours, and then its maps are not needed.
+            if (from !== ground && ground != null && (edits.changesColors || look.marked != null)) standOn(from)
+        }
+
+        val maker = maker ?: return
+        val now = ground ?: return
+        val areas = edits.masks.filter { it.changesSomething }.map { it.area }.toSet() + setOfNotNull(look.marked?.area)
+        if (areas.isNotEmpty() || edits.changesColors) {
+            val maps = HashMap<Mask, MaskMap>()
+            for (area in areas) {
+                if (renderer.hasMask(area) && (area !in stale || look.isMoving)) continue
+                val map = maker.map(area, look.isMoving)
+                if (map == null) {
+                    val findings = preparer.findings(now)
+                    for (part in area.parts) {
+                        if (part.shape.needsModel && findings.known(part.shape) == null) ask(part.shape, { findings.find(part.shape) }) {}
+                    }
+                } else {
+                    maps[area] = map
+                    if (look.isMoving) stale += area else stale -= area
+                }
+            }
+            renderer.setMasks(maps, areas)
+            stale.retainAll(areas)
+            knownAreas = areas
+        }
+
+        if ((edits.blursLens || look.showsDepth) && (!renderer.hasLens || hasOldLens)) {
+            ask(LensSource::class, { preparer.lens(now) }) {
+                renderer.setLens(it)
+                hasOldLens = false
+                // Without an answer there is no use in asking again.
+                if (it == null) hasNoDepth = true
+            }
+        }
+        workState.value = jobs.isNotEmpty()
+    }
+
+    private var hasNoDepth = false
+
+    /** Works out [what] away from the thread, and then draws again. */
+    private fun <T> ask(what: Any, work: suspend () -> T, onDone: (T) -> Unit) {
+        if (what in jobs || what == LensSource::class && hasNoDepth) return
+        lateinit var job: Job
+        job = scope.launch(start = CoroutineStart.LAZY) {
+            val answer = work()
+            onThread {
+                if (jobs[what] !== job) return@onThread
+                jobs -= what
+                onDone(answer)
+                last?.let(::draw)
+            }
+        }
+        jobs[what] = job
+        job.start()
     }
 
     fun attach(surface: Surface, width: Int, height: Int) = onThread {
@@ -152,6 +287,7 @@ class PhotoPreview(
     }
 
     fun close() {
+        scope.cancel()
         handler.removeCallbacksAndMessages(null)
         handler.post {
             renderer?.forget()
@@ -192,7 +328,8 @@ class PhotoPreview(
             scale * shrink, look.frame,
         )
         context.use(window)
-        renderer.draw(look.edits, tile)
+        prepare(look, renderer)
+        renderer.draw(look.edits, tile, look.marked, look.showsDepth)
         val place = Region(seen.left / width, seen.top / height, seen.width / width, seen.height / height)
         val (red, green, blue) = look.background
         val background = floatArrayOf(red, green, blue)
@@ -217,7 +354,7 @@ class PhotoPreview(
         guarded {
             val look = last ?: return@guarded
             val renderer = renderer ?: return@guarded
-            if (look.showsSurroundings || measured == look.edits to look.placement) return@guarded
+            if (look.showsSurroundings || look.showsDepth || measured == look.edits to look.placement) return@guarded
             measured = look.edits to look.placement
             val scale = MEASURE_EDGE / maxOf(look.width, look.height)
             val width = (look.width * scale).roundToInt().coerceAtLeast(1)

@@ -36,8 +36,11 @@ suspend fun ContentResolver.loadPhoto(uri: Uri, maxEdge: Int): Bitmap? = load(ur
  *
  * @property width the size of the full photo once upright, which [bitmap] can be a smaller copy of
  * @property fine the same pixels with all that a raw photo knows. [bitmap] is then what it looks like before any edit.
+ * @property source a larger copy of the same photo that this one was made from
  */
-class EditablePhoto(val bitmap: Bitmap, val width: Int, val height: Int, val fine: FinePixels? = null) {
+class EditablePhoto(
+    val bitmap: Bitmap, val width: Int, val height: Int, val fine: FinePixels? = null, val source: EditablePhoto? = null,
+) {
     /** Whether its colours are Display P3. Everything else is turned into sRGB when it is opened. */
     val isWide: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
         bitmap.colorSpace == ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
@@ -57,7 +60,7 @@ class EditablePhoto(val bitmap: Bitmap, val width: Int, val height: Int, val fin
 
     /** The same photo with fewer pixels to work on. */
     fun shrunk(width: Int, height: Int) =
-        EditablePhoto(bitmap.scale(width, height), this.width, this.height, fine?.shrunk(width, height))
+        EditablePhoto(bitmap.scale(width, height), this.width, this.height, fine?.shrunk(width, height), source = this)
 }
 
 internal fun Bitmap.toPicture(): Picture {
@@ -66,20 +69,26 @@ internal fun Bitmap.toPicture(): Picture {
     return Picture(width, height, pixels)
 }
 
-/** Like [loadPhoto], with everything the editor needs. */
-suspend fun ContentResolver.openToEdit(uri: Uri, maxEdge: Int = Int.MAX_VALUE): EditablePhoto? =
-    developRaw(uri, maxEdge) ?: load(uri, maxEdge, toEdit = true)
+/**
+ * Like [loadPhoto], with everything the editor needs.
+ *
+ * @param canChange whether its pixels are going to be painted over
+ */
+suspend fun ContentResolver.openToEdit(uri: Uri, maxEdge: Int = Int.MAX_VALUE, canChange: Boolean = false): EditablePhoto? =
+    developRaw(uri, maxEdge) ?: load(uri, maxEdge, toEdit = true, canChange)
 
 /** The size of the full photo once upright, or null when it cannot be opened. */
 suspend fun ContentResolver.sizeToEdit(uri: Uri): Size? =
     rawSize(uri) ?: load(uri, maxEdge = 64, toEdit = true)?.let { Size(it.width, it.height) }
 
-private suspend fun ContentResolver.load(uri: Uri, maxEdge: Int, toEdit: Boolean) = withContext(Dispatchers.IO) {
+private suspend fun ContentResolver.load(
+    uri: Uri, maxEdge: Int, toEdit: Boolean, canChange: Boolean = false,
+) = withContext(Dispatchers.IO) {
     try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            decodeModern(uri, maxEdge, toEdit)
+            decodeModern(uri, maxEdge, toEdit, canChange)
         } else {
-            decodeLegacy(uri, maxEdge)
+            decodeLegacy(uri, maxEdge, canChange)
         }
     } catch (e: IOException) {
         Log.w("Gyeol", "Could not open $uri", e)
@@ -91,12 +100,13 @@ private suspend fun ContentResolver.load(uri: Uri, maxEdge: Int, toEdit: Boolean
 }
 
 @RequiresApi(Build.VERSION_CODES.P)
-private fun ContentResolver.decodeModern(uri: Uri, maxEdge: Int, toEdit: Boolean): EditablePhoto {
+private fun ContentResolver.decodeModern(uri: Uri, maxEdge: Int, toEdit: Boolean, canChange: Boolean): EditablePhoto {
     var full = Size(0, 0)
     val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(this, uri)) { decoder, info, _ ->
         full = info.size
         if (toEdit) {
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.isMutableRequired = canChange
             if (info.colorSpace != ColorSpace.get(ColorSpace.Named.DISPLAY_P3)) {
                 decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
             }
@@ -120,13 +130,13 @@ private fun Bitmap.withPlainPixels(): Bitmap {
     return plain
 }
 
-private fun ContentResolver.decodeLegacy(uri: Uri, maxEdge: Int): EditablePhoto? {
+private fun ContentResolver.decodeLegacy(uri: Uri, maxEdge: Int, canChange: Boolean): EditablePhoto? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     val longest = maxOf(bounds.outWidth, bounds.outHeight)
     if (longest <= 0) return null
 
-    val options = BitmapFactory.Options()
+    val options = BitmapFactory.Options().apply { inMutable = canChange }
     // Halving while reading saves the memory that the full photo would need.
     while (longest / (options.inSampleSize.coerceAtLeast(1) * 2) >= maxEdge) {
         options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2

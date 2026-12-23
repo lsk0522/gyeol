@@ -7,11 +7,14 @@ package io.github.lsk0522.gyeol.core.edit
  */
 enum class Part(val id: String) {
     FILTER("filter"), LIGHT("light"), CURVE("curve"), COLOR("color"), EFFECT("effect"), DETAIL("detail"), FRAME("frame"),
+
+    /** Masks, repairs and the blurred background. */
+    PLACES("places"),
     ;
 
     companion object {
-        /** Every place is different in each photo, so the frame is only taken along when asked for. */
-        val Usual: Set<Part> = entries.toSet() - FRAME
+        /** Every place is different in each photo, so these are only taken along when asked for. */
+        val Usual: Set<Part> = entries.toSet() - FRAME - PLACES
     }
 }
 
@@ -24,6 +27,7 @@ val Adjustment.part: Part
         in Adjustment.ZONE_HIGHLIGHTS..Adjustment.CURVE_SATURATION -> Part.CURVE
         in Adjustment.MIX_RED_HUE..Adjustment.PRIMARY_BLUE_SATURATION -> Part.COLOR
         in Adjustment.VIGNETTE..Adjustment.GLOW_SOFTNESS -> Part.EFFECT
+        in Adjustment.LENS_BLUR..Adjustment.MOIRE -> Part.PLACES
         else -> Part.FRAME
     }
 
@@ -33,6 +37,7 @@ fun Edits.countIn(part: Part): Int = changed.count { it.part == part } + when (p
     Part.CURVE -> CurveChannel.entries.count { !curves[it].isStraight }
     Part.COLOR -> pickedColors.count { it.changesAnything } + if (profile != null) 1 else 0
     Part.FRAME -> if (crop != Crop()) 1 else 0
+    Part.PLACES -> masks.size + repairs.size
     else -> 0
 }
 
@@ -49,6 +54,8 @@ fun Edits.taking(other: Edits, parts: Set<Part>): Edits {
         .with(from(Part.COLOR).pickedColors)
         .withProfile(from(Part.COLOR).profile)
         .withFilter(from(Part.FILTER).filter)
+        .withMasks(from(Part.PLACES).masks)
+        .withRepairs(from(Part.PLACES).repairs)
 }
 
 /** One difference between two steps, for the history. */
@@ -59,6 +66,12 @@ sealed interface Change {
     data object Picked : Change
     data class Profiled(val choice: LookChoice?) : Change
     data class Filtered(val choice: LookChoice?) : Change
+
+    /** @property count how many there are now, when one came or went. Null when one was changed. */
+    data class Masked(val count: Int?) : Change
+
+    /** @property repair what came last, or null when something was taken back or changed */
+    data class Repaired(val repair: Repair?) : Change
 }
 
 /** Everything that differs in [next], with what is most worth telling first. */
@@ -72,5 +85,7 @@ fun Edits.changesTo(next: Edits): List<Change> = buildList {
     }
     CurveChannel.entries.forEach { if (curves[it] != next.curves[it]) add(Change.Bend(it)) }
     if (pickedColors != next.pickedColors) add(Change.Picked)
+    if (masks != next.masks) add(Change.Masked(next.masks.size.takeIf { it != masks.size }))
+    if (repairs != next.repairs) add(Change.Repaired(next.repairs.lastOrNull().takeIf { next.repairs.size > repairs.size }))
     if (crop != next.crop) add(Change.Frame(next.crop.ratio))
 }

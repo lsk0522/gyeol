@@ -2,6 +2,7 @@
 .gradle/
 .kotlin/
 build/
+.cxx/
 captures/
 local.properties
 

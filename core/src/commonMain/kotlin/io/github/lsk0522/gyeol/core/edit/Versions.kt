@@ -31,9 +31,12 @@ data class ToolList(val all: List<Adjustment> = Default) {
             Adjustment.EXPOSURE, Adjustment.CONTRAST, Adjustment.TEMPERATURE, Adjustment.SATURATION, Adjustment.SHARPEN,
         )
 
-        /** Switches and measured values have no slider. The hue of a wheel means little without the wheel. */
+        /**
+         * Switches and measured values have no slider. The hue of a wheel means little without the wheel, and what
+         * belongs to places means little without the photo to touch.
+         */
         val Choices: List<Adjustment> = Adjustment.entries.filter {
-            it.range.last - it.range.first > 10 && it != Adjustment.ABERRATION_RED && it != Adjustment.ABERRATION_BLUE &&
+            it < Adjustment.LENS_BLUR && it.range.last - it.range.first > 10 && it != Adjustment.ABERRATION_RED && it != Adjustment.ABERRATION_BLUE &&
                 GradedZone.entries.none { zone -> it == zone.hue }
         }
 

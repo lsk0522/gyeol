@@ -3,6 +3,9 @@ package io.github.lsk0522.gyeol
 import android.app.Application
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
+import io.github.lsk0522.gyeol.ai.Filler
+import io.github.lsk0522.gyeol.ai.Finder
+import io.github.lsk0522.gyeol.ai.Models
 import io.github.lsk0522.gyeol.auto.AutoTools
 import io.github.lsk0522.gyeol.auto.BatchSaver
 import io.github.lsk0522.gyeol.auto.PhotoReader
@@ -14,6 +17,7 @@ import io.github.lsk0522.gyeol.edit.EditorTools
 import io.github.lsk0522.gyeol.edit.HistoryStore
 import io.github.lsk0522.gyeol.edit.PhotoEngine
 import io.github.lsk0522.gyeol.edit.PhotoSaver
+import io.github.lsk0522.gyeol.edit.Preparer
 import io.github.lsk0522.gyeol.edit.PresetStore
 import io.github.lsk0522.gyeol.library.LibraryStore
 import io.github.lsk0522.gyeol.library.Thumbnails
@@ -41,12 +45,14 @@ class GyeolApp : Application() {
     val drafts by lazy { DraftStore(File(filesDir, "drafts"), scope) }
     private val colorFiles by lazy { ColorFileStore(File(filesDir, "colors"), scope) }
     val presets by lazy { PresetStore(File(filesDir, "presets.txt"), colorFiles, scope) }
-    val photoEngine by lazy { PhotoEngine(resources, colorFiles::cube) }
+    private val models by lazy { Models(assets) }
+    private val preparer by lazy { Preparer(Finder(models), Filler(models)) }
+    val photoEngine by lazy { PhotoEngine(resources, colorFiles::cube, preparer) }
     val photoSaver by lazy { PhotoSaver(this, photoEngine) }
     val editorTools by lazy {
         EditorTools(
             contentResolver, resources, drafts, photoEngine, photoSaver,
-            HistoryStore(File(filesDir, "history"), scope), presets, colorFiles,
+            HistoryStore(File(filesDir, "history"), scope), presets, colorFiles, preparer,
         )
     }
     val batchSaver by lazy {
@@ -56,7 +62,7 @@ class GyeolApp : Application() {
             onStart = { SavingService.start(this) },
         )
     }
-    val autoTools by lazy { AutoTools(editorTools, PhotoReader(contentResolver, SceneModels(assets)), batchSaver) }
+    val autoTools by lazy { AutoTools(editorTools, PhotoReader(contentResolver, SceneModels(models, assets)), batchSaver) }
 
     /** Whether the user can see the app right now. */
     var isOnScreen = false

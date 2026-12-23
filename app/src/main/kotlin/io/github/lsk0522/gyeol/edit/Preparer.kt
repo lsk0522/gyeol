@@ -1,0 +1,249 @@
+package io.github.lsk0522.gyeol.edit
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Gainmap
+import android.os.Build
+import android.util.LruCache
+import androidx.annotation.RequiresApi
+import androidx.core.graphics.scale
+import io.github.lsk0522.gyeol.ai.Filler
+import io.github.lsk0522.gyeol.ai.Finder
+import io.github.lsk0522.gyeol.ai.Findings
+import io.github.lsk0522.gyeol.core.edit.Adjustment
+import io.github.lsk0522.gyeol.core.edit.BodyPart
+import io.github.lsk0522.gyeol.core.edit.Cover
+import io.github.lsk0522.gyeol.core.edit.Edits
+import io.github.lsk0522.gyeol.core.edit.Hole
+import io.github.lsk0522.gyeol.core.edit.Mask
+import io.github.lsk0522.gyeol.core.edit.MaskMaker
+import io.github.lsk0522.gyeol.core.edit.MaskMap
+import io.github.lsk0522.gyeol.core.edit.Picture
+import io.github.lsk0522.gyeol.core.edit.Pixels
+import io.github.lsk0522.gyeol.core.edit.Repair
+import io.github.lsk0522.gyeol.core.edit.Shape
+import io.github.lsk0522.gyeol.core.edit.Stroke
+import io.github.lsk0522.gyeol.core.edit.blemishes
+import io.github.lsk0522.gyeol.core.edit.blursLens
+import io.github.lsk0522.gyeol.core.edit.calmRedEye
+import io.github.lsk0522.gyeol.core.edit.edgeLines
+import io.github.lsk0522.gyeol.core.edit.even
+import io.github.lsk0522.gyeol.core.edit.fill
+import io.github.lsk0522.gyeol.core.edit.filledPlainly
+import io.github.lsk0522.gyeol.core.edit.hole
+import io.github.lsk0522.gyeol.core.edit.patch
+import io.github.lsk0522.gyeol.core.edit.placeToCover
+import io.github.lsk0522.gyeol.core.edit.repairWork
+import io.github.lsk0522.gyeol.core.edit.repairsPhoto
+import io.github.lsk0522.gyeol.core.edit.skinEvening
+import io.github.lsk0522.gyeol.library.EditablePhoto
+import java.util.WeakHashMap
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * Works out what the renderer cannot: repaired pixels, which places masks mean, and how near everything is.
+ *
+ * The screen and saved files both use it, so they match.
+ */
+class Preparer(private val finder: Finder?, private val filler: Filler?) {
+    /** What was found in each photo, for as long as the photo is used. */
+    private val found = WeakHashMap<EditablePhoto, Findings>()
+
+    /** Filled holes. Making them up takes longest, and undoing something must not do it all again. */
+    private val fillings = WeakHashMap<EditablePhoto, LruCache<List<Repair>, Filling>>()
+
+    /** The last repaired copy of each photo, for the screen and the little pictures next to it. */
+    private val copies = WeakHashMap<EditablePhoto, Pair<Edits, EditablePhoto>>()
+    private val copying = Mutex()
+
+    private class Filling(val hole: Hole, val picture: Picture)
+
+    fun findings(photo: EditablePhoto): Findings = synchronized(found) {
+        // A smaller copy shows the same things, and larger pictures are better to find them in.
+        val from = photo.source ?: photo
+        found.getOrPut(from) { Findings(from.picture, finder) }
+    }
+
+    /**
+     * [photo] with its repairs, or itself when there are none.
+     *
+     * @param mayChange whether the pixels of [photo] itself may be painted over, which saves the memory for a second one
+     */
+    suspend fun repaired(photo: EditablePhoto, edits: Edits, mayChange: Boolean = false): EditablePhoto {
+        if (!edits.repairsPhoto) return photo
+        if (mayChange) return repair(photo, edits, isCopy = false)
+        val work = edits.repairWork
+        return copying.withLock {
+            copies[photo]?.takeIf { it.first == work }?.second
+                ?: repair(photo, edits, isCopy = true).also { copies[photo] = work to it }
+        }
+    }
+
+    private suspend fun repair(photo: EditablePhoto, edits: Edits, isCopy: Boolean): EditablePhoto =
+        withContext(Dispatchers.Default) {
+            val findings = findings(photo)
+            val original = photo.bitmap
+            val bitmap = if (!isCopy && original.isMutable) original else original.copy(Bitmap.Config.ARGB_8888, true)
+            val pixels = BitmapPixels(bitmap)
+            val holes = ArrayList<Hole>()
+            edits.repairs.forEachIndexed { place, repair ->
+                currentCoroutineContext().ensureActive()
+                when (repair) {
+                    is Repair.Patch -> pixels.patch(repair)
+                    is Repair.RedEye ->
+                        pixels.calmRedEye(repair, edits.amount(Adjustment.RED_EYE_SIZE), edits.amount(Adjustment.RED_EYE_DARK))
+                    is Repair.Erase -> filling(photo, edits.repairs.take(place + 1), repair, pixels, findings)?.let {
+                        pixels.fill(it.hole, it.picture)
+                        holes += it.hole
+                    }
+                }
+            }
+            repairSkin(pixels, findings, edits, photo)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                bitmap.gainmap = original.gainmap?.let { if (holes.isEmpty()) it else it.without(holes, bitmap.width, bitmap.height) }
+            }
+            EditablePhoto(bitmap, photo.width, photo.height)
+        }
+
+    private suspend fun filling(
+        photo: EditablePhoto, soFar: List<Repair>, erase: Repair.Erase, pixels: Pixels, findings: Findings,
+    ): Filling? {
+        val kept = synchronized(fillings) { fillings.getOrPut(photo) { LruCache(FILLINGS) } }
+        kept[soFar]?.let { return it }
+        val hole = pixels.hole(erase, erase.touched?.let { findings.find(it) }) ?: return null
+        val box = hole.box
+        val around = pixels.read(box.left, box.top, box.width, box.height)
+        val filled = filler?.fill(around, hole.isGone) ?: around.filledPlainly(hole.isGone)
+        return Filling(hole, filled).also {
+            if (box.width.toLong() * box.height < LARGEST_KEPT) kept.put(soFar, it)
+        }
+    }
+
+    private suspend fun repairSkin(pixels: BitmapPixels, findings: Findings, edits: Edits, photo: EditablePhoto) {
+        val spots = edits[Adjustment.BLEMISHES]
+        val evens = edits[Adjustment.SKIN_SMOOTH]
+        if (spots == 0 && evens == 0) return
+        val faces = findings.faces()
+        if (faces.isEmpty()) return
+        currentCoroutineContext().ensureActive()
+        if (spots > 0) {
+            for (stroke in spotsIn(pixels, findings, spots)) {
+                val way = photo.picture.placeToCover(stroke)
+                pixels.patch(Repair.Patch(stroke, way.first, way.second))
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        if (evens > 0) {
+            val picture = pixels.smallCopy(photo.picture.width, photo.picture.height)
+            val skin = findings.find(Shape.Person(Shape.Person.EVERYONE, setOf(BodyPart.FACE, BodyPart.SKIN)))
+                .resized(picture.width, picture.height)
+            val size = faces.maxOf { maxOf((it.right - it.left) * picture.width, (it.bottom - it.top) * picture.height) }
+            pixels.even(picture.skinEvening(skin, size), evens / 100f)
+        }
+    }
+
+    private suspend fun spotsIn(pixels: Pixels, findings: Findings, strength: Int): List<Stroke> {
+        val skin = findings.find(Shape.Person(Shape.Person.EVERYONE, setOf(BodyPart.FACE)))
+        return findings.faces().flatMap { pixels.blemishes(it, skin, strength / 100f) }
+    }
+
+    /** How many faces there are, and how many spots on them are painted over. */
+    suspend fun countSpots(photo: EditablePhoto, edits: Edits): Pair<Int, Int> = withContext(Dispatchers.Default) {
+        val findings = findings(photo)
+        val faces = findings.faces().size
+        val strength = edits[Adjustment.BLEMISHES]
+        faces to if (strength == 0 || faces == 0) 0 else spotsIn(BitmapPixels(photo.bitmap), findings, strength).size
+    }
+
+    /** What every mask of [edits] means in [photo], which already has its repairs. */
+    suspend fun masks(photo: EditablePhoto, edits: Edits): Map<Mask, MaskMap> {
+        val areas = edits.masks.filter { it.changesSomething }.map { it.area }.distinct()
+        if (areas.isEmpty()) return emptyMap()
+        val findings = findings(photo)
+        for (part in areas.flatMap { it.parts }) if (part.shape.needsModel) findings.find(part.shape)
+        return withContext(Dispatchers.Default) {
+            val maker = MaskMaker(photo.picture, findings::known)
+            areas.mapNotNull { area -> maker.map(area)?.let { area to it } }.toMap()
+        }
+    }
+
+    /** What a blurred background is made from, or null when nothing is blurred or the depth cannot be told. */
+    suspend fun lens(photo: EditablePhoto, edits: Edits): LensSource? = if (edits.blursLens) lens(photo) else null
+
+    suspend fun lens(photo: EditablePhoto): LensSource? {
+        val depth = findings(photo).depth() ?: return null
+        return withContext(Dispatchers.Default) {
+            val shrink = minOf(1f, LENS_EDGE / maxOf(photo.bitmap.width, photo.bitmap.height))
+            val small = photo.bitmap.scale(
+                (photo.bitmap.width * shrink).roundToInt().coerceAtLeast(1),
+                (photo.bitmap.height * shrink).roundToInt().coerceAtLeast(1),
+            )
+            val picture = photo.picture
+            val cover = depth.resized(picture.width, picture.height)
+            LensSource(small, MaskMap(picture.width, picture.height, picture.edgeLines(cover, radius = 2, flat = 0.0004f)))
+        }
+    }
+
+    private companion object {
+        const val FILLINGS = 12
+        const val LENS_EDGE = 1280f
+
+        /** In pixels. Larger ones only come up while saving, and those are needed once. */
+        const val LARGEST_KEPT = 4_000_000L
+    }
+}
+
+/** The pixels of a bitmap that may be changed. */
+internal class BitmapPixels(private val bitmap: Bitmap) : Pixels {
+    override val width: Int get() = bitmap.width
+    override val height: Int get() = bitmap.height
+
+    override fun read(left: Int, top: Int, width: Int, height: Int): Picture {
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, left, top, width, height)
+        return Picture(width, height, pixels)
+    }
+
+    override fun write(picture: Picture, left: Int, top: Int) =
+        bitmap.setPixels(picture.pixels, 0, picture.width, left, top, picture.width, picture.height)
+
+    /** Averages of what each pixel covers, a few rows at a time. */
+    fun smallCopy(width: Int, height: Int): Picture {
+        val small = bitmap.scale(width, height)
+        val pixels = IntArray(width * height)
+        small.getPixels(pixels, 0, width, 0, 0, width, height)
+        if (small !== bitmap) small.recycle()
+        return Picture(width, height, pixels)
+    }
+}
+
+/** The same extra brightness for bright screens, but none of what was taken out of the photo. */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+private fun Gainmap.without(holes: List<Hole>, width: Int, height: Int): Gainmap {
+    val contents = gainmapContents
+    val changed = Bitmap.createBitmap(contents.width, contents.height, Bitmap.Config.ARGB_8888)
+    Canvas(changed).drawBitmap(contents.copy(Bitmap.Config.ARGB_8888, false), 0f, 0f, null)
+    val pixels = BitmapPixels(changed)
+    for (hole in holes) {
+        val left = hole.box.left * contents.width / width
+        val top = hole.box.top * contents.height / height
+        val part = pixels.read(
+            left, top, (hole.box.width * contents.width / width).coerceIn(1, contents.width - left),
+            (hole.box.height * contents.height / height).coerceIn(1, contents.height - top),
+        )
+        val gone = Cover(hole.box.width, hole.box.height, FloatArray(hole.isGone.size) { if (hole.isGone[it]) 1f else 0f })
+            .resized(part.width, part.height)
+        pixels.write(part.filledPlainly(BooleanArray(gone.values.size) { gone.values[it] > 0.02f }), left, top)
+    }
+    return withContents(changed)
+}
+
+/** The edits that are left once the pixels are [repaired][Preparer.repaired]. */
+internal fun Edits.withoutRepairs(): Edits =
+    withRepairs(emptyList()).reset(repairWork.changed)

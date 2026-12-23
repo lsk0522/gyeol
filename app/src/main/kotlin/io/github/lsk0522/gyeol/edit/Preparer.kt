@@ -45,6 +45,7 @@ import io.github.lsk0522.gyeol.core.edit.repairWork
 import io.github.lsk0522.gyeol.core.edit.repairsPhoto
 import io.github.lsk0522.gyeol.core.edit.repairsPlaces
 import io.github.lsk0522.gyeol.core.edit.skinEvening
+import io.github.lsk0522.gyeol.core.edit.strangeIn
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
@@ -144,10 +145,19 @@ class Preparer(private val finder: Finder?, private val filler: Filler?, val res
         val hole = pixels.hole(erase, erase.found?.let { findings.find(it) }) ?: return null
         val box = hole.box
         val around = pixels.read(box.left, box.top, box.width, box.height)
-        val filled = filler?.fill(around, hole.isGone) ?: around.filledPlainly(hole.isGone)
-        return Filling(hole, filled).also {
+        return Filling(hole, fill(around, hole.isGone)).also {
             if (box.width.toLong() * box.height < LARGEST_KEPT) kept.put(soFar, it)
         }
+    }
+
+    /** Makes something up for [hole], and once more for those places of it where a new thing appeared. */
+    private suspend fun fill(around: Picture, hole: BooleanArray): Picture {
+        var filled = filler?.fill(around, hole) ?: return around.filledPlainly(hole)
+        repeat(MORE_TRIES) {
+            val strange = around.strangeIn(filled, hole) ?: return filled
+            filled = filler.fill(filled, strange) ?: return filled
+        }
+        return filled
     }
 
     private suspend fun repairSkin(pixels: BitmapPixels, findings: Findings, edits: Edits, photo: EditablePhoto) {
@@ -253,6 +263,7 @@ class Preparer(private val finder: Finder?, private val filler: Filler?, val res
 
     private companion object {
         const val FILLINGS = 12
+        const val MORE_TRIES = 3
         const val LENS_EDGE = 1280f
 
         /** In pixels. Larger ones only come up while saving, and those are needed once. */

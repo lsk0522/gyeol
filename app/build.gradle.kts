@@ -74,7 +74,11 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         // Drawing the screens takes most of the time, in two classes that do not need each other.
-        unitTests.all { it.maxParallelForks = 2 }
+        unitTests.all {
+            it.maxParallelForks = 2
+            // The log is all there is to read of a run on GitHub, so it says what was wrong.
+            it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+        }
     }
 
     // The same smoke test runs on the JVM and on a real Android system.

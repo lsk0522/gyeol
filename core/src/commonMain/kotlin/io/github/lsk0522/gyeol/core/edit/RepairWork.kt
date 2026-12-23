@@ -559,3 +559,36 @@ fun Pixels.even(evening: List<Cover>, strength: Float) {
         write(part, left, top)
     }
 }
+
+/**
+ * Which places of what was made up for [hole] have colours that are nowhere around it, with a rim around them.
+ *
+ * An image model sometimes makes up a whole new thing where one was taken out.
+ *
+ * @return null when hardly any do
+ */
+fun Picture.strangeIn(filled: Picture, hole: BooleanArray): BooleanArray? {
+    fun binOf(pixel: Int) = (pixel shr 20 and 0xF shl 8) or (pixel shr 12 and 0xF shl 4) or (pixel shr 4 and 0xF)
+    val colors = IntArray(16 * 16 * 16)
+    for (i in hole.indices) if (!hole[i]) colors[binOf(pixels[i])]++
+    val size = hole.count { it }
+    // A colour counts as known when it and its neighbours make up a small part of the surroundings.
+    val isKnown = BooleanArray(colors.size) { bin ->
+        var count = 0
+        for (r in -1..1) for (g in -1..1) for (b in -1..1) {
+            val red = (bin shr 8) + r
+            val green = (bin shr 4 and 0xF) + g
+            val blue = (bin and 0xF) + b
+            if (red in 0..15 && green in 0..15 && blue in 0..15) count += colors[red shl 8 or (green shl 4) or blue]
+        }
+        count > (hole.size - size) / 1000
+    }
+    val strange = Cover(width, height, FloatArray(hole.size) { if (hole[it] && !isKnown[binOf(filled.pixels[it])]) 1f else 0f })
+    if (strange.values.sum() < size * 0.005f) return null
+    // On a coarser grid, because the rim is wide.
+    val shrink = minOf(1f, 256f / maxOf(width, height))
+    val small = strange.resized((width * shrink).roundToInt().coerceAtLeast(1), (height * shrink).roundToInt().coerceAtLeast(1))
+    val rim = (sqrt(size.toFloat()) * shrink * 0.12f).roundToInt().coerceAtLeast(1)
+    val grown = small.map { if (it > 0.1f) 1f else 0f }.grown(rim).resized(width, height)
+    return BooleanArray(hole.size) { hole[it] && grown.values[it] > 0.5f }
+}

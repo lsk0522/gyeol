@@ -47,7 +47,7 @@ class PhotoEngine(
     private val resources: Resources,
     private val colorFiles: (String) -> ColorCube? = { null },
     private val preparer: Preparer = Preparer(null, null),
-    private val maxPart: Int = 2048,
+    private val maxPart: Int = LARGEST_PART,
 ) {
     // OpenGL is tied to a thread, so all of its work stays on this one.
     private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "photo engine") }.asCoroutineDispatcher()
@@ -288,6 +288,9 @@ class PhotoEngine(
         const val USUAL_REACH = 30
     }
 }
+
+/** Before Android 8, pictures share the little memory that an app has for everything else. */
+private val LARGEST_PART = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) 1024 else 2048
 
 /** A blank bitmap for pixels with the same colours as [photo]. */
 internal fun emptyLike(photo: Bitmap, width: Int, height: Int): Bitmap {

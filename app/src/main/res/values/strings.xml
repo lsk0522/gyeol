@@ -666,7 +666,7 @@
     <string name="mask_everyone">Everyone</string>
     <string name="mask_person_number">Person %1$d</string>
     <string name="mask_choose_people">Pick people</string>
-    <string name="mask_choose_landscape">Pick from the landscape</string>
+    <string name="mask_choose_landscape">Pick landscape</string>
     <string name="mask_choose">Pick</string>
     <string name="mask_body_parts">Parts to pick</string>
     <string name="mask_whole_person">Whole person</string>
@@ -810,6 +810,7 @@
     <string name="find_backlit">Backlit</string>
     <string name="find_tilted">Tilted</string>
     <string name="explain">Explain</string>
+    <string name="explain_examples">Shown on your own photo.</string>
     <string name="explain_reset">Tap twice to go back to %1$s.</string>
     <string name="help_exposure">Makes the whole photo brighter or darker. One step up is twice the light.</string>
     <string name="help_contrast">The difference between light and dark. More looks bold, less looks soft.</string>

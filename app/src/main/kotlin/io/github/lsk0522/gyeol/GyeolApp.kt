@@ -1,6 +1,9 @@
 package io.github.lsk0522.gyeol
 
+import android.app.ActivityManager
 import android.app.Application
+import android.content.ComponentCallbacks2
+import androidx.core.content.getSystemService
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
 import io.github.lsk0522.gyeol.ai.Filler
@@ -33,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class GyeolApp : Application() {
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -51,11 +55,14 @@ class GyeolApp : Application() {
     val drafts by lazy { DraftStore(File(filesDir, "drafts"), scope) }
     private val colorFiles by lazy { ColorFileStore(File(filesDir, "colors"), scope) }
     val presets by lazy { PresetStore(File(filesDir, "presets.txt"), colorFiles, scope) }
-    private val models by lazy { Models(assets) }
-    private val filler by lazy { Filler(models) }
-    private val preparer by lazy { Preparer(ModelFinder(models), filler, Restorer(models)) }
+    private val models = lazy {
+        val memory = ActivityManager.MemoryInfo().also(getSystemService<ActivityManager>()!!::getMemoryInfo)
+        Models(assets, mostOpen = if (memory.totalMem < ROOMY) 1 else 3)
+    }
+    private val filler by lazy { Filler(models.value) }
+    private val preparer by lazy { Preparer(ModelFinder(models.value), filler, Restorer(models.value)) }
     val photoEngine by lazy { PhotoEngine(resources, colorFiles::cube, preparer) }
-    val photoSaver by lazy { PhotoSaver(this, photoEngine) }
+    val photoSaver by lazy { PhotoSaver(this, photoEngine, makeRoom = thumbnails::forget) }
     val editorTools by lazy {
         EditorTools(
             contentResolver, resources, drafts, photoEngine, photoSaver,
@@ -70,7 +77,7 @@ class GyeolApp : Application() {
             onStart = { SavingService.start(this) },
         )
     }
-    val autoTools by lazy { AutoTools(editorTools, PhotoReader(contentResolver, SceneModels(models, assets)), batchSaver) }
+    val autoTools by lazy { AutoTools(editorTools, PhotoReader(contentResolver, SceneModels(models.value, assets)), batchSaver) }
 
     val newPhotos by lazy { NewPhotos(this, autoTools, settingsStore.settings) }
 
@@ -79,4 +86,15 @@ class GyeolApp : Application() {
 
     /** Whether the user can see the app right now. */
     var isOnScreen = false
+
+    /** Android closes apps that hold on to much memory first when they are not on the screen. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && models.isInitialized()) scope.launch { models.value.close() }
+    }
+
+    private companion object {
+        /** In bytes. With less memory than this, only one image model is open at a time. */
+        const val ROOMY = 3_500_000_000L
+    }
 }

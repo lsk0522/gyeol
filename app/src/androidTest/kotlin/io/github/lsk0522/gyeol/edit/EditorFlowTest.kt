@@ -26,6 +26,7 @@ import io.github.lsk0522.gyeol.MainActivity
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.AppSettings
 import io.github.lsk0522.gyeol.core.edit.Adjustment
+import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Presets
 import io.github.lsk0522.gyeol.library.LibraryPermissions
 import io.github.lsk0522.gyeol.library.shell
@@ -178,6 +179,46 @@ class EditorFlowTest {
         screen("tool_guided")
         rule.waitUntil(TIMEOUT) { app.drafts.drafts.value!!.first().edits[Adjustment.WARP_VERTICAL] != 0 }
         tap(R.string.edit_undo, byDescription = true)
+    }
+
+    @Test
+    fun placesAreChangedAndErasedByTouch() {
+        val photo = rule.onNode(hasContentDescription(text(R.string.edit_photo)))
+        fun edits() = app.drafts.drafts.value?.firstOrNull()?.edits ?: Edits()
+        tap(R.string.group_mask)
+        tap(R.string.mask_radial)
+        photo.performTouchInput { swipe(center, percentOffset(0.95f, 0.5f)) }
+        screen("places_2_radial")
+        // The same word is at the bottom, for the whole photo.
+        tap(R.string.group_light)
+        val before = screen("places_1_opened")
+        slide(R.string.adjust_exposure, -200f)
+        rule.waitUntil(TIMEOUT) { edits().masks.singleOrNull()?.edits?.get(Adjustment.EXPOSURE) == -200 }
+        val darker = screen("places_3_darker")
+        assertTrue("From ${brightness(before)} to ${brightness(darker)}", brightness(darker) < brightness(before) - 10)
+        assertEquals(0, edits()[Adjustment.EXPOSURE])
+
+        tap(R.string.panel_area)
+        tap(R.string.mask_new)
+        tap(R.string.mask_subject)
+        rule.waitUntil(TIMEOUT) { edits().masks.size == 2 }
+        screen("places_4_subject")
+
+        rule.onAllNodes(hasText(text(R.string.group_erase)) and hasClickAction()).onLast().performClick()
+        photo.performTouchInput { swipe(percentOffset(0.4f, 0.5f), percentOffset(0.6f, 0.52f)) }
+        screen("places_5_painted")
+        tap(R.string.erase_go)
+        rule.waitUntil(TIMEOUT) { edits().repairs.size == 1 }
+        screen("places_6_erased")
+        tap(R.string.edit_undo, byDescription = true)
+        rule.waitUntil(TIMEOUT) { edits().repairs.isEmpty() }
+
+        tap(R.string.group_effect)
+        tap(R.string.panel_lens_blur)
+        slide(R.string.blur_amount, 60f)
+        screen("places_7_blurred")
+        assertEquals(60, edits()[Adjustment.LENS_BLUR])
+        repeat(8) { rule.onNode(hasContentDescription(text(R.string.edit_undo))).performClick() }
     }
 
     private fun savedPhotos(): List<Uri> {

@@ -35,4 +35,21 @@ class W(torch.nn.Module):
 w=W().eval()
 x=torch.randn(1,512,512,4)
 with torch.no_grad(): ref=w(x).numpy()
+
+# The published way of making a picture twice as large needs an operation that the fast part of LiteRT does not have. The
+# model then runs in 40 pieces, which takes four times as long and twice the memory. This gives the same numbers in one.
+import torch.nn.functional as F
+class Up(torch.nn.Module):
+    def __init__(s,size):
+        super().__init__()
+        rim=torch.ones(size); rim[0]=rim[-1]=0.75
+        s.register_buffer('down',rim.reshape(1,1,-1,1)); s.register_buffer('across',rim.reshape(1,1,1,-1))
+    def forward(s,x): return F.interpolate(x,scale_factor=2,mode='bilinear',align_corners=False)*s.down*s.across
+sizes={}
+ups=[(n,m) for n,m in g.named_modules() if isinstance(m,mi.Upsample2d)]
+hooks=[m.register_forward_hook(lambda _,i,o,n=n: sizes.__setitem__(n,o.shape[-1])) for n,m in ups]
+with torch.no_grad(): w(x)
+for h in hooks: h.remove()
+for n,m in ups:
+    parent,name=n.rsplit('.',1); setattr(g.get_submodule(parent),name,Up(sizes[n]))
 e=litert_torch.convert(w,(x,)); e.export('migan_f32.tflite'); print(np.abs(e(x)-ref).max())

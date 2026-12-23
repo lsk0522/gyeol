@@ -6,10 +6,13 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import io.github.lsk0522.gyeol.GyeolApp
+import io.github.lsk0522.gyeol.ai.FakeFinder
 import io.github.lsk0522.gyeol.core.auto.Guess
 import io.github.lsk0522.gyeol.core.auto.Subject
 import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.Edits
+import io.github.lsk0522.gyeol.edit.EditorTools
+import io.github.lsk0522.gyeol.edit.Preparer
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +41,10 @@ fun fakeAutoTools(app: GyeolApp): AutoTools {
         onStart = {},
     )
     return AutoTools(
-        app.editorTools, PhotoReader(app.contentResolver, eyes), saver,
+        with(app.editorTools) {
+            EditorTools(resolver, resources, drafts, engine, this.saver, histories, presets, colorFiles, Preparer(FakeFinder, null))
+        },
+        PhotoReader(app.contentResolver, eyes), saver,
         render = { photo, edits -> draw(photo, edits) },
         save = { job, _, _ -> job.uri },
         delete = {},

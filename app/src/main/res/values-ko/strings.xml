@@ -9,12 +9,51 @@
     <string name="tab_recent">최근 작업</string>
     <string name="back">뒤로</string>
     <string name="coming_soon">준비 중</string>
-    <string name="placeholder_photo">사진첩의 사진이 여기에 나타날 거예요.</string>
-    <string name="placeholder_video">사진첩의 영상이 여기에 나타날 거예요.</string>
     <string name="placeholder_expert">모든 보정값을 직접 조절하는 곳이 될 거예요.</string>
     <string name="placeholder_filter">필터를 모아 두는 곳이 될 거예요.</string>
     <string name="placeholder_auto">보정 세 가지 중 하나를 고르는 곳이 될 거예요.</string>
     <string name="placeholder_recent">최근에 보정한 작업이 여기에 모일 거예요.</string>
+    <string name="welcome_title">폰에 있는 사진과 영상을\n바로 보정해 보세요</string>
+    <string name="welcome_live">새 사진이 바로 나타나요</string>
+    <string name="welcome_live_detail">찍은 뒤 따로 가져올 필요가 없어요</string>
+    <string name="welcome_private">폰 밖으로 보내지 않아요</string>
+    <string name="welcome_private_detail">사진 읽기와 보정은 모두 폰 안에서 해요</string>
+    <string name="welcome_original">원본은 그대로 있어요</string>
+    <string name="welcome_original_detail">보정한 사진은 새 파일로 저장해요</string>
+    <string name="library_connect">사진첩 연결하기</string>
+    <string name="library_connect_detail">새 사진이 바로 나타나게 해요.</string>
+    <string name="welcome_later">나중에 할게요</string>
+    <string name="library_selected_photo">고른 사진만 보고 있어요</string>
+    <string name="library_selected_photo_detail">새로 찍은 사진은 직접 추가해야 나타나요</string>
+    <string name="library_selected_video">고른 영상만 보고 있어요</string>
+    <string name="library_selected_video_detail">새로 찍은 영상은 직접 추가해야 나타나요</string>
+    <string name="library_pick_more_photo">사진 더 고르기</string>
+    <string name="library_pick_more_video">영상 더 고르기</string>
+    <string name="library_allow_all">전체 허용하기</string>
+    <string name="library_import">불러오기</string>
+    <string name="library_empty_photo">아직 사진이 없어요</string>
+    <string name="library_empty_video">아직 영상이 없어요</string>
+    <string name="library_denied">사진첩이 연결되지 않았어요</string>
+    <string name="library_denied_photo">연결하지 않아도 한 장씩 골라서 쓸 수 있어요</string>
+    <string name="library_denied_video">연결하지 않아도 하나씩 골라서 쓸 수 있어요</string>
+    <string name="library_pick_photo">사진 한 장 고르기</string>
+    <string name="library_pick_video">영상 하나 고르기</string>
+    <string name="library_open_file">파일에서 불러오기</string>
+    <string name="library_settings">설정에서 권한 켜기</string>
+    <string name="library_settings_detail">권한, 사진 및 동영상, 모두 허용 순서로 눌러요.</string>
+    <string name="library_settings_detail_old">권한, 저장공간, 허용 순서로 눌러요.</string>
+    <string name="day_today">오늘</string>
+    <string name="day_yesterday">어제</string>
+    <string name="photo_taken">사진, %1$s</string>
+    <string name="video_taken">영상, %1$s, 길이 %2$s</string>
+    <string name="viewer_auto">자동 보정</string>
+    <string name="viewer_manual">직접 보정</string>
+    <string name="viewer_soon">보정 기능은 준비 중이에요</string>
+    <string name="viewer_failed">파일을 열 수 없어요</string>
+    <string name="viewer_play">재생</string>
+    <string name="viewer_pause">멈추기</string>
+    <string name="viewer_position">재생 위치</string>
+    <string name="viewer_photo">크게 보는 사진</string>
     <string name="menu_search">기능 이름으로 찾기</string>
     <string name="menu_no_results">그런 이름의 기능은 없어요</string>
     <string name="tool_crop">자르기</string>
@@ -34,7 +73,9 @@
     <string name="settings_touch">터치</string>
     <string name="settings_vibration">버튼 진동</string>
     <string name="settings_vibration_detail">버튼을 누를 때 살짝 떨려요.</string>
+    <string name="settings_library">사진첩</string>
     <string name="settings_sync">사진첩 실시간 연동</string>
+    <string name="settings_sync_detail">새 사진과 영상을 바로 가져와요.</string>
     <string name="settings_keep_original">원본 남기기</string>
     <string name="settings_format">저장 형식과 화질</string>
     <string name="settings_donate">개발자 후원하기</string>
@@ -91,4 +132,16 @@
     <string name="icon_follow">화면 모드에 맞춰 바꾸기</string>
     <string name="icon_follow_detail">끄면 라이트용이나 다크용 하나로 고정해요.</string>
     <string name="icon_when">고르면 앱에서 나갈 때 홈 화면 아이콘이 바뀌어요.</string>
+    <plurals name="photo_count">
+        <item quantity="other">%1$d장</item>
+    </plurals>
+    <plurals name="video_count">
+        <item quantity="other">%1$d개</item>
+    </plurals>
+    <plurals name="new_photos">
+        <item quantity="other">새 사진 %1$d장</item>
+    </plurals>
+    <plurals name="new_videos">
+        <item quantity="other">새 영상 %1$d개</item>
+    </plurals>
 </resources>

@@ -62,6 +62,14 @@ fun SettingsScreen(
         }
         GroupNote(stringResource(R.string.settings_vibration_detail))
 
+        GroupTitle(stringResource(R.string.settings_library))
+        Group {
+            SwitchRow(stringResource(R.string.settings_sync), settings.liveLibrary, R.drawable.ic_arrows_clockwise) { on ->
+                update { it.copy(liveLibrary = on) }
+            }
+        }
+        GroupNote(stringResource(R.string.settings_sync_detail))
+
         // Not built yet. They have no switch, so they cannot look like they work.
         GroupTitle(stringResource(R.string.coming_soon))
         Group {
@@ -76,7 +84,6 @@ fun SettingsScreen(
 private val Upcoming = listOf(
     R.drawable.ic_magic_wand to R.string.settings_auto_apply,
     R.drawable.ic_list_checks to R.string.settings_auto_option,
-    R.drawable.ic_arrows_clockwise to R.string.settings_sync,
     R.drawable.ic_copy to R.string.settings_keep_original,
     R.drawable.ic_file_image to R.string.settings_format,
     R.drawable.ic_hand_heart to R.string.settings_donate,

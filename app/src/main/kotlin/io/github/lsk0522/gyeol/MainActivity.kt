@@ -18,24 +18,33 @@ import io.github.lsk0522.gyeol.ui.GyeolRoot
 import io.github.lsk0522.gyeol.ui.GyeolTheme
 
 class MainActivity : ComponentActivity() {
+    private val app get() = application as GyeolApp
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val store = (application as GyeolApp).settingsStore
+        val store = app.settingsStore
         setContent {
             val settings by store.settings.collectAsStateWithLifecycle()
             // Nothing is drawn until the saved mode is known, so the wrong one never flashes.
             settings?.let { current ->
                 val dark = current.themeMode.isDark(isSystemInDarkTheme())
                 LaunchedEffect(dark) { styleSystemBars(dark) }
-                GyeolTheme(dark) { GyeolRoot(current, store::update) }
+                GyeolTheme(dark) { GyeolRoot(current, app.library, app.thumbnails, store::update) }
             }
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        app.library.checkAccess()
+    }
+
     override fun onStop() {
         super.onStop()
-        if (hasLeftTheApp()) updateLauncherIcon()
+        if (!hasLeftTheApp()) return
+        updateLauncherIcon()
+        app.library.markSeen()
     }
 
     /** False while turning the screen, picking a file in another app or with the display off. */
@@ -46,7 +55,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateLauncherIcon() {
-        val settings = (application as GyeolApp).settingsStore.settings.value ?: return
+        val settings = app.settingsStore.settings.value ?: return
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         val dark = settings.themeMode.isDark(night == Configuration.UI_MODE_NIGHT_YES)
         LauncherIcon(this).show(settings.icon.icon, settings.icon.isDark(dark))

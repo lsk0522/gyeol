@@ -291,7 +291,8 @@ fun TopBar(
             Box(Modifier.weight(1f).padding(start = 4.dp), Alignment.CenterStart) { start() }
             if (title != null) {
                 val spoken = if (isHeading) Modifier.semantics { heading() } else Modifier.clearAndSetSemantics {}
-                Text(title, spoken, weight = FontWeight.SemiBold, maxLines = 1)
+                // Leaves room for the way back next to a long file name.
+                Text(title, spoken.widthIn(max = 200.dp), weight = FontWeight.SemiBold, maxLines = 1)
             }
             Box(Modifier.weight(1f).padding(end = SideSpace), Alignment.CenterEnd) { end() }
         }

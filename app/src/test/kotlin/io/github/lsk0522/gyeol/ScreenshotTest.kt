@@ -1,13 +1,18 @@
 package io.github.lsk0522.gyeol
 
+import android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -15,13 +20,23 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.lsk0522.gyeol.core.AppSettings
+import io.github.lsk0522.gyeol.core.LibraryAccess
+import io.github.lsk0522.gyeol.core.MediaKind
+import io.github.lsk0522.gyeol.library.FakeGallery
+import io.github.lsk0522.gyeol.library.LibraryPermissions
+import io.github.lsk0522.gyeol.library.Thumbnails
 import io.github.lsk0522.gyeol.ui.GyeolRoot
 import io.github.lsk0522.gyeol.ui.GyeolTheme
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -33,7 +48,19 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
     @get:Rule
     val rule = createComposeRule()
 
-    private var settings by mutableStateOf(AppSettings())
+    private val app = ApplicationProvider.getApplicationContext<GyeolApp>()
+    private val gallery = Robolectric.setupContentProvider(FakeGallery::class.java, "media")
+    private val thumbnails = Thumbnails(app)
+
+    private var settings by mutableStateOf(AppSettings(welcomed = true))
+
+    /** Robolectric's drawing library aborts when a background thread is the first to open a picture. */
+    @Before
+    fun openAPictureOnThisThread() {
+        val jpeg = ByteArrayOutputStream()
+        Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, jpeg)
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(jpeg.toByteArray())))
+    }
 
     @Test
     fun allScreens() {
@@ -41,12 +68,12 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
         RuntimeEnvironment.setFontScale(fontScale)
         rule.setContent { App() }
 
-        shoot("photo")
+        shoot("photo_denied")
         tap(R.string.tab_menu)
         shoot("menu")
         tap(R.string.tab_settings)
         shoot("settings")
-        rule.onNode(hasText(text(R.string.settings_donate))).performScrollTo()
+        rule.onNode(hasText(string(R.string.settings_donate))).performScrollTo()
         shoot("settings_end")
         tap(R.string.settings_bar)
         shoot("settings_bar")
@@ -63,25 +90,70 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
         shoot("settings_icon_fixed")
     }
 
+    @Test
+    fun galleryScreens() {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        RuntimeEnvironment.setFontScale(fontScale)
+        gallery.fill()
+        settings = AppSettings()
+        rule.setContent { App() }
+        shoot("welcome")
+
+        // Some photos allowed, then all of them.
+        shadowOf(app).grantPermissions(READ_MEDIA_VISUAL_USER_SELECTED)
+        app.library.refresh()
+        tap(R.string.welcome_later)
+        awaitPhotos()
+        shoot("photo_selected")
+        shadowOf(app).grantPermissions(*LibraryPermissions.toRequest)
+        app.library.refresh()
+        rule.waitUntil(TIMEOUT) { app.library.library(MediaKind.PHOTO).value?.access == LibraryAccess.ALL }
+        gallery.add(app, FakeGallery.Row(id = 100, taken = System.currentTimeMillis()))
+        rule.waitUntil(TIMEOUT) { app.library.library(MediaKind.PHOTO).value?.arrived?.isNotEmpty() == true }
+        awaitPhotos()
+        shoot("photo")
+
+        rule.onAllNodes(isPhoto()).onFirst().performClick()
+        awaitDescription(string(R.string.viewer_photo))
+        shoot("viewer")
+        rule.onNode(hasContentDescription(string(R.string.back))).performClick()
+        tap(R.string.tab_video)
+        rule.waitUntil(TIMEOUT) { app.library.library(MediaKind.VIDEO).value?.items?.isNotEmpty() == true }
+        awaitPhotos()
+        shoot("video")
+    }
+
+    private fun isPhoto() = hasContentDescription(string(R.string.photo_taken, ""), substring = true)
+
+    /** Pictures come from another thread, so nothing in Compose knows when they are all there. */
+    private fun awaitPhotos() = repeat(5) {
+        Thread.sleep(150)
+        rule.waitForIdle()
+    }
+
+    private fun awaitDescription(text: String) =
+        rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasContentDescription(text)).fetchSemanticsNodes().isNotEmpty() }
+
     @Composable
     private fun App() {
         GyeolTheme(settings.themeMode.isDark("night" in qualifiers.split("-"))) {
-            GyeolRoot(settings) { change -> settings = change(settings) }
+            GyeolRoot(settings, app.library, thumbnails) { change -> settings = change(settings) }
         }
     }
 
-    private fun text(id: Int): String = ApplicationProvider.getApplicationContext<GyeolApp>()
-        .createConfigurationContext(RuntimeEnvironment.getApplication().resources.configuration).getString(id)
-
     private fun tap(id: Int) {
-        val node = rule.onAllNodes(hasText(text(id)) and (hasClickAction() or isToggleable())).onLast()
+        val node = rule.onAllNodes(hasText(string(id)) and (hasClickAction() or isToggleable())).onLast()
         runCatching { node.performScrollTo() } // Tabs in the bar have nothing to scroll.
         node.performClick()
     }
 
+    private fun string(id: Int, vararg args: Any) =
+        app.createConfigurationContext(RuntimeEnvironment.getApplication().resources.configuration).getString(id, *args)
+
     private fun shoot(screen: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/${name}_$screen.png")
 
     companion object {
+        private const val TIMEOUT = 10_000L
         private const val PHONE = "w412dp-h892dp"
 
         @JvmStatic

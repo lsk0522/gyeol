@@ -137,7 +137,6 @@
     <string name="edit_rename">Rename</string>
     <string name="edit_more">More for %1$s</string>
     <string name="edit_name">Name</string>
-    <string name="edit_drag">Move %1$s</string>
     <string name="edit_scope">Color distribution. Colors further from the middle are stronger</string>
     <string name="edit_show_scope">Colors</string>
     <string name="edit_show_histogram">Brightness</string>

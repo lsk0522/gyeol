@@ -5,12 +5,15 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
@@ -108,6 +111,16 @@ class AppFlowTest {
 
         rule.activityRule.scenario.recreate()
         rule.onNode(hasContentDescription(teal.toHex())).assertIsSelected()
+    }
+
+    @Test
+    fun buttonVibrationCanBeTurnedOff() {
+        openTab(Destination.SETTINGS)
+        val switch = rule.onNode(hasText(text(R.string.settings_vibration)) and isToggleable())
+        switch.performScrollTo().assertIsOn().performClick().assertIsOff()
+        waitUntilSaved { !it.touchVibration }
+        switch.performClick().assertIsOn()
+        waitUntilSaved { it.touchVibration }
     }
 
     @Test

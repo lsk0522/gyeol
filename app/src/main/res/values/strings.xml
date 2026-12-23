@@ -40,6 +40,9 @@
     <string name="settings_theme_detail">Light, dark</string>
     <string name="settings_scene">Scene colors</string>
     <string name="settings_scene_detail">Pick a color for each scene</string>
+    <string name="settings_touch">Touch</string>
+    <string name="settings_vibration">Button vibration</string>
+    <string name="settings_vibration_detail">A light buzz when you press</string>
     <string name="settings_library">Gallery and saving</string>
     <string name="settings_sync">Live gallery link</string>
     <string name="settings_sync_detail">Bring in new photos and videos right away</string>

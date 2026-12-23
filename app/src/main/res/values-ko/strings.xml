@@ -39,6 +39,9 @@
     <string name="settings_theme_detail">라이트, 다크</string>
     <string name="settings_scene">장면색</string>
     <string name="settings_scene_detail">장면마다 쓰는 색을 골라요</string>
+    <string name="settings_touch">터치</string>
+    <string name="settings_vibration">버튼 진동</string>
+    <string name="settings_vibration_detail">누를 때 살짝 떨려요</string>
     <string name="settings_library">사진첩과 저장</string>
     <string name="settings_sync">사진첩 실시간 연동</string>
     <string name="settings_sync_detail">새 사진과 영상을 바로 가져와요</string>

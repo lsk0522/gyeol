@@ -1,8 +1,9 @@
 package io.github.lsk0522.gyeol.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
@@ -43,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -195,11 +197,13 @@ private fun Palette(selected: Rgb, dark: Boolean, onPick: (Rgb) -> Unit) {
             Row {
                 row.forEach { color ->
                     val on = color == selected
+                    val touch = rememberTouch()
                     Box(
                         Modifier
                             .weight(1f)
-                            .clickable(role = Role.RadioButton) { onPick(color) }
+                            .touchable(touch, role = Role.RadioButton) { onPick(color) }
                             .semantics { this.selected = on; contentDescription = color.toHex() }
+                            .shrinks(touch, by = 5.dp)
                             .padding(3.dp)
                             .height(40.dp)
                             .background(SceneColors.readable(color, dark).toColor(), RoundedCornerShape(10.dp)),
@@ -218,17 +222,18 @@ private fun Palette(selected: Rgb, dark: Boolean, onPick: (Rgb) -> Unit) {
 private fun ShadeField(hsv: Hsv, onChange: (Hsv) -> Unit) {
     val current by rememberUpdatedState(hsv)
     val label = stringResource(R.string.scene_shade)
+    var held by remember { mutableStateOf(false) }
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .height(148.dp)
             .semantics { contentDescription = label }
-            .pickPosition { x, y -> onChange(current.copy(saturation = x, value = 1 - y)) }
+            .pickPosition({ held = it }) { x, y -> onChange(current.copy(saturation = x, value = 1 - y)) }
             .background(Hsv(hsv.hue, 1f, 1f).toRgb().toColor(), RoundedCornerShape(9.dp))
             .background(Brush.horizontalGradient(listOf(Color.White, Color.White.copy(alpha = 0f))), RoundedCornerShape(9.dp))
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)), RoundedCornerShape(9.dp)),
     ) {
-        Handle(maxWidth * hsv.saturation, maxHeight * (1 - hsv.value), hsv.toRgb())
+        Handle(maxWidth * hsv.saturation, maxHeight * (1 - hsv.value), hsv.toRgb(), held)
     }
 }
 
@@ -236,6 +241,8 @@ private fun ShadeField(hsv: Hsv, onChange: (Hsv) -> Unit) {
 private fun HueBar(hsv: Hsv, onChange: (Hsv) -> Unit) {
     val current by rememberUpdatedState(hsv)
     val label = stringResource(R.string.scene_hue)
+    val haptics = rememberHaptics()
+    var held by remember { mutableStateOf(false) }
     val rainbow = remember { Brush.horizontalGradient((0..6).map { Hsv(it * 60f, 1f, 1f).toRgb().toColor() }) }
     BoxWithConstraints(
         Modifier
@@ -246,25 +253,34 @@ private fun HueBar(hsv: Hsv, onChange: (Hsv) -> Unit) {
                 progressBarRangeInfo = ProgressBarRangeInfo(hsv.hue, 0f..MAX_HUE)
                 setProgress { onChange(current.copy(hue = it.coerceIn(0f, MAX_HUE))); true }
             }
-            .pickPosition { x, _ -> onChange(current.copy(hue = x * MAX_HUE)) },
+            .pickPosition({ held = it }) { x, _ ->
+                val hue = x * MAX_HUE
+                if ((hue / HUE_MARK).toInt() != (current.hue / HUE_MARK).toInt()) haptics.tick()
+                onChange(current.copy(hue = hue))
+            },
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(Modifier.fillMaxWidth().height(18.dp).background(rainbow, RoundedCornerShape(6.dp)))
-        Handle(maxWidth * (hsv.hue / 360f), maxHeight / 2, Hsv(hsv.hue, 1f, 1f).toRgb())
+        Handle(maxWidth * (hsv.hue / 360f), maxHeight / 2, Hsv(hsv.hue, 1f, 1f).toRgb(), held)
     }
 }
 
 /** 360 is red again, the same as 0, so the bar stops just short of it. */
 private const val MAX_HUE = 359.9f
 
+/** Degrees between the marks that can be felt while sliding. */
+private const val HUE_MARK = 15f
+
 @Composable
-private fun BoxScope.Handle(x: Dp, y: Dp, color: Rgb) {
+private fun BoxScope.Handle(x: Dp, y: Dp, color: Rgb, held: Boolean) {
+    val scale by animateFloatAsState(if (held) 1.35f else 1f, spring(dampingRatio = 0.55f, stiffness = 700f))
     val shape = RoundedCornerShape(9.dp)
     Box(
         Modifier
             .align(Alignment.TopStart)
             .offset(x - HandleSize / 2, y - HandleSize / 2)
             .size(HandleSize)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .background(color.toColor(), shape)
             .border(1.5.dp, LightColors.ink, shape)
             .padding(1.5.dp)
@@ -273,7 +289,7 @@ private fun BoxScope.Handle(x: Dp, y: Dp, color: Rgb) {
 }
 
 /** Reports where the finger is, as fractions of the width and height, from the first touch on. */
-private fun Modifier.pickPosition(onPick: (x: Float, y: Float) -> Unit): Modifier =
+private fun Modifier.pickPosition(onHold: (Boolean) -> Unit, onPick: (x: Float, y: Float) -> Unit): Modifier =
     pointerInput(Unit) {
         awaitEachGesture {
             fun report(x: Float, y: Float) =
@@ -281,11 +297,13 @@ private fun Modifier.pickPosition(onPick: (x: Float, y: Float) -> Unit): Modifie
 
             val down = awaitFirstDown()
             down.consume()
+            onHold(true)
             report(down.position.x, down.position.y)
             drag(down.id) {
                 it.consume()
                 report(it.position.x, it.position.y)
             }
+            onHold(false)
         }
     }
 

@@ -21,6 +21,7 @@ import io.github.lsk0522.gyeol.core.edit.MaskMaker
 import io.github.lsk0522.gyeol.core.edit.MaskMap
 import io.github.lsk0522.gyeol.core.edit.Picture
 import io.github.lsk0522.gyeol.core.edit.Pixels
+import io.github.lsk0522.gyeol.core.edit.Point
 import io.github.lsk0522.gyeol.core.edit.Repair
 import io.github.lsk0522.gyeol.core.edit.Shape
 import io.github.lsk0522.gyeol.core.edit.Stroke
@@ -35,6 +36,8 @@ import io.github.lsk0522.gyeol.core.edit.filledPlainly
 import io.github.lsk0522.gyeol.core.edit.hole
 import io.github.lsk0522.gyeol.core.edit.patch
 import io.github.lsk0522.gyeol.core.edit.placeToCover
+import io.github.lsk0522.gyeol.core.edit.redEyeAt
+import io.github.lsk0522.gyeol.core.edit.redEyes
 import io.github.lsk0522.gyeol.core.edit.repairWork
 import io.github.lsk0522.gyeol.core.edit.repairsPhoto
 import io.github.lsk0522.gyeol.core.edit.skinEvening
@@ -173,6 +176,21 @@ class Preparer(private val finder: Finder?, private val filler: Filler?) {
             val maker = MaskMaker(photo.picture, findings::known)
             areas.mapNotNull { area -> maker.map(area)?.let { area to it } }.toMap()
         }
+    }
+
+    /** Where [mask] is in [photo] itself, for a small picture of it. */
+    suspend fun cover(photo: EditablePhoto, mask: Mask): Cover? {
+        val findings = findings(photo)
+        for (part in mask.parts) if (part.shape.needsModel) findings.find(part.shape)
+        return withContext(Dispatchers.Default) { MaskMaker(photo.picture, findings::known).cover(mask) }
+    }
+
+    /** Eyes that shine red: all that are found on faces, or the one around [point]. */
+    suspend fun redEyes(photo: EditablePhoto, point: Point? = null): List<Repair.RedEye> {
+        val pixels = BitmapPixels(photo.bitmap)
+        if (point != null) return withContext(Dispatchers.Default) { listOf(pixels.redEyeAt(point)) }
+        val faces = findings(photo).faces()
+        return withContext(Dispatchers.Default) { pixels.redEyes(faces) }
     }
 
     /** What a blurred background is made from, or null when nothing is blurred or the depth cannot be told. */

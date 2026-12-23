@@ -18,9 +18,6 @@ data class Rgb(val value: Int) {
 
     fun toHex(): String = "#" + value.toString(16).uppercase().padStart(6, '0')
 
-    /** Keeps [fraction] of each channel, which darkens the colour. */
-    fun darken(fraction: Float): Rgb = of(red * fraction / 255f, green * fraction / 255f, blue * fraction / 255f)
-
     /** WCAG contrast ratio, from 1 (same) to 21 (black on white). */
     fun contrastWith(other: Rgb): Double {
         val a = luminance()

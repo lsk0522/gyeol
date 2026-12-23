@@ -1,6 +1,8 @@
 package io.github.lsk0522.gyeol
 
 import android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +27,9 @@ import io.github.lsk0522.gyeol.library.LibraryPermissions
 import io.github.lsk0522.gyeol.library.Thumbnails
 import io.github.lsk0522.gyeol.ui.GyeolRoot
 import io.github.lsk0522.gyeol.ui.GyeolTheme
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,6 +54,14 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
 
     private var settings by mutableStateOf(AppSettings(welcomed = true))
 
+    /** Robolectric's drawing library aborts when a background thread is the first to open a picture. */
+    @Before
+    fun openAPictureOnThisThread() {
+        val jpeg = ByteArrayOutputStream()
+        Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, jpeg)
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(jpeg.toByteArray())))
+    }
+
     @Test
     fun allScreens() {
         RuntimeEnvironment.setQualifiers(qualifiers)
@@ -60,6 +73,8 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
         shoot("menu")
         tap(R.string.tab_settings)
         shoot("settings")
+        rule.onNode(hasText(string(R.string.settings_donate))).performScrollTo()
+        shoot("settings_end")
         tap(R.string.settings_bar)
         shoot("settings_bar")
         tap(R.string.tab_settings)

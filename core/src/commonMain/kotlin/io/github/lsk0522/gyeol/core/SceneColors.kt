@@ -10,8 +10,8 @@ enum class Scene(val id: String, val light: Rgb, val dark: Rgb) {
     OTHER("other", Rgb(0x4B525A), Rgb(0xC3C8CE)),
 }
 
-/** A colour ready to draw: the fill, its solid bottom edge and the text on top of it. */
-data class Accent(val fill: Rgb, val edge: Rgb, val content: Rgb)
+/** A colour ready to draw: the fill and the text on top of it. */
+data class Accent(val fill: Rgb, val content: Rgb)
 
 /** The colour of each scene. Only the scenes the user changed are in [custom]. */
 data class SceneColors(val custom: Map<Scene, Rgb> = emptyMap()) {
@@ -23,18 +23,12 @@ data class SceneColors(val custom: Map<Scene, Rgb> = emptyMap()) {
 
     fun accent(scene: Scene, dark: Boolean): Accent {
         val fill = custom[scene]?.let { readable(it, dark) } ?: if (dark) scene.dark else scene.light
-        return Accent(
-            fill = fill,
-            edge = fill.darken(if (dark) DARK_EDGE else LIGHT_EDGE),
-            content = if (dark) DARK_CONTENT else LIGHT_CONTENT,
-        )
+        return Accent(fill, content = if (dark) DARK_CONTENT else LIGHT_CONTENT)
     }
 
     companion object {
         private val LIGHT_CONTENT = Rgb(0xFFFFFF)
         private val DARK_CONTENT = Rgb(0x121417)
-        private const val LIGHT_EDGE = 0.62f
-        private const val DARK_EDGE = 0.58f
 
         /** 4.5 is the WCAG AA minimum for text. Dark screens use a softer, brighter fill. */
         private const val LIGHT_CONTRAST = 4.5

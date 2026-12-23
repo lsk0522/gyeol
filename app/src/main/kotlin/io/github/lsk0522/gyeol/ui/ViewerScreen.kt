@@ -11,6 +11,7 @@ import android.util.Log
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -27,7 +28,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
@@ -60,11 +60,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -107,44 +105,37 @@ data class Viewed(val uri: Uri, val kind: MediaKind, val takenAt: Long? = null) 
 fun ViewerScreen(viewed: Viewed, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     Column(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+        Modifier
+            .fillMaxSize()
+            .background(LocalColors.current.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, end = SideSpace),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BareKey(onBack) { Icon(R.drawable.ic_arrow_left, description = stringResource(R.string.back)) }
-            Text(
-                viewed.takenAt?.let { timeOf(it) } ?: fileName(viewed.uri),
-                Modifier.weight(1f).semantics { heading() },
-                size = 19.sp, weight = FontWeight.Bold, maxLines = 2,
-            )
-        }
+        TopBar(
+            viewed.takenAt?.let { timeOf(it) } ?: fileName(viewed.uri),
+            start = { BackKey(onBack, if (viewed.kind == MediaKind.PHOTO) R.string.tab_photo else R.string.tab_video) },
+        )
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when (viewed.kind) {
                 MediaKind.PHOTO -> Photo(viewed.uri)
                 MediaKind.VIDEO -> Video(viewed.uri)
             }
         }
-        Column(
-            Modifier.widthIn(max = 600.dp).padding(horizontal = SideSpace).padding(top = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextKey(
-                    stringResource(R.string.viewer_auto), {}, Modifier.weight(1f),
-                    R.drawable.ic_magic_wand, enabled = false, minHeight = 54.dp,
-                )
-                TextKey(
-                    stringResource(R.string.viewer_manual), {}, Modifier.weight(1f),
-                    R.drawable.ic_sliders_horizontal, enabled = false, minHeight = 54.dp,
-                )
-            }
-            Text(stringResource(R.string.viewer_soon), size = 14.sp, color = LocalColors.current.muted)
+        Row(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = SideSpace)) {
+            TextKey(
+                stringResource(R.string.viewer_auto), {}, Modifier.weight(1f),
+                R.drawable.ic_magic_wand, enabled = false,
+            )
+            TextKey(
+                stringResource(R.string.viewer_manual), {}, Modifier.weight(1f),
+                R.drawable.ic_sliders_horizontal, enabled = false,
+            )
         }
+        Text(
+            stringResource(R.string.viewer_soon),
+            Modifier.padding(bottom = 10.dp),
+            size = 14.sp, color = LocalColors.current.muted,
+        )
     }
 }
 
@@ -299,6 +290,7 @@ private fun Video(uri: Uri) {
             BareKey({ play(!playing) }) {
                 Icon(
                     if (playing) R.drawable.ic_pause_fill else R.drawable.ic_play_fill,
+                    color = LocalColors.current.tint,
                     description = stringResource(if (playing) R.string.viewer_pause else R.string.viewer_play),
                 )
             }
@@ -343,9 +335,9 @@ private fun SeekBar(position: Int, length: Int, onSeek: (Int) -> Unit, modifier:
                 val bar = Size(size.width, 4.dp.toPx())
                 val top = Offset(0f, (size.height - bar.height) / 2)
                 val done = size.width * position / end
-                drawRoundRect(colors.line, top, bar, CornerRadius(bar.height))
-                drawRoundRect(colors.ink, top, Size(done, bar.height), CornerRadius(bar.height))
-                drawCircle(colors.ink, 8.dp.toPx(), Offset(done, size.height / 2))
+                drawRoundRect(colors.faint, top, bar, CornerRadius(bar.height))
+                drawRoundRect(colors.tint, top, Size(done, bar.height), CornerRadius(bar.height))
+                drawCircle(colors.tint, 8.dp.toPx(), Offset(done, size.height / 2))
             },
     )
 }

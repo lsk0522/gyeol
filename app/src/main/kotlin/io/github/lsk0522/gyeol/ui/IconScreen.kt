@@ -2,28 +2,23 @@ package io.github.lsk0522.gyeol.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -31,7 +26,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -86,55 +80,36 @@ fun IconPicture(icon: AppIcon, dark: Boolean, size: Dp, modifier: Modifier = Mod
 }
 
 @Composable
-fun IconScreen(saved: IconChoice, onBack: () -> Unit, onApply: (IconChoice) -> Unit) {
+fun IconScreen(choice: IconChoice, onBack: () -> Unit, onChoose: (IconChoice) -> Unit) {
     val appIsDark = LocalColors.current.isDark
-    var icon by rememberSaveable { mutableStateOf(saved.icon) }
-    var mode by rememberSaveable { mutableStateOf(saved.mode) }
-    val choice = IconChoice(icon, mode)
-    val follows = mode == ThemeMode.SYSTEM
+    val follows = choice.mode == ThemeMode.SYSTEM
     val dark = choice.isDark(appIsDark)
 
     Screen(stringResource(R.string.settings_icon), onBack) {
-        Preview(icon, dark, follows)
-        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            AppIcon.entries.chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    row.forEach { each ->
-                        Column(Modifier.weight(1f)) {
-                            if (follows) {
-                                PairTile(each, on = each == icon) { icon = each }
-                            } else {
-                                SplitTile(each, chosenDark = dark.takeIf { each == icon }) {
-                                    icon = each
-                                    mode = if (it) ThemeMode.DARK else ThemeMode.LIGHT
-                                }
-                            }
-                            IconName(each, on = each == icon)
-                        }
+        Preview(choice.icon, dark, follows)
+        Group(Modifier.selectableGroup()) {
+            AppIcon.entries.forEachIndexed { index, icon ->
+                if (index > 0) Divider(start = RowSpace)
+                val on = icon == choice.icon
+                if (follows) {
+                    PairRow(icon, on) { onChoose(choice.copy(icon = icon)) }
+                } else {
+                    SplitRow(icon, chosenDark = dark.takeIf { on }) {
+                        onChoose(IconChoice(icon, if (it) ThemeMode.DARK else ThemeMode.LIGHT))
                     }
                 }
             }
         }
+        GroupNote(stringResource(R.string.icon_when))
 
-        Spacer(Modifier.height(16.dp))
-        SwitchRow(
-            R.drawable.ic_circle_half,
-            stringResource(R.string.icon_follow),
-            stringResource(R.string.icon_follow_detail),
-            checked = follows,
-        ) { on -> mode = if (on) ThemeMode.SYSTEM else if (appIsDark) ThemeMode.DARK else ThemeMode.LIGHT }
-
-        MainKey(
-            stringResource(R.string.icon_apply),
-            { onApply(choice) },
-            Modifier.padding(top = 14.dp),
-            enabled = choice != saved,
-        )
-        Text(
-            stringResource(R.string.icon_when),
-            Modifier.fillMaxWidth().padding(top = 14.dp),
-            size = 14.5.sp, color = LocalColors.current.muted, align = TextAlign.Center,
-        )
+        Group(Modifier.padding(top = 22.dp)) {
+            SwitchRow(stringResource(R.string.icon_follow), follows) { on ->
+                // Turning it off keeps the version that is showing now.
+                val fixed = if (appIsDark) ThemeMode.DARK else ThemeMode.LIGHT
+                onChoose(choice.copy(mode = if (on) ThemeMode.SYSTEM else fixed))
+            }
+        }
+        GroupNote(stringResource(R.string.icon_follow_detail))
     }
 }
 
@@ -147,71 +122,63 @@ private fun Preview(icon: AppIcon, dark: Boolean, follows: Boolean) {
         else -> R.string.icon_always_light
     }
     Column(
-        Modifier.fillMaxWidth().padding(bottom = 20.dp),
+        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        IconPicture(icon, dark, 120.dp)
-        Text(stringResource(R.string.app_name), Modifier.padding(top = 10.dp), size = 17.sp, weight = FontWeight.Bold)
-        Text(stringResource(explanation), size = 14.5.sp, color = LocalColors.current.muted, align = TextAlign.Center)
+        IconPicture(icon, dark, 104.dp)
+        Text(
+            stringResource(explanation),
+            Modifier.padding(top = 10.dp),
+            size = 14.sp, color = LocalColors.current.muted, align = TextAlign.Center,
+        )
     }
 }
 
 /** Light and dark together, chosen as one. */
 @Composable
-private fun PairTile(icon: AppIcon, on: Boolean, onSelect: () -> Unit) {
-    val name = stringResource(icon.label)
-    Key(
-        onSelect,
-        Modifier.fillMaxWidth().semantics { selected = on; contentDescription = name },
-        radius = 18.dp,
-        role = Role.RadioButton,
-    ) {
-        Row(
-            Modifier.selectionOutline(on, radius = 18.dp).fillMaxWidth().padding(vertical = 17.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-        ) {
-            IconPicture(icon, dark = false, 60.dp)
-            IconPicture(icon, dark = true, 60.dp)
-        }
-    }
+private fun PairRow(icon: AppIcon, on: Boolean, onSelect: () -> Unit) {
+    val touch = rememberTouch()
+    val choose = Modifier
+        .selectable(on, touch.interaction, indication = null, role = Role.RadioButton, onClick = onSelect)
+        .pressedRow(touch)
+    IconRow(icon, on, choose) { dark -> IconPicture(icon, dark, 50.dp) }
 }
 
 /** Light and dark side by side, each chosen on its own. [chosenDark] is null when neither is. */
 @Composable
-private fun SplitTile(icon: AppIcon, chosenDark: Boolean?, onSelect: (dark: Boolean) -> Unit) {
+private fun SplitRow(icon: AppIcon, chosenDark: Boolean?, onSelect: (dark: Boolean) -> Unit) {
     val name = stringResource(icon.label)
-    val surface = LocalColors.current.surface
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .drawBehind { drawRoundRect(surface, cornerRadius = CornerRadius(18.dp.toPx())) }
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        listOf(false, true).forEach { dark ->
-            val on = chosenDark == dark
-            val label = stringResource(if (dark) R.string.icon_dark_version else R.string.icon_light_version, name)
-            BareKey(
-                { onSelect(dark) },
-                Modifier.semantics { selected = on; contentDescription = label },
-                role = Role.RadioButton,
-            ) {
-                Box(Modifier.selectionOutline(on, radius = 22.dp).padding(horizontal = 6.dp, vertical = 9.dp)) {
-                    IconPicture(icon, dark, 60.dp)
-                }
-            }
+    val tint = LocalColors.current.tint
+    IconRow(icon, on = chosenDark != null) { dark ->
+        val on = chosenDark == dark
+        val label = stringResource(if (dark) R.string.icon_dark_version else R.string.icon_light_version, name)
+        BareKey(
+            { onSelect(dark) },
+            Modifier.semantics { selected = on; contentDescription = label },
+            role = Role.RadioButton,
+        ) {
+            // The line sits outside the picture, in the space every picture has around it.
+            val outline = if (on) Modifier.border(2.dp, tint, IconShape) else Modifier
+            Box(outline.padding(4.dp)) { IconPicture(icon, dark, 46.dp) }
         }
     }
 }
 
 @Composable
-private fun IconName(icon: AppIcon, on: Boolean) {
+private fun IconRow(
+    icon: AppIcon,
+    on: Boolean,
+    modifier: Modifier = Modifier,
+    picture: @Composable (dark: Boolean) -> Unit,
+) {
     Row(
-        Modifier.padding(top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = RowSpace, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(stringResource(icon.label), size = 15.5.sp, weight = if (on) FontWeight.ExtraBold else FontWeight.Medium)
-        if (on) Icon(R.drawable.ic_check_circle_fill, size = 18.dp)
+        picture(false)
+        picture(true)
+        Text(stringResource(icon.label), Modifier.weight(1f).padding(start = 6.dp))
+        if (on) Icon(R.drawable.ic_check, size = 22.dp, color = LocalColors.current.tint)
     }
 }

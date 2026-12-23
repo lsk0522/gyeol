@@ -152,8 +152,7 @@ class AppFlowTest {
     fun chosenIconReachesTheHomeScreenOnceTheUserLeaves() {
         onApp { it.copy(themeMode = ThemeMode.LIGHT) }
         openSettings(R.string.settings_icon)
-        rule.onNode(hasContentDescription(text(R.string.icon_ring))).performScrollTo().performClick()
-        rule.onNode(hasText(text(R.string.icon_apply))).performScrollTo().performClick()
+        rule.onNode(hasText(text(R.string.icon_ring))).performScrollTo().performClick().assertIsSelected()
         waitUntilSaved { it.icon == IconChoice(AppIcon.RING) }
 
         leaveAndReturn()
@@ -171,7 +170,6 @@ class AppFlowTest {
         rule.onNode(hasText(text(R.string.icon_follow)) and isToggleable()).performScrollTo().performClick()
         val dark = text(R.string.icon_dark_version, text(R.string.icon_folded))
         rule.onNode(hasContentDescription(dark)).performScrollTo().performClick().assertIsSelected()
-        rule.onNode(hasText(text(R.string.icon_apply))).performScrollTo().performClick()
         waitUntilSaved { it.icon == IconChoice(AppIcon.FOLDED, ThemeMode.DARK) }
 
         leaveAndReturn()

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,16 +28,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
@@ -44,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -155,10 +157,7 @@ fun GalleryScreen(kind: MediaKind, store: LibraryStore, onView: (Viewed) -> Unit
         // Reading takes a moment at most, so nothing is shown that would only flash by.
         null -> Spacer(Modifier.fillMaxSize())
         LibraryAccess.NONE -> Disconnected(kind, request, ::import, openPicked)
-        else -> Box(Modifier.fillMaxSize()) {
-            Items(kind, library!!, request, onView)
-            ImportKey(::import, Modifier.align(Alignment.BottomEnd))
-        }
+        else -> Items(kind, library!!, request, ::import, onView)
     }
 }
 
@@ -167,42 +166,60 @@ private fun Items(
     kind: MediaKind,
     library: Library,
     request: LibraryRequest,
+    onImport: () -> Unit,
     onView: (Viewed) -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = when (kind) {
-            MediaKind.PHOTO -> (maxWidth / 140.dp).toInt().coerceAtLeast(3)
-            MediaKind.VIDEO -> (maxWidth / 220.dp).toInt().coerceAtLeast(2)
-        }
-        // A large photo is two cells wide and high. A large video takes the whole row.
-        val besideFeature = if (kind == MediaKind.PHOTO) (columns - 2) * 2 else 0
-        val today = epochDay(System.currentTimeMillis())
-        val rows = remember(library.items, columns, today) {
-            library.days(::epochDay).toRows(today, columns, besideFeature)
-        }
-        LazyColumn(
-            Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
-            verticalArrangement = Arrangement.spacedBy(Gap),
-        ) {
-            item(key = "title") { Title(kind) }
-            if (library.access == LibraryAccess.SELECTED) item(key = "selected") { SelectedOnly(kind, request) }
-            if (rows.isEmpty()) item(key = "empty") { Empty(kind) }
-            items(rows, key = { it.key }, contentType = { it::class }) { row ->
-                when (row) {
-                    is GalleryRow.Day -> DayTitle(kind, row, today, if (row == rows.first()) library.arrived.size else 0)
-                    is GalleryRow.Feature -> when (kind) {
-                        MediaKind.PHOTO -> PhotoFeature(row.items, onView)
-                        MediaKind.VIDEO -> Cell(
-                            row.items.single(), onView, Modifier.fillMaxWidth().aspectRatio(VideoRatio), large = true,
-                        )
+    val colors = LocalColors.current
+    val list = rememberLazyListState()
+    val titleInBar by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    val title = stringResource(kind.look.title)
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+    ) {
+        TopBar(
+            title.takeIf { titleInBar },
+            isHeading = false,
+            end = {
+                BareKey(onImport) {
+                    Icon(R.drawable.ic_plus, color = colors.tint, description = stringResource(R.string.library_import))
+                }
+            },
+            hasContentUnder = { list.canScrollBackward },
+        )
+        BoxWithConstraints {
+            val columns = when (kind) {
+                MediaKind.PHOTO -> (maxWidth / 140.dp).toInt().coerceAtLeast(3)
+                MediaKind.VIDEO -> (maxWidth / 220.dp).toInt().coerceAtLeast(2)
+            }
+            // A large photo is two cells wide and high. A large video takes the whole row.
+            val besideFeature = if (kind == MediaKind.PHOTO) (columns - 2) * 2 else 0
+            val today = epochDay(System.currentTimeMillis())
+            val rows = remember(library.items, columns, today) {
+                library.days(::epochDay).toRows(today, columns, besideFeature)
+            }
+            LazyColumn(Modifier.fillMaxSize(), list, verticalArrangement = Arrangement.spacedBy(Gap)) {
+                item(key = "title") { LargeTitle(title, Modifier.padding(horizontal = SideSpace)) }
+                if (library.access == LibraryAccess.SELECTED) item(key = "selected") { SelectedOnly(kind, request) }
+                if (rows.isEmpty()) item(key = "empty") { Empty(kind) }
+                items(rows, key = { it.key }, contentType = { it::class }) { row ->
+                    when (row) {
+                        is GalleryRow.Day ->
+                            DayTitle(kind, row, today, if (row == rows.first()) library.arrived.size else 0)
+                        is GalleryRow.Feature -> when (kind) {
+                            MediaKind.PHOTO -> PhotoFeature(row.items, onView)
+                            MediaKind.VIDEO -> Cell(
+                                row.items.single(), onView,
+                                Modifier.fillMaxWidth().aspectRatio(VideoRatio), large = true,
+                            )
+                        }
+                        is GalleryRow.Cells ->
+                            CellRow(row.items, columns, if (kind == MediaKind.PHOTO) 1f else VideoRatio, onView)
                     }
-                    is GalleryRow.Cells -> CellRow(row.items, columns, if (kind == MediaKind.PHOTO) 1f else VideoRatio, onView)
                 }
             }
-            // Room to scroll the last row out from under the import button.
-            item(key = "end") { Spacer(Modifier.height(84.dp)) }
         }
     }
 }
@@ -214,33 +231,16 @@ private val GalleryRow.key: String
         is GalleryRow.Cells -> "row${items.first().id}"
     }
 
-@Composable
-private fun Title(kind: MediaKind) {
-    Box(Modifier.heightIn(min = 64.dp).padding(horizontal = SideSpace), contentAlignment = Alignment.CenterStart) {
-        Text(
-            stringResource(kind.look.title),
-            Modifier.semantics { heading() },
-            size = 34.sp, weight = FontWeight.ExtraBold,
-        )
-    }
-}
-
 /** Android 14 and later can allow just a few photos, which then never grow by themselves. */
 @Composable
 private fun SelectedOnly(kind: MediaKind, request: LibraryRequest) {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(horizontal = SideSpace)) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(R.drawable.ic_images, size = 19.dp)
-            Text(stringResource(kind.look.selected), weight = FontWeight.Bold)
-        }
-        Text(stringResource(kind.look.selectedDetail), size = 14.5.sp, color = LocalColors.current.muted)
-        Row(Modifier.padding(top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextKey(stringResource(kind.look.pickMore), request.ask, Modifier.weight(1f), R.drawable.ic_plus)
-            TextKey(stringResource(R.string.library_allow_all), context::openAppSettings, Modifier.weight(1f))
+        Text(stringResource(kind.look.selected), weight = FontWeight.SemiBold)
+        Text(stringResource(kind.look.selectedDetail), size = 15.sp, color = LocalColors.current.muted)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            TextKey(stringResource(kind.look.pickMore), request.ask)
+            TextKey(stringResource(R.string.library_allow_all), context::openAppSettings)
         }
     }
 }
@@ -253,7 +253,7 @@ private fun DayTitle(kind: MediaKind, day: GalleryRow.Day, today: Long, arrived:
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom,
     ) {
-        Text(dayName(day.epochDay, today), Modifier.semantics { heading() }, size = 17.sp, weight = FontWeight.Bold)
+        Text(dayName(day.epochDay, today), Modifier.semantics { heading() }, size = 17.sp, weight = FontWeight.SemiBold)
         val (words, count) = if (arrived > 0) kind.look.arrived to arrived else kind.look.count to day.count
         Text(
             pluralStringResource(words, count, count),
@@ -302,8 +302,8 @@ private fun Cell(item: MediaItem, onView: (Viewed) -> Unit, modifier: Modifier, 
     Box(
         modifier
             .touchable(touch) { onView(Viewed(item.uri, item.kind, item.takenAt)) }
-            .shrinks(touch, by = 4.dp)
-            .background(LocalColors.current.surface)
+            .fades(touch)
+            .background(LocalColors.current.field)
             .semantics { contentDescription = description },
     ) {
         // Without the key, a cell would show its last photo until the new one is ready.
@@ -323,7 +323,7 @@ private fun Cell(item: MediaItem, onView: (Viewed) -> Unit, modifier: Modifier, 
                     .fillMaxWidth()
                     .background(LabelShade)
                     .padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 5.dp),
-                size = 12.5.sp, weight = FontWeight.Medium, color = Color.White, align = TextAlign.End,
+                size = 12.5.sp, weight = FontWeight.Normal, color = Color.White, align = TextAlign.End,
             )
         }
     }
@@ -344,81 +344,42 @@ private fun Empty(kind: MediaKind) {
     }
 }
 
-@Composable
-private fun ImportKey(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val tone = LocalColors.current.inkTone
-    Key(
-        onClick,
-        modifier
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            .padding(16.dp)
-            .heightIn(min = 56.dp),
-        tone, depth = RaisedDepth,
-    ) {
-        Row(
-            Modifier.padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(R.drawable.ic_upload_simple, size = 20.dp, color = tone.content)
-            Text(stringResource(R.string.library_import), size = 16.5.sp, weight = FontWeight.Bold, color = tone.content)
-        }
-    }
-}
-
 /** Without access the app still works, one picked file at a time. */
 @Composable
 private fun Disconnected(kind: MediaKind, request: LibraryRequest, onImport: () -> Unit, onPicked: (Uri?) -> Unit) {
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia(), onPicked)
-    Column(
-        Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .verticalScroll(rememberScrollState()),
-    ) {
-        Title(kind)
+    Screen(stringResource(kind.look.title)) {
         EmptyPlaces()
-        Column(Modifier.padding(horizontal = SideSpace).padding(top = 22.dp, bottom = 24.dp)) {
-            Text(
-                stringResource(R.string.library_denied),
-                Modifier.semantics { heading() },
-                size = 22.sp, weight = FontWeight.ExtraBold,
-            )
-            Text(
-                stringResource(kind.look.deniedDetail),
-                Modifier.padding(top = 4.dp, bottom = 20.dp),
-                size = 15.5.sp, color = LocalColors.current.muted,
-            )
-            MainKey(stringResource(kind.look.pickOne), { picker.launch(PickVisualMediaRequest(kind.look.picker)) })
-            TextKey(
-                stringResource(R.string.library_open_file),
-                onImport,
-                Modifier.padding(top = 12.dp, bottom = 22.dp).fillMaxWidth(),
-                R.drawable.ic_folder_open,
-                minHeight = 54.dp,
-            )
-            Divider()
-            if (request.blocked) {
-                val steps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    R.string.library_settings_detail
-                } else {
-                    R.string.library_settings_detail_old
-                }
+        Text(
+            stringResource(R.string.library_denied),
+            Modifier.padding(top = 20.dp).semantics { heading() },
+            size = 22.sp, weight = FontWeight.Bold,
+        )
+        Text(
+            stringResource(kind.look.deniedDetail),
+            Modifier.padding(top = 4.dp, bottom = 20.dp),
+            size = 15.sp, color = LocalColors.current.muted,
+        )
+        MainKey(stringResource(kind.look.pickOne), { picker.launch(PickVisualMediaRequest(kind.look.picker)) })
+        TextKey(
+            stringResource(R.string.library_open_file),
+            onImport,
+            Modifier.padding(top = 4.dp, bottom = 20.dp).fillMaxWidth(),
+        )
+        if (request.blocked) {
+            Group {
                 LinkRow(
-                    R.drawable.ic_gear_six,
                     stringResource(R.string.library_settings),
-                    stringResource(steps),
+                    R.drawable.ic_gear_six,
                     onClick = context::openAppSettings,
                 )
-            } else {
-                LinkRow(
-                    R.drawable.ic_images,
-                    stringResource(R.string.library_connect),
-                    stringResource(R.string.library_connect_detail),
-                    onClick = request.ask,
-                )
             }
+            val new = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            GroupNote(stringResource(if (new) R.string.library_settings_detail else R.string.library_settings_detail_old))
+        } else {
+            Group { LinkRow(stringResource(R.string.library_connect), R.drawable.ic_images, onClick = request.ask) }
+            GroupNote(stringResource(R.string.library_connect_detail))
         }
     }
 }
@@ -426,13 +387,16 @@ private fun Disconnected(kind: MediaKind, request: LibraryRequest, onImport: () 
 /** The places photos will fill, laid out like the real ones. */
 @Composable
 private fun EmptyPlaces() {
-    val surface = LocalColors.current.surface
-    Row(Modifier.fillMaxWidth().height(218.dp), horizontalArrangement = Arrangement.spacedBy(Gap)) {
-        Box(Modifier.weight(2f).fillMaxHeight().background(surface), contentAlignment = Alignment.Center) {
-            Icon(R.drawable.ic_images, size = 44.dp, color = LocalColors.current.muted)
+    val colors = LocalColors.current
+    Row(
+        Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(10.dp)),
+        horizontalArrangement = Arrangement.spacedBy(Gap),
+    ) {
+        Box(Modifier.weight(2f).fillMaxHeight().background(colors.field), contentAlignment = Alignment.Center) {
+            Icon(R.drawable.ic_images, size = 44.dp, color = colors.muted)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap)) {
-            repeat(2) { Spacer(Modifier.weight(1f).fillMaxWidth().background(surface)) }
+            repeat(2) { Spacer(Modifier.weight(1f).fillMaxWidth().background(colors.field)) }
         }
     }
 }
@@ -468,7 +432,7 @@ fun timeOf(millis: Long): String {
     val locale = LocalConfiguration.current.language
     val hours = if (DateFormat.is24HourFormat(LocalContext.current)) "Hm" else "hm"
     return remember(millis, locale, hours) {
-        SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "MMMMd$hours"), locale).format(Date(millis))
+        SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "MMMd$hours"), locale).format(Date(millis))
     }
 }
 

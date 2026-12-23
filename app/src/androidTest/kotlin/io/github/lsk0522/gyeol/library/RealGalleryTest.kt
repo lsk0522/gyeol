@@ -1,11 +1,9 @@
 package io.github.lsk0522.gyeol.library
 
 import android.content.Context
-import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import io.github.lsk0522.gyeol.GyeolApp
 import io.github.lsk0522.gyeol.core.LibraryAccess
 import io.github.lsk0522.gyeol.core.MediaKind
@@ -45,12 +43,6 @@ class RealGalleryTest {
         assertNotNull(app.thumbnails.load(after.items.single { it.id in after.arrived }))
         screen.cancel()
         shell("rm $file")
-    }
-
-    /** Waits until the command is done, and returns what it printed. */
-    private fun shell(command: String): String {
-        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
-        return ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readText() }
     }
 
     private companion object {

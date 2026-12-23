@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -36,12 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lsk0522.gyeol.core.AppSettings
@@ -50,8 +46,6 @@ import io.github.lsk0522.gyeol.core.Destination
 import io.github.lsk0522.gyeol.core.MediaKind
 import io.github.lsk0522.gyeol.library.LibraryStore
 import io.github.lsk0522.gyeol.library.Thumbnails
-
-private const val MAX_LABEL_SCALE = 1.2f
 
 /** The pages inside the settings tab. */
 enum class SettingsPage { HOME, BAR, THEME, SCENE_COLORS, ICON }
@@ -127,7 +121,7 @@ private fun Tabs(
         if (page != SettingsPage.HOME) page = SettingsPage.HOME else open(previous)
     }
 
-    Column(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+    Column(Modifier.fillMaxSize().background(LocalColors.current.page)) {
         Box(Modifier.weight(1f)) {
             // The old page stays for a moment, which also lets a pressed button finish moving.
             AnimatedContent(Place(current, page), transitionSpec = { pageChange() }, label = "page") { place ->
@@ -172,47 +166,34 @@ private fun SettingsPages(
 @Composable
 private fun BottomBarView(bar: BottomBar, selected: Destination, onSelect: (Destination) -> Unit) {
     val colors = LocalColors.current
-    // Five labels share one line, so they grow with the text setting only up to a point.
-    val density = LocalDensity.current
-    val capped = Density(density.density, density.fontScale.coerceAtMost(MAX_LABEL_SCALE))
-    CompositionLocalProvider(LocalDensity provides capped) {
+    BarTextScale {
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(colors.background)
-                .drawBehind { drawRect(colors.line, size = Size(size.width, 1.dp.toPx())) }
+                .background(colors.bar)
+                .drawBehind { drawRect(colors.line, size = Size(size.width, hairline())) }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                .padding(horizontal = 8.dp)
+                .padding(horizontal = 6.dp)
                 .selectableGroup(),
         ) {
             bar.tabs.forEach { tab ->
                 val on = tab == selected
                 val touch = rememberTouch()
+                val color = if (on) colors.tint else colors.muted
                 Column(
                     Modifier
                         .weight(1f)
                         .selectable(on, touch.interaction, indication = null, role = Role.Tab) { onSelect(tab) }
-                        .padding(top = 7.dp, bottom = 8.dp),
+                        .pressShade(touch)
+                        .shrinks(touch, by = 4.dp)
+                        .padding(top = 7.dp, bottom = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(
-                        Modifier.size(54.dp, 34.dp).pressShade(touch).shrinks(touch, by = 3.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            if (on) tab.selectedIcon else tab.icon,
-                            size = 25.dp,
-                            color = if (on) colors.ink else colors.muted,
-                        )
-                    }
+                    Icon(if (on) tab.selectedIcon else tab.icon, size = 28.dp, color = color)
                     Text(
                         stringResource(tab.label),
-                        Modifier.padding(top = 1.dp),
-                        size = 13.sp,
-                        weight = if (on) FontWeight.ExtraBold else FontWeight.Medium,
-                        color = if (on) colors.ink else colors.muted,
-                        align = TextAlign.Center,
-                        maxLines = 1,
+                        Modifier.padding(top = 2.dp),
+                        size = 12.sp, color = color, align = TextAlign.Center, maxLines = 1,
                     )
                 }
             }

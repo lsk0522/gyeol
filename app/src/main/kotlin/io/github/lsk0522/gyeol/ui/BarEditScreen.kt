@@ -2,11 +2,8 @@ package io.github.lsk0522.gyeol.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,7 +15,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -37,46 +33,44 @@ import kotlin.math.roundToInt
 
 @Composable
 fun BarEditScreen(bar: BottomBar, onBack: () -> Unit, update: ((BottomBar) -> BottomBar) -> Unit) {
-    val muted = LocalColors.current.muted
     Screen(
         stringResource(R.string.settings_bar),
         onBack,
-        action = { HeaderAction(stringResource(R.string.bar_reset)) { update { BottomBar.Default } } },
+        action = { TextKey(stringResource(R.string.bar_reset), { update { BottomBar.Default } }) },
     ) {
-        SectionTitle(
+        GroupTitle(
             stringResource(R.string.bar_current),
             stringResource(R.string.bar_limit, BottomBar.MAX_TABS),
             first = true,
         )
-        CurrentTabs(bar, update)
-        if (bar.tabs.size == BottomBar.MIN_TABS) {
-            Hint(stringResource(R.string.bar_minimum, BottomBar.MIN_TABS))
-        }
+        Group { CurrentTabs(bar, update) }
+        GroupNote(
+            if (bar.tabs.size == BottomBar.MIN_TABS) {
+                stringResource(R.string.bar_minimum, BottomBar.MIN_TABS)
+            } else {
+                stringResource(R.string.bar_preview)
+            },
+        )
 
-        SectionTitle(stringResource(R.string.bar_available))
-        bar.available.forEachIndexed { index, tab ->
-            if (index > 0) Divider()
-            val name = stringResource(tab.label)
-            val addTab = stringResource(R.string.bar_add_tab, name)
-            ListRow(tab.icon, name) {
-                TextKey(
-                    stringResource(R.string.bar_add),
-                    { update { it.add(tab) } },
-                    Modifier.semantics { contentDescription = addTab },
-                    icon = R.drawable.ic_plus,
-                    enabled = !bar.isFull,
-                    minHeight = 44.dp,
-                )
+        GroupTitle(stringResource(R.string.bar_available))
+        Group {
+            bar.available.forEachIndexed { index, tab ->
+                if (index > 0) Divider()
+                val name = stringResource(tab.label)
+                val addTab = stringResource(R.string.bar_add_tab, name)
+                ListRow(name, icon = tab.icon) {
+                    TextKey(
+                        stringResource(R.string.bar_add),
+                        { update { it.add(tab) } },
+                        Modifier.semantics { contentDescription = addTab },
+                        icon = R.drawable.ic_plus,
+                        enabled = !bar.isFull,
+                    )
+                }
             }
         }
-        if (bar.isFull) Hint(stringResource(R.string.bar_full))
-        Text(stringResource(R.string.bar_preview), Modifier.padding(top = 28.dp), size = 14.sp, color = muted)
+        if (bar.isFull) GroupNote(stringResource(R.string.bar_full))
     }
-}
-
-@Composable
-private fun Hint(text: String) {
-    Text(text, Modifier.padding(top = 8.dp), size = 14.sp, color = LocalColors.current.muted)
 }
 
 /** A drag in progress: which tab, where it started and how far the finger has gone since. */
@@ -94,7 +88,7 @@ private fun CurrentTabs(bar: BottomBar, update: ((BottomBar) -> BottomBar) -> Un
                     Modifier
                         .zIndex(if (own != null) 1f else 0f)
                         // Solid, so the rows it passes over do not show through.
-                        .background(LocalColors.current.background)
+                        .background(LocalColors.current.cell)
                         .onSizeChanged { rowHeight = maxOf(1, it.height) }
                         .graphicsLayer {
                             // Stay under the finger, whatever place the tab has moved to so far.
@@ -103,7 +97,7 @@ private fun CurrentTabs(bar: BottomBar, update: ((BottomBar) -> BottomBar) -> Un
                         },
                 ) {
                     if (index > 0) Divider()
-                    ListRow(tab.icon, stringResource(tab.label)) {
+                    ListRow(stringResource(tab.label), icon = tab.icon) {
                         if (tab == BottomBar.PINNED) AlwaysShown() else RemoveButton(tab, bar.canRemove(tab), update)
                         DragHandle(
                             tab = tab,
@@ -123,30 +117,21 @@ private fun CurrentTabs(bar: BottomBar, update: ((BottomBar) -> BottomBar) -> Un
 @Composable
 private fun AlwaysShown() {
     val muted = LocalColors.current.muted
-    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            R.drawable.ic_lock_simple_fill,
-            size = 16.dp,
-            color = muted,
-            description = if (hasLargeText()) stringResource(R.string.bar_always_shown) else null,
-        )
-        if (!hasLargeText()) Text(stringResource(R.string.bar_always_shown), size = 14.5.sp, color = muted)
+    val words = stringResource(R.string.bar_always_shown)
+    // Large text leaves no room for the words next to the tab's name.
+    if (hasLargeText()) {
+        Icon(R.drawable.ic_lock_simple_fill, size = 18.dp, color = muted, description = words)
+    } else {
+        Text(words, size = 15.sp, color = muted)
     }
 }
 
 @Composable
 private fun RemoveButton(tab: Destination, enabled: Boolean, update: ((BottomBar) -> BottomBar) -> Unit) {
-    val touch = rememberTouch()
-    Box(
-        Modifier
-            .size(44.dp)
-            .alpha(if (enabled) 1f else 0.3f)
-            .touchable(touch, enabled) { update { it.remove(tab) } }
-            .shrinks(touch, by = 5.dp),
-        contentAlignment = Alignment.Center,
-    ) {
+    BareKey({ update { it.remove(tab) } }, enabled = enabled) {
         Icon(
             R.drawable.ic_minus_circle,
+            color = LocalColors.current.tint,
             description = stringResource(R.string.bar_remove_tab, stringResource(tab.label)),
         )
     }
@@ -170,7 +155,7 @@ private fun DragHandle(
     val down = stringResource(R.string.bar_move_down)
     Box(
         Modifier
-            .size(44.dp)
+            .size(48.dp)
             .semantics {
                 contentDescription = description
                 customActions = listOfNotNull(
@@ -210,6 +195,6 @@ private fun DragHandle(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(R.drawable.ic_dots_six_vertical)
+        Icon(R.drawable.ic_list, color = LocalColors.current.muted)
     }
 }

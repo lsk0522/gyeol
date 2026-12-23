@@ -106,4 +106,14 @@ class Picture(val width: Int, val height: Int, val pixels: IntArray) {
         }
         return Picture(width, height, result)
     }
+
+    /** The pixels from ([left], [top]) on. Beyond the edge it goes on with the last ones. */
+    fun cut(left: Int, top: Int, width: Int, height: Int): Picture = Picture(
+        width, height,
+        IntArray(width * height) {
+            val x = (left + it % width).coerceIn(0, this.width - 1)
+            val y = (top + it / width).coerceIn(0, this.height - 1)
+            pixels[y * this.width + x]
+        },
+    )
 }

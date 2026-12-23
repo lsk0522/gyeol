@@ -45,6 +45,7 @@ class EditorTools(
     val histories: HistoryStore,
     val presets: PresetStore,
     val colorFiles: ColorFileStore,
+    val preparer: Preparer = Preparer(null, null),
 ) {
     /** Edits that were copied to be used on another photo. */
     var copied by mutableStateOf<Edits?>(null)
@@ -128,7 +129,7 @@ class EditorSession(
             if (opened == null) {
                 isUnreadable = true
             } else {
-                preview = PhotoPreview(tools.resources, opened, tools.colorFiles::cube)
+                preview = PhotoPreview(tools.resources, opened, tools.colorFiles::cube, tools.preparer)
                 photo = opened
                 if (start != null) keep()
             }
@@ -272,12 +273,13 @@ class EditorSession(
         val scale = minOf(edge.toFloat() / maxOf(width, height), photo.bitmap.width.toFloat() / photo.width)
         val smallWidth = (photo.width * scale).roundToInt().coerceAtLeast(1)
         val smallHeight = (photo.height * scale).roundToInt().coerceAtLeast(1)
+        val repaired = tools.preparer.repaired(photo, edits)
         // Many pictures of the same size are asked for in a row.
-        val source = small?.takeIf { it.bitmap.width == smallWidth && it.bitmap.height == smallHeight }
+        val source = small?.takeIf { it.source === repaired && it.bitmap.width == smallWidth && it.bitmap.height == smallHeight }
             ?: withContext(Dispatchers.Default) {
-                EditablePhoto(photo.bitmap.scale(smallWidth, smallHeight), photo.width, photo.height)
+                EditablePhoto(repaired.bitmap.scale(smallWidth, smallHeight), photo.width, photo.height, repaired)
             }.also { small = it }
-        tools.engine.render(source, edits, scale)
+        tools.engine.render(source, edits.withoutRepairs(), scale)
     } catch (e: GlException) {
         Log.w("Gyeol", "Could not make a small picture", e)
         null

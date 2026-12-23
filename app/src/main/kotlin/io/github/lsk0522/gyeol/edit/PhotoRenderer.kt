@@ -14,7 +14,10 @@ import io.github.lsk0522.gyeol.core.edit.ColorTables
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Exposure
 import io.github.lsk0522.gyeol.core.edit.GlowMap
+import io.github.lsk0522.gyeol.core.edit.LensBlur
 import io.github.lsk0522.gyeol.core.edit.LocalMaps
+import io.github.lsk0522.gyeol.core.edit.Mask
+import io.github.lsk0522.gyeol.core.edit.MaskMap
 import io.github.lsk0522.gyeol.core.edit.NoisePass
 import io.github.lsk0522.gyeol.core.edit.Picture
 import io.github.lsk0522.gyeol.core.edit.Placement
@@ -36,6 +39,17 @@ data class Region(val left: Float, val top: Float, val width: Float, val height:
         val All = Region(0f, 0f, 1f, 1f)
     }
 }
+
+/**
+ * What a blurred background is made from.
+ *
+ * @property photo a small copy of all of the photo
+ * @property depth how near everything is
+ */
+class LensSource(val photo: Bitmap, val depth: MaskMap)
+
+/** A mask to mark on top of the picture, and the colour for it as red, green and blue. */
+data class Overlay(val area: Mask, val tint: Triple<Float, Float, Float>)
 
 /**
  * One rectangle to draw of an edited photo.
@@ -62,6 +76,10 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
     private val denoise = Program(R.raw.denoise)
     private val develop = Program(R.raw.develop)
     private val show = Program(R.raw.show)
+    private val prepareLens by lazy { Program(R.raw.lens_prepare) }
+    private val blurLens by lazy { Program(R.raw.lens_blur) }
+    private val mixLens by lazy { Program(R.raw.lens_mix) }
+    private val overlay by lazy { Program(R.raw.overlay) }
 
     /** The largest picture this chip can hold, along each side. */
     val largestTexture: Int = IntArray(1).also { GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
@@ -75,22 +93,58 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
     /** A small copy of the photo, for effects that spread over it. */
     private var picture: Picture? = null
 
-    private var table: Texture? = null
-    private var tableEdits: Edits? = null
     private val colorTables = ColorTables(colorFiles)
-    private var recolor: Texture? = null
-    private var recolorEdits: Edits? = null
-    private var glow: Texture? = null
-    private var glowSettings: Edits? = null
+
+    // Each mask has values of its own, so there can be several of these.
+    private val tables = Shelf<Edits>()
+    private val recolors = Shelf<Edits?>()
+    private val glows = Shelf<Edits>()
+
+    /** Which places each mask means, by what decides it. */
+    private val masks = HashMap<Mask, Texture>()
+
+    private var lensPhoto: Texture? = null
+    private var lensDepth: Texture? = null
+    private var blurred: Texture? = null
+    private var blurredFor: LensBlur? = null
 
     // The photo cut to size and free of noise, kept while only light and colour change.
     private var framed: Texture? = null
     private var framedFor: FramedFor? = null
     private var spare: Texture? = null
+    private var lensed: Texture? = null
+    private var lensedFor: Pair<LensBlur, Boolean>? = null
+
+    /** What the masks made of it, kept while only the values for the whole photo change. */
+    private var masked: Texture? = null
+    private var maskedFor: List<Mask>? = null
+    private var maskedSpare: Texture? = null
+    private val calmed = arrayOfNulls<Texture>(2)
     private var developed: Texture? = null
+    private var marked: Texture? = null
     private var result: Texture? = null
 
     private data class FramedFor(val tile: Tile, val passes: List<NoisePass>, val fringe: Pair<Float, Float>)
+
+    /** The last few textures that were worked out for some settings. */
+    private class Shelf<K> {
+        private val all = LinkedHashMap<K, Texture>(8, 0.75f, true)
+
+        fun get(settings: K, make: () -> Texture): Texture {
+            all[settings]?.let { return it }
+            if (all.size >= MOST) all.remove(all.keys.first())?.delete()
+            return make().also { all[settings] = it }
+        }
+
+        fun clear() {
+            all.values.forEach { it.delete() }
+            all.clear()
+        }
+
+        private companion object {
+            const val MOST = 12
+        }
+    }
 
     /** Uses [bitmap], which holds [part] of the photo. [shrinks] says whether it will be drawn much smaller. */
     fun setPhoto(bitmap: Bitmap, part: Region = Region.All, shrinks: Boolean = false) {
@@ -110,7 +164,8 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
     /** @param picture the small copy that [maps] were made from */
     fun setMaps(maps: LocalMaps, picture: Picture) {
         this.picture = picture
-        glowSettings = null
+        glows.clear()
+        maskedFor = null
         tones?.delete()
         details?.delete()
         tones = floats(maps.width, maps.height, maps.tones)
@@ -119,30 +174,82 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
         checkGl("load the maps")
     }
 
+    /**
+     * Uses [maps] for masks from now on, by [Mask.area]. Those that are already known can be left out of it.
+     *
+     * @param wanted the areas that are still needed. All others are forgotten.
+     */
+    fun setMasks(maps: Map<Mask, MaskMap>, wanted: Set<Mask> = maps.keys) {
+        if (maps.isEmpty() && masks.keys.all { it in wanted }) return
+        (masks.keys - wanted + maps.keys).forEach { masks.remove(it)?.delete() }
+        for ((area, map) in maps) masks[area] = floats(map.width, map.height, map.lines)
+        maskedFor = null
+        checkGl("load the masks")
+    }
+
+    fun hasMask(area: Mask) = area in masks
+
+    /** What to blur the background with, or null to leave it sharp. */
+    fun setLens(source: LensSource?) {
+        listOf(lensPhoto, lensDepth, blurred).forEach { it?.delete() }
+        lensPhoto = null
+        lensDepth = null
+        blurred = null
+        blurredFor = null
+        lensedFor = null
+        maskedFor = null
+        if (source == null) return
+        lensPhoto = Texture(source.photo.width, source.photo.height)
+        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, source.photo, 0)
+        lensDepth = floats(source.depth.width, source.depth.height, source.depth.lines)
+        checkGl("load the depth")
+    }
+
+    val hasLens: Boolean get() = lensPhoto != null
+
     /** Frees everything that belongs to one photo. */
     fun forget() {
-        listOf(photo, tones, details, table, recolor, glow, framed, spare, developed).forEach { it?.delete() }
+        setLens(null)
+        setMasks(emptyMap())
+        listOf(tables, recolors, glows).forEach { it.clear() }
+        listOf(photo, tones, details, framed, spare, lensed, masked, maskedSpare, calmed[0], calmed[1], developed, marked)
+            .forEach { it?.delete() }
         photo = null
         tones = null
         details = null
-        table = null
-        tableEdits = null
-        recolor = null
-        recolorEdits = null
-        glow = null
-        glowSettings = null
         picture = null
         framed = null
         framedFor = null
         spare = null
+        lensed = null
+        masked = null
+        maskedSpare = null
+        calmed.fill(null)
         developed = null
+        marked = null
         result = null
     }
 
-    /** Draws [tile] off screen. [read] and [show] then use it. */
-    fun draw(edits: Edits, tile: Tile) = drawAll(edits.withFilterEffects(), tile)
+    /**
+     * Draws [tile] off screen. [read] and [show] then use it.
+     *
+     * Masks and a blurred background are left out while [setMasks] and [setLens] have not brought what they need.
+     *
+     * @param showsDepth how near everything is, instead of the photo
+     */
+    fun draw(edits: Edits, tile: Tile, mark: Overlay? = null, showsDepth: Boolean = false) {
+        drawAll(edits.withFilterEffects(), tile, showsDepth)
+        val area = mark?.let { masks[it.area] } ?: return
+        val target = fitting(marked, tile).also { marked = it }
+        overlay.run(target, "photo" to result!!, "sharp" to framed!!, "mask" to area) {
+            place(tile)
+            floats("tint", mark.tint.toList().toFloatArray())
+        }
+        result = target
+        checkGl("mark a mask")
+    }
 
-    private fun drawAll(edits: Edits, tile: Tile) {
+    private fun drawAll(edits: Edits, tile: Tile, showsDepth: Boolean) {
         val source = checkNotNull(photo) { "No photo" }
         val fringe = if (edits[Adjustment.ABERRATION] == 0) {
             0f to 0f
@@ -160,55 +267,127 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
             }
             for (pass in passes) {
                 val next = fitting(spare, tile).also { spare = it }
-                denoise.run(next, "photo" to target) {
-                    int("reach", pass.reach)
-                    float("brightnessLimit", pass.brightnessLimit)
-                    float("colorLimit", pass.colorLimit)
-                    float("colorEdge", pass.colorEdge)
-                }
+                denoise(target, next, pass)
                 spare = target
                 framed = next
                 target = next
             }
             framedFor = wanted
+            lensedFor = null
+            maskedFor = null
         }
-        val ready = checkNotNull(framed)
+        val sharp = checkNotNull(framed)
+        val before = blurred(edits, tile, sharp, showsDepth)
         // Without the maps there is nothing to judge the surroundings by, so the photo waits as it is.
-        result = if (edits.changesColors && tones != null) develop(edits, tile, ready) else ready
+        result = if (edits.changesColors && tones != null && !showsDepth) {
+            val from = masked(edits, tile, sharp, before)
+            val target = fitting(developed, tile).also { developed = it }
+            develop(edits.withMasks(emptyList()), tile, target, from, before, sharp)
+            target
+        } else {
+            before
+        }
         checkGl("draw")
     }
 
-    private fun develop(edits: Edits, tile: Tile, from: Texture): Texture {
-        if (tableEdits != edits) {
-            table?.delete()
-            table = floats(ToneTable.SIZE, 1, ToneTable(edits).values)
-            tableEdits = edits
-        }
-        val recoloring = edits.recoloring
-        if (recolor == null || recoloring != recolorEdits) {
-            recolor?.delete()
-            recolor = cube(recoloring?.let(colorTables::of) ?: ColorCube(2, FloatArray(24)))
-            recolorEdits = recoloring
-        }
-        val glows = edits[Adjustment.GLOW] > 0
-        if (glows) {
-            val settings = GlowMap.settings(edits)
-            if (settings != glowSettings) {
-                val map = GlowMap.of(picture!!, settings)
-                glow?.delete()
-                glow = floats(map.width, map.height, map.light)
-                glowSettings = settings
+    private fun denoise(from: Texture, to: Texture, pass: NoisePass) = denoise.run(to, "photo" to from) {
+        int("reach", pass.reach)
+        float("brightnessLimit", pass.brightnessLimit)
+        float("colorLimit", pass.colorLimit)
+        float("colorEdge", pass.colorEdge)
+    }
+
+    /** [sharp] with its background out of focus, if that is wanted. */
+    private fun blurred(edits: Edits, tile: Tile, sharp: Texture, showsDepth: Boolean): Texture {
+        val whole = lensPhoto ?: return sharp
+        val depth = lensDepth ?: return sharp
+        val blur = LensBlur.of(edits) ?: LensBlur.of(edits.with(Adjustment.LENS_BLUR, 1)).takeIf { showsDepth } ?: return sharp
+        val radius = blur.radius * maxOf(whole.width, whole.height)
+        if (blur != blurredFor) {
+            val prepared = Texture(whole.width, whole.height).apply { hold(GLES30.GL_RGBA8, withSmaller = true) }
+            prepareLens.run(prepared, "photo" to whole, "depth" to depth) {
+                float("focus", blur.focus)
+                float("range", blur.range)
             }
+            prepared.makeSmaller()
+            val target = blurred ?: Texture(whole.width, whole.height).apply { hold(GLES30.GL_RGB10_A2) }.also { blurred = it }
+            blurLens.run(target, "photo" to prepared) {
+                float("radius", radius)
+                float("lights", blur.lights)
+                int("shape", blur.shape.ordinal)
+            }
+            prepared.delete()
+            blurredFor = blur
+            lensedFor = null
         }
-        val target = fitting(developed, tile).also { developed = it }
+        val target = fitting(lensed, tile).also { lensed = it }
+        if (lensedFor != blur to showsDepth) {
+            mixLens.run(target, "photo" to sharp, "blurred" to blurred!!, "depth" to depth) {
+                place(tile)
+                float("focus", blur.focus)
+                float("range", blur.range)
+                float("radius", radius)
+                int("showsDepth", if (showsDepth) 1 else 0)
+            }
+            lensedFor = blur to showsDepth
+            maskedFor = null
+        }
+        return target
+    }
+
+    /** [before] with what every mask does, one after the other. */
+    private fun masked(edits: Edits, tile: Tile, sharp: Texture, before: Texture): Texture {
+        val active = edits.masks.filter { it.changesSomething && it.area in masks }
+        if (active.isEmpty()) return before
+        if (active == maskedFor) return masked!!
+        var under = before
+        for (mask in active) {
+            var from = under
+            for (pass in mask.edits.noisePasses(tile.scale)) {
+                // Takes turns between two, so that nothing is read and written at once.
+                val place = if (from === calmed[0]) 1 else 0
+                val next = fitting(calmed[place], tile).also { calmed[place] = it }
+                denoise(from, next, pass)
+                from = next
+            }
+            val target = fitting(maskedSpare, tile)
+            develop(mask.edits, tile, target, from, before, sharp, under, masks.getValue(mask.area), mask.strength / 100f)
+            maskedSpare = masked
+            masked = target
+            under = target
+        }
+        maskedFor = active
+        return under
+    }
+
+    /**
+     * Applies light, colour and detail to [from].
+     *
+     * @param before what the maps know, and [sharp] the same without a blurred background
+     * @param under what stays where [mask] is not
+     */
+    private fun develop(
+        edits: Edits, tile: Tile, target: Texture, from: Texture, before: Texture, sharp: Texture,
+        under: Texture = from, mask: Texture? = null, strength: Float = -1f,
+    ) {
+        val table = tables.get(edits) { floats(ToneTable.SIZE, 1, ToneTable(edits).values) }
+        val recoloring = edits.recoloring
+        val recolor = recolors.get(recoloring) { cube(recoloring?.let(colorTables::of) ?: ColorCube(2, FloatArray(24))) }
+        val glow = if (edits[Adjustment.GLOW] == 0) null else GlowMap.settings(edits).let { settings ->
+            glows.get(settings) { GlowMap.of(picture!!, settings).let { floats(it.width, it.height, it.light) } }
+        }
         val exposure = Exposure(edits[Adjustment.EXPOSURE])
         develop.run(
-            target, "photo" to from, "tones" to tones!!, "details" to details!!, "table" to table!!,
-            "recolor" to recolor!!, "glow" to (glow ?: tones!!),
+            target, "photo" to from, "tones" to tones!!, "details" to details!!, "table" to table,
+            "recolor" to recolor, "glow" to (glow ?: tones!!),
+            "before" to before, "sharp" to sharp, "under" to under, "mask" to (mask ?: tones!!),
         ) {
             place(tile)
+            float("masked", strength)
+            // Whatever is drawn on needs finer steps than what is saved.
+            float("ditherStep", if (mask == null) 1 / 255f else 1 / 1023f)
             int("recolors", if (recoloring != null) 1 else 0)
-            float("glowAmount", if (glows) 1.5f * edits.amount(Adjustment.GLOW) else 0f)
+            float("glowAmount", if (glow != null) 1.5f * edits.amount(Adjustment.GLOW) else 0f)
             float("curveSaturation", edits.amount(Adjustment.CURVE_SATURATION))
             placeEffects(edits, tile)
             floats("haze", haze)
@@ -229,7 +408,6 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
             val top = (tile.region.top * tile.height / tile.region.height).roundToInt()
             floats("ditherStart", floatArrayOf(left.toFloat(), top.toFloat()))
         }
-        return target
     }
 
     private fun Program.placeEffects(edits: Edits, tile: Tile) {
@@ -337,9 +515,7 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
     private fun fitting(old: Texture?, tile: Tile): Texture {
         if (old != null && old.width == tile.width && old.height == tile.height) return old
         old?.delete()
-        val texture = Texture(tile.width, tile.height)
-        GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGB10_A2, tile.width, tile.height)
-        return texture
+        return Texture(tile.width, tile.height).apply { hold(GLES30.GL_RGB10_A2) }
     }
 
     /** A picture on the graphics chip. Making one also selects it, so it can be filled right away. */
@@ -355,6 +531,19 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
             for (filter in intArrayOf(GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_TEXTURE_MAG_FILTER)) {
                 GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, filter, GLES30.GL_LINEAR)
             }
+        }
+
+        /** Makes room for a picture that is going to be drawn, and for [smaller copies][makeSmaller] of it. */
+        fun hold(format: Int, withSmaller: Boolean = false) {
+            val levels = if (withSmaller) 32 - Integer.numberOfLeadingZeros(maxOf(width, height)) else 1
+            GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, levels, format, width, height)
+        }
+
+        fun makeSmaller() {
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, id)
+            GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
         }
 
         /** Each picture that is drawn into has its own, because pictures take turns being read and drawn. */

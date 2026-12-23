@@ -5,6 +5,12 @@ precision highp float;
 #pragma placement
 
 uniform sampler2D photo;   // the region after framing and noise reduction
+uniform sampler2D before;  // the same before any mask, to judge the surroundings by
+uniform sampler2D sharp;   // the same before the background was blurred, to find the edges of a mask
+uniform sampler2D under;   // what stays where the mask is not
+uniform sampler2D mask;    // MaskMap, lying over the whole photo
+uniform float masked;      // how much of the mask counts, or below 0 for the whole region
+uniform float ditherStep;
 uniform sampler2D tones;   // LocalMaps.tones and .details, lying over the whole photo
 uniform sampler2D details;
 uniform sampler2D table;   // ToneTable
@@ -197,16 +203,18 @@ void main() {
     vec3 value = original.rgb;
     if (defringe != vec2(0.0)) value = withoutRims(value);
     float brightness = dot(value, weights);
+    // The maps know the photo as it was, so it is compared with that and not with what masks made of it.
+    float known = dot(texture(before, place).rgb, weights);
     vec2 at = placeInPhoto(place).xy;
     vec4 around = texture(tones, at);
     vec4 closer = texture(details, at);
-    float wide = around.x * brightness + around.y;
+    float wide = around.x * known + around.y;
 
     if (dehaze > 0.0) {
-        float air = clamp(closer.z * brightness + closer.w, 0.1, 1.0);
+        float air = clamp(closer.z * known + closer.w, 0.1, 1.0);
         value = max((value - haze) / mix(1.0, air, dehaze * 0.85) + haze, 0.0);
     } else if (dehaze < 0.0) {
-        float air = clamp(closer.z * brightness + closer.w, 0.0, 1.0);
+        float air = clamp(closer.z * known + closer.w, 0.0, 1.0);
         value = mix(value, haze, -dehaze * mix(0.6, 0.3, air));
     }
 
@@ -219,9 +227,9 @@ void main() {
 
     // Local contrast is scaled along with the brightness, and rests in the brightest and darkest places.
     float middling = 1.0 - pow(abs(2.0 * clamp(wide, 0.0, 1.0) - 1.0), 4.0);
-    float extra = clarity * (clarity > 0.0 ? 1.1 : 0.6) * middling * (brightness - around.z * brightness - around.w)
-        + textureAmount * (textureAmount > 0.0 ? 1.3 : 0.8) * (brightness - closer.x * brightness - closer.y);
-    value *= clamp(1.0 + extra / max(brightness, 0.06), 0.2, 4.0);
+    float extra = clarity * (clarity > 0.0 ? 1.1 : 0.6) * middling * (known - around.z * known - around.w)
+        + textureAmount * (textureAmount > 0.0 ? 1.3 : 0.8) * (known - closer.x * known - closer.y);
+    value *= clamp(1.0 + extra / max(known, 0.06), 0.2, 4.0);
 
     vec3 curved = vec3(lookUp(value.r).r, lookUp(value.g).g, lookUp(value.b).b);
     if (curveSaturation != 0.0) {
@@ -254,6 +262,9 @@ void main() {
         // Black and white hold no grain, and the middle shows it most.
         value += grain * 0.2 * grainAt(spot * size) * sqrt(max(4.0 * level * (1.0 - level), 0.0));
     }
-    value += dither(gl_FragCoord.xy + ditherStart) / 255.0;
+    vec4 line = texture(mask, at);
+    float part = clamp(dot(line.rgb, texture(sharp, place).rgb) + line.a, 0.0, 1.0);
+    value = mix(texture(under, place).rgb, value, masked < 0.0 ? 1.0 : part * masked);
+    value += dither(gl_FragCoord.xy + ditherStart) * ditherStep;
     color = vec4(clamp(value, 0.0, 1.0), original.a);
 }

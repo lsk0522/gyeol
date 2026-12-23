@@ -3,6 +3,7 @@ package io.github.lsk0522.gyeol.ai
 import android.content.res.AssetManager
 import android.util.Log
 import io.github.lsk0522.gyeol.core.edit.Picture
+import io.github.lsk0522.gyeol.core.edit.stretched
 import java.io.FileInputStream
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -94,32 +95,3 @@ internal inline fun Picture.toInput(more: Int = 0, extra: ByteBuffer.(Int) -> Un
 
 /** The picture squeezed or stretched to a square, as the models take it. */
 internal fun Picture.squared(edge: Int): Picture = if (width >= edge && height >= edge) shrunk(edge, edge) else stretched(edge, edge)
-
-/** Any other size, between the pixels where it gets larger. */
-internal fun Picture.stretched(width: Int, height: Int): Picture {
-    val result = IntArray(width * height)
-    for (y in 0 until height) {
-        val row = ((y + 0.5f) * this.height / height - 0.5f).coerceIn(0f, this.height - 1f)
-        val top = row.toInt()
-        val bottom = minOf(top + 1, this.height - 1)
-        for (x in 0 until width) {
-            val column = ((x + 0.5f) * this.width / width - 0.5f).coerceIn(0f, this.width - 1f)
-            val left = column.toInt()
-            val right = minOf(left + 1, this.width - 1)
-            val a = pixels[top * this.width + left]
-            val b = pixels[top * this.width + right]
-            val c = pixels[bottom * this.width + left]
-            val d = pixels[bottom * this.width + right]
-            val across = column - left
-            val down = row - top
-            var pixel = 0xFF shl 24
-            for (shift in intArrayOf(16, 8, 0)) {
-                val upper = (a shr shift and 0xFF) * (1 - across) + (b shr shift and 0xFF) * across
-                val lower = (c shr shift and 0xFF) * (1 - across) + (d shr shift and 0xFF) * across
-                pixel = pixel or ((upper + (lower - upper) * down + 0.5f).toInt() shl shift)
-            }
-            result[y * width + x] = pixel
-        }
-    }
-    return Picture(width, height, result)
-}

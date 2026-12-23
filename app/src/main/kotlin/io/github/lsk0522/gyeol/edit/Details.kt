@@ -12,15 +12,16 @@ import io.github.lsk0522.gyeol.core.file.TiffTags
 internal fun factsFrom(original: ExifInterface?, withLocation: Boolean): PhotoFacts {
     val general = TiffTags().apply { text(305, "Gyeol") }
     if (original == null) return PhotoFacts(general)
-    fun TiffTags.text(tag: Int, name: String) = original.getAttribute(name)?.takeIf { it.isNotBlank() }?.let { text(tag, it) }
+    // Not called text, or the text of TiffTags would be taken instead of this one.
+    fun TiffTags.copied(tag: Int, name: String) = original.getAttribute(name)?.takeIf { it.isNotBlank() }?.let { text(tag, it) }
     fun TiffTags.fraction(tag: Int, name: String) = original.getAttribute(name)?.let(::fractionsIn)?.firstOrNull()?.let { fractions(tag, it) }
     fun TiffTags.short(tag: Int, name: String) =
         original.getAttribute(name)?.toIntOrNull()?.takeIf { it in 0..65535 }?.let { shorts(tag, it) }
-    general.text(271, ExifInterface.TAG_MAKE)
-    general.text(272, ExifInterface.TAG_MODEL)
-    general.text(306, ExifInterface.TAG_DATETIME)
-    general.text(315, ExifInterface.TAG_ARTIST)
-    general.text(33432, ExifInterface.TAG_COPYRIGHT)
+    general.copied(271, ExifInterface.TAG_MAKE)
+    general.copied(272, ExifInterface.TAG_MODEL)
+    general.copied(306, ExifInterface.TAG_DATETIME)
+    general.copied(315, ExifInterface.TAG_ARTIST)
+    general.copied(33432, ExifInterface.TAG_COPYRIGHT)
     val exposure = TiffTags().apply {
         data(36864, "0232".encodeToByteArray())
         // Android gives times as decimals, however they were written.
@@ -31,14 +32,14 @@ internal fun factsFrom(original: ExifInterface?, withLocation: Boolean): PhotoFa
             fractions(33437, (it * 100).toLong() to 100L)
         }
         short(34855, ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY)
-        text(36867, ExifInterface.TAG_DATETIME_ORIGINAL)
-        text(36868, ExifInterface.TAG_DATETIME_DIGITIZED)
-        text(36880, ExifInterface.TAG_OFFSET_TIME)
-        text(36881, ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
+        copied(36867, ExifInterface.TAG_DATETIME_ORIGINAL)
+        copied(36868, ExifInterface.TAG_DATETIME_DIGITIZED)
+        copied(36880, ExifInterface.TAG_OFFSET_TIME)
+        copied(36881, ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
         fraction(37386, ExifInterface.TAG_FOCAL_LENGTH)
         short(41989, ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM)
-        text(42035, ExifInterface.TAG_LENS_MAKE)
-        text(42036, ExifInterface.TAG_LENS_MODEL)
+        copied(42035, ExifInterface.TAG_LENS_MAKE)
+        copied(42036, ExifInterface.TAG_LENS_MODEL)
     }
     val place = original.latLong?.takeIf { withLocation }?.let { (latitude, longitude) ->
         TiffTags().apply {

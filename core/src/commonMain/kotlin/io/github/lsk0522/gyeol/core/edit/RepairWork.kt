@@ -110,6 +110,9 @@ private fun Pixels.cut(left: Int, top: Int, width: Int, height: Int): Picture {
     return if (inside.width == width && inside.height == height) inside else inside.cut(left - x, top - y, width, height)
 }
 
+/** This picture with [other] put in where [cover] says so, in the colours of what is around there. */
+fun Picture.withPlaced(other: Picture, cover: Cover): Picture = covered(other, cover, 1f, heals = true)
+
 /** This picture with [other] laid over it where [cover] says so. */
 private fun Picture.covered(other: Picture, cover: Cover, opacity: Float, heals: Boolean): Picture {
     val shift = if (heals) differences(other, cover) else null

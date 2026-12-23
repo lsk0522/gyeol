@@ -41,7 +41,7 @@ class PhotoRemakerTest {
     private val preparer = Preparer(ModelFinder(models), filler)
     private val engine = PhotoEngine(context.resources, preparer = preparer)
     private val saver = PhotoSaver(context, engine)
-    private val remaker = PhotoRemaker(context, engine, saver, preparer, filler)
+    private val remaker = PhotoRemaker(context, saver, preparer, { photo, edits -> engine.render(photo, edits) }, filler::fill)
     private val file = File(context.cacheDir, "remake.png")
     private val made = ArrayList<Uri>()
 

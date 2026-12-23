@@ -33,6 +33,15 @@ JDK 17 이상과 Android SDK가 필요하다.
 
 AI 모델 두 개는 `app/src/main/assets/scene`에 들어 있고 LiteRT로 폰 안에서만 돌린다. 장면 여덟 가지를 가르는 `subjects.bin`은 `tools/scene-head`로 다시 만든다.
 
+## RAW, AI 복원, 합치기
+
+- RAW는 `app/src/main/cpp`의 네이티브 코드가 현상한다. LibRaw가 센서 값을 읽고, 갤럭시가 쓰는 JPEG XL 압축 DNG는 `dng_unpack.cpp`가 libjxl로 푼다. 결과는 16비트 선형 값(`FinePixels`)이고, 셰이더가 노출과 밝은 영역 복원을 이 값에서 계산한다. 소스는 `CMakeLists.txt`가 빌드할 때 내려받고 해시를 확인한다. `try_raw.cpp`와 `try_merge.cpp`는 PC에서 시험하는 프로그램이다.
+- 저장은 `PhotoSaver`가 한다. TIFF와 DNG는 `core`의 `TiffWriter`가 직접 쓴다. HDR은 안드로이드 14부터 게인 맵으로 저장한다.
+- AI 노이즈 제거와 선명화는 `Restorer`가 가장 센 값으로 한 번만 계산하고, 슬라이더는 원본과 섞는 양이다. 2배 확대는 저장할 때만 한다.
+- 렌즈 정보 `assets/lenses.txt`는 `tools/lenses/make.py`가 Lensfun 자료에서 만든다.
+- HDR과 파노라마 합치기는 `merge.cpp`가 하고, 결과는 DNG로 저장해 다시 연다.
+- 여백 채우기, 감은 눈, 움직임 영상은 보정값으로 남길 수 없어서 `PhotoRemaker`가 새 파일로 만든다. 계산은 `core/edit`의 `Margins`, `EyeSwap`, `Motion`에 있다.
+
 ## 화면 검사
 
 `Screenshots.shoot()`은 화면을 그림으로 남기면서 누를 수 있는 것마다 읽어 줄 이름이 있는지, 손가락으로 누를 만큼 큰지, 글자가 잘리지 않는지도 본다(`Audit.kt`). 새 화면을 만들면 `shoot()`을 한 번 부르면 된다.

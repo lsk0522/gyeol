@@ -67,7 +67,7 @@ class GyeolApp : Application() {
         EditorTools(
             contentResolver, resources, drafts, photoEngine, photoSaver,
             HistoryStore(File(filesDir, "history"), scope), presets, colorFiles, preparer, Lenses(assets),
-            PhotoMerger(this, photoSaver), PhotoRemaker(this, photoEngine, photoSaver, preparer, filler),
+            PhotoMerger(this, photoSaver), PhotoRemaker(this, photoSaver, preparer, { photo, edits -> photoEngine.render(photo, edits) }, filler::fill),
         )
     }
     val batchSaver by lazy {

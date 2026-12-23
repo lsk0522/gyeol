@@ -244,7 +244,11 @@ private fun LivePhoto(
         PhotoHint(state, touch, isUnderPhoto = area.bottom <= view.height - with(density) { 36.dp.toPx() })
         rub?.let { RubMark(it, session) }
         if (loupe != null) LoupeFrame(Modifier.align(Alignment.TopEnd).padding(10.dp))
-        WorkMark(session, preview, state, Modifier.align(Alignment.TopStart))
+        Row(Modifier.align(Alignment.TopStart)) {
+            // Tells that the app has developed it itself, with all that the camera saw.
+            if (photo.fine != null) Label("RAW", onPhoto = true, Modifier)
+            WorkMark(session, preview, state, Modifier)
+        }
         if (state.group == ToolGroup.MASK && mask != null) {
             AreaKey(places.showsArea, { places.showsArea = it }, Modifier.align(Alignment.TopEnd))
         } else if (state.group != ToolGroup.ERASE && panel != Panel.BLUR && panel != Panel.CURVE && panel != Panel.ZONES && panel != Panel.LENS && panel != Panel.WARP) {

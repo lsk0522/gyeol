@@ -137,14 +137,9 @@ internal fun MarginScreen(editor: EditorSession, onBack: () -> Unit, onMade: (Ur
     ) {
         val enabled = session.saving == null
         Group {
-            for (shapes in MarginShape.entries.partition { it.hasAmount }.toList()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = RowSpace, vertical = 8.dp).scrollsSideways(), Arrangement.Center) {
-                    val possible = shapes.filter { it.hasAmount || session.isPossible(it) }
-                    if (possible.isNotEmpty()) {
-                        Segments(possible, session.shape.takeIf { it in possible }, { stringResource(it.label) }) {
-                            if (enabled && it != session.shape) session.choose(it)
-                        }
-                    }
+            Row(Modifier.fillMaxWidth().padding(horizontal = RowSpace, vertical = 8.dp).scrollsSideways(), Arrangement.Center) {
+                Segments(MarginShape.entries.filter { it.hasAmount || session.isPossible(it) }, session.shape, { stringResource(it.label) }) {
+                    if (enabled && it != session.shape) session.choose(it)
                 }
             }
             if (session.shape.hasAmount) {

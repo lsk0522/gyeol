@@ -121,7 +121,7 @@ internal fun LensProfile(session: EditorSession, state: EditorState) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 lens?.fullName ?: stringResource(if (session.shot == null) R.string.lens_looking else R.string.lens_unknown),
-                Modifier.weight(1f), size = 15.sp, color = LocalColors.current.muted, maxLines = 2,
+                Modifier.weight(1f), size = 15.sp, color = LocalColors.current.muted,
             )
             TextKey(stringResource(R.string.lens_pick), { state.open(SheetKind.LENSES) }, Modifier.padding(start = 10.dp))
         }

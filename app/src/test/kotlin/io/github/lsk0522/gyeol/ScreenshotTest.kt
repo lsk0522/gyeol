@@ -147,6 +147,10 @@ class ScreenshotTest(name: String, qualifiers: String, fontScale: Float) : Scree
         repeat(6) { rule.onAllNodes(isPhoto())[if (it < 2) it else it + 1].performClick() }
         awaitPhotos()
         shoot("select")
+        rule.onNode(hasText(string(R.string.merge_go)) and hasClickAction()).performClick()
+        awaitPhotos()
+        shoot("merge")
+        back()
         rule.onNode(hasText(plural(R.plurals.select_go, 6)) and hasClickAction()).performClick()
         rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasText(plural(R.plurals.batch_save, 6))).fetchSemanticsNodes().isNotEmpty() }
         awaitPhotos()

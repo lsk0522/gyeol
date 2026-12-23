@@ -47,17 +47,20 @@ data class EyeChoice(val mine: Face, val donor: Donor, val theirs: Face)
  * Makes new photos and videos out of an edited one, for everything that needs more than the pixels of the photo.
  *
  * Each result is a file of its own, because it cannot be kept as edits.
+ *
+ * @param render draws a photo with its edits
+ * @param fill makes up what a hole hides, or null when it cannot
  */
 class PhotoRemaker(
-    private val context: Context, private val engine: PhotoEngine, private val saver: PhotoSaver, private val preparer: Preparer,
-    private val filler: Filler,
+    private val context: Context, private val saver: PhotoSaver, private val preparer: Preparer,
+    private val render: suspend (EditablePhoto, Edits) -> Bitmap, private val fill: suspend (Picture, BooleanArray) -> Picture?,
 ) {
     private val resolver = context.contentResolver
 
     /** The photo as edited, no larger than [edge]. Null when it cannot be opened. */
     suspend fun shown(uri: Uri, edits: Edits, edge: Int = PREVIEW): EditablePhoto? {
         val photo = resolver.openToEdit(uri, edge, canChange = edits.repairsPhotoAtAll) ?: return null
-        val picture = engine.render(photo, edits)
+        val picture = render(photo, edits)
         photo.fine?.close()
         return EditablePhoto(picture, picture.width, picture.height)
     }
@@ -75,7 +78,7 @@ class PhotoRemaker(
         Canvas(wide).drawBitmap(photo, margins.left.toFloat(), margins.top.toFloat(), null)
         BitmapPixels(wide).fillMargins(margins, onProgress) { sheet, hole ->
             ensureActive()
-            filler.fill(sheet, hole) ?: sheet.filledPlainly(hole)
+            fill(sheet, hole) ?: sheet.filledPlainly(hole)
         }
         wide
     }

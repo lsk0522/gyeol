@@ -35,7 +35,7 @@ sealed interface MergePlan {
 class MergeException(val problem: PhotoMerge.Problem) : Exception(problem.name)
 
 /** Merges photos and saves the result to the gallery. */
-class PhotoMerger(private val context: Context, private val saver: PhotoSaver) {
+open class PhotoMerger(private val context: Context, private val saver: PhotoSaver) {
     private val oneAtATime = Mutex()
 
     /**
@@ -46,7 +46,7 @@ class PhotoMerger(private val context: Context, private val saver: PhotoSaver) {
      */
     class Taken(val order: List<Uri>, val focal: Map<Uri, Float>, val differ: Boolean, val together: Int)
 
-    suspend fun taken(photos: List<Uri>): Taken = withContext(Dispatchers.IO) {
+    open suspend fun taken(photos: List<Uri>): Taken = withContext(Dispatchers.IO) {
         class Known(val uri: Uri, val time: String, val light: Float?, val focal: Float)
         val all = photos.map { uri ->
             val exif = try {
@@ -73,7 +73,7 @@ class PhotoMerger(private val context: Context, private val saver: PhotoSaver) {
     }
 
     /** A small picture of what will come out, and how many of the photos are in it. */
-    suspend fun preview(taken: Taken, plan: MergePlan, onProgress: (Float) -> Unit): Pair<Bitmap, Int> =
+    open suspend fun preview(taken: Taken, plan: MergePlan, onProgress: (Float) -> Unit): Pair<Bitmap, Int> =
         merge(taken, plan, SMALL, onProgress) { it.picture(SMALL) to it.used * if (plan is MergePlan.Views) taken.together else 1 }
 
     /** Merges the photos as large as they are, or as this phone can, and gives back where the result is. */

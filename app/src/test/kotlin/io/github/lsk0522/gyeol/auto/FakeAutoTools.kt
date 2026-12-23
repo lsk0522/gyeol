@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.net.Uri
 import io.github.lsk0522.gyeol.GyeolApp
 import io.github.lsk0522.gyeol.ai.FakeFinder
 import io.github.lsk0522.gyeol.core.auto.Guess
@@ -12,14 +13,19 @@ import io.github.lsk0522.gyeol.core.auto.Subject
 import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.edit.EditorTools
+import io.github.lsk0522.gyeol.edit.MergePlan
+import io.github.lsk0522.gyeol.edit.PhotoMerger
+import io.github.lsk0522.gyeol.edit.PhotoRemaker
+import io.github.lsk0522.gyeol.edit.PhotoSaver
 import io.github.lsk0522.gyeol.edit.Preparer
 import io.github.lsk0522.gyeol.library.EditablePhoto
+import io.github.lsk0522.gyeol.library.loadPhoto
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.pow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.pow
 
 /**
  * Neither the image models nor the graphics chip work in tests on a computer, so these stand in for them.
@@ -42,13 +48,25 @@ fun fakeAutoTools(app: GyeolApp): AutoTools {
     )
     return AutoTools(
         with(app.editorTools) {
-            EditorTools(resolver, resources, drafts, engine, this.saver, histories, presets, colorFiles, Preparer(FakeFinder, null))
+            val preparer = Preparer(FakeFinder, null)
+            EditorTools(
+                resolver, resources, drafts, engine, this.saver, histories, presets, colorFiles, preparer, lenses, FakeMerger(app, this.saver),
+                PhotoRemaker(app, this.saver, preparer, { photo, edits -> draw(photo, edits) }) { _, _ -> null },
+            )
         },
         PhotoReader(app.contentResolver, eyes), saver,
         render = { photo, edits -> draw(photo, edits) },
         save = { job, _, _ -> job.uri },
         delete = {},
     )
+}
+
+/** Shows the first photo as if it were all of them. */
+private class FakeMerger(private val app: GyeolApp, saver: PhotoSaver) : PhotoMerger(app, saver) {
+    override suspend fun taken(photos: List<Uri>) = Taken(photos, emptyMap(), differ = true, together = 1)
+
+    override suspend fun preview(taken: Taken, plan: MergePlan, onProgress: (Float) -> Unit) =
+        checkNotNull(app.contentResolver.loadPhoto(taken.order.first(), 800)) to taken.order.size
 }
 
 /** Roughly what the graphics chip would make of light and colour. */

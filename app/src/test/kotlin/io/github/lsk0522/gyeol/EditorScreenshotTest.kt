@@ -221,6 +221,42 @@ class EditorScreenshotTest(name: String, qualifiers: String, fontScale: Float) :
     }
 
     @Test
+    fun remadeScreens() {
+        openEditor()
+        tap(R.string.panel_hdr)
+        shoot("editor_hdr")
+        tap(R.string.group_detail)
+        tap(R.string.panel_restore)
+        shoot("editor_restore")
+        tap(R.string.group_erase)
+        tap(R.string.panel_dust)
+        awaitPhotos()
+        shoot("erase_dust")
+        tap(R.string.panel_people)
+        awaitPhotos()
+        shoot("erase_people")
+        tap(R.string.panel_eyes)
+        shoot("erase_eyes")
+        tap(R.string.eyes_open)
+        awaitPhotos()
+        shoot("eyes")
+        back()
+        tap(R.string.group_crop)
+        tap(R.string.panel_margins)
+        shoot("editor_margins")
+        tap(R.string.margins_open)
+        awaitPhotos()
+        shoot("margins")
+        back()
+        tap(R.string.group_effect)
+        tap(R.string.panel_motion)
+        tap(R.string.motion_open)
+        awaitPhotos()
+        shoot("motion")
+        back()
+    }
+
+    @Test
     fun theAiIsAskedFor() {
         settings = settings.copy(auto = settings.auto.copy(usesAi = false))
         openEditor()

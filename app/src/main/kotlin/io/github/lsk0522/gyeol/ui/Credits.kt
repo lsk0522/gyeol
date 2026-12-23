@@ -7,6 +7,13 @@ enum class License(val title: String, val file: String) {
     MIT_FILL("MIT License (MI-GAN)", "mi-gan-MIT.txt"),
     OFL("SIL Open Font License 1.1", "pretendard-OFL.txt"),
     CC_BY("Creative Commons BY 4.0", "cc-by-4.0.txt"),
+    CDDL("CDDL 1.0", "libraw-CDDL.txt"),
+    BSD_JXL("BSD 3-Clause (libjxl)", "libjxl-BSD-3.txt"),
+    BSD_HIGHWAY("BSD 3-Clause (Highway)", "highway-BSD-3.txt"),
+    MIT_BROTLI("MIT License (Brotli)", "brotli-MIT.txt"),
+    MIT_KAIR("MIT License (KAIR)", "kair-MIT.txt"),
+    BSD_ENLARGE("BSD 3-Clause (Real-ESRGAN)", "real-esrgan-BSD-3.txt"),
+    CC_BY_SA("Creative Commons BY-SA 3.0", "cc-by-sa-3.0.txt"),
 }
 
 /** Something in the app that others made. Names stay as their makers write them, in every language. */
@@ -27,6 +34,14 @@ val Credits = listOf(
     Credit("JSpecify", "The JSpecify Authors", License.APACHE),
     Credit("Phosphor Icons 2.1.1", "Phosphor Icons", License.MIT),
     Credit("MI-GAN", "Picsart AI Research (PAIR)", License.MIT_FILL),
+    Credit("LibRaw 0.22.1 (github.com/LibRaw/LibRaw)", "LibRaw LLC", License.CDDL),
+    Credit("libjxl 0.11.2", "The JPEG XL Project Authors", License.BSD_JXL),
+    Credit("Highway", "Google", License.BSD_HIGHWAY),
+    Credit("Brotli", "The Brotli Authors", License.MIT_BROTLI),
+    Credit("LLVM OpenMP", "The LLVM Project", License.APACHE),
+    Credit("FFDNet (KAIR)", "Kai Zhang", License.MIT_KAIR),
+    Credit("Real-ESRGAN", "Xintao Wang", License.BSD_ENLARGE),
+    Credit("Lensfun database (lenses.txt, changed)", "Lensfun contributors", License.CC_BY_SA),
     Credit("Pretendard 1.3.9", "Kil Hyung-jin", License.OFL),
     Credit("Open Images V7 (labels)", "Google", License.CC_BY),
 )

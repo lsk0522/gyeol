@@ -83,6 +83,11 @@ internal fun EditorSheets(session: EditorSession, state: EditorState) {
                 }
             }
             SheetKind.DELETE_FILE -> DeleteFilePage(session, close)
+            SheetKind.PEOPLE -> PeoplePage(session, state, close)
+            SheetKind.LANDSCAPE -> LandscapePage(session, state, close)
+            SheetKind.MASK -> MaskPage(session, state, close)
+            SheetKind.NAME_MASK -> NameMaskPage(session, state, close)
+            SheetKind.ASK_AI -> AskAiPage(state, close)
             SheetKind.EXPLAIN -> Adjustment.entries.getOrNull(state.target)?.let { ExplainPage(it, close) }
         }
     }
@@ -199,7 +204,7 @@ internal fun PresetPages(
 }
 
 @Composable
-private fun NamePage(name: String, hint: String, onClose: () -> Unit, onSave: (String) -> Unit) {
+internal fun NamePage(name: String, hint: String, onClose: () -> Unit, onSave: (String) -> Unit) {
     val text = rememberTextFieldState(name)
     SheetPage(
         stringResource(R.string.edit_rename),

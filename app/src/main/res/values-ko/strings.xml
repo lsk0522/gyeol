@@ -611,6 +611,17 @@
     <plurals name="batch_failed">
         <item quantity="other">%1$d장은 저장하지 못했어요</item>
     </plurals>
+    <!-- What the values for places do -->
+    <string name="help_lens_blur">배경을 얼마나 흐리게 할지 정해요. 큰 카메라로 찍은 것처럼 보여요.</string>
+    <string name="help_lens_blur_shape">흐려진 불빛이 어떤 모양으로 보일지 정해요.</string>
+    <string name="help_lens_blur_focus">얼마나 가까운 곳을 또렷하게 할지 정해요. 사진에서 또렷하게 할 곳을 눌러도 돼요.</string>
+    <string name="help_lens_blur_range">또렷한 곳의 앞뒤를 얼마나 넓게 남길지 정해요.</string>
+    <string name="help_lens_blur_lights">배경의 불빛이 얼마나 크고 밝은 망울로 번질지 정해요.</string>
+    <string name="help_blemishes">얼굴에서 점과 여드름을 찾아 지워요. 얼굴 모양은 바꾸지 않아요.</string>
+    <string name="help_skin_smooth">피부의 얼룩덜룩한 색을 고르게 해요. 많이 올리면 매끈해 보여요.</string>
+    <string name="help_red_eye_size">빨갛게 나온 눈동자를 얼마나 넓게 고칠지 정해요.</string>
+    <string name="help_red_eye_dark">고친 눈동자를 얼마나 어둡게 할지 정해요.</string>
+    <string name="help_moire">촘촘한 천이나 창살에 생긴 물결 무늬의 색을 없애요.</string>
     <!-- Masks and erasing -->
     <string name="panel_area">영역</string>
     <string name="panel_lens_blur">배경 흐림</string>

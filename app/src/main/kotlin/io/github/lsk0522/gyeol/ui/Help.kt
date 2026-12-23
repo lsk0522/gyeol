@@ -77,6 +77,16 @@ internal val Adjustment.help: Int
         Adjustment.ABERRATION, Adjustment.ABERRATION_RED, Adjustment.ABERRATION_BLUE -> R.string.help_aberration
         Adjustment.DEFRINGE_PURPLE, Adjustment.DEFRINGE_GREEN -> R.string.help_defringe
         Adjustment.DEFRINGE_PURPLE_RANGE, Adjustment.DEFRINGE_GREEN_RANGE -> R.string.help_defringe_range
+        Adjustment.LENS_BLUR -> R.string.help_lens_blur
+        Adjustment.LENS_BLUR_SHAPE -> R.string.help_lens_blur_shape
+        Adjustment.LENS_BLUR_FOCUS -> R.string.help_lens_blur_focus
+        Adjustment.LENS_BLUR_RANGE -> R.string.help_lens_blur_range
+        Adjustment.LENS_BLUR_LIGHTS -> R.string.help_lens_blur_lights
+        Adjustment.BLEMISHES -> R.string.help_blemishes
+        Adjustment.SKIN_SMOOTH -> R.string.help_skin_smooth
+        Adjustment.RED_EYE_SIZE -> R.string.help_red_eye_size
+        Adjustment.RED_EYE_DARK -> R.string.help_red_eye_dark
+        Adjustment.MOIRE -> R.string.help_moire
         else -> when {
             HueBand.entries.any { this == it.shift } -> R.string.help_mix_hue
             HueBand.entries.any { this == it.saturation } -> R.string.help_mix_saturation

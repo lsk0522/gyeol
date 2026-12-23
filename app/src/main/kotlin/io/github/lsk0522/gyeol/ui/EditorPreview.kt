@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -68,9 +69,13 @@ import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.edit.Crop
 import io.github.lsk0522.gyeol.core.edit.Histogram
 import io.github.lsk0522.gyeol.core.edit.HueBand
+import io.github.lsk0522.gyeol.core.edit.Mask
+import io.github.lsk0522.gyeol.core.edit.MaskPart
 import io.github.lsk0522.gyeol.core.edit.PickedColor
 import io.github.lsk0522.gyeol.core.edit.Picture
 import io.github.lsk0522.gyeol.core.edit.Placement
+import io.github.lsk0522.gyeol.core.edit.Point
+import io.github.lsk0522.gyeol.core.edit.Shape
 import io.github.lsk0522.gyeol.core.edit.Vectorscope
 import io.github.lsk0522.gyeol.core.edit.WhiteBalance
 import io.github.lsk0522.gyeol.core.edit.placement
@@ -79,12 +84,14 @@ import io.github.lsk0522.gyeol.core.edit.whenPicked
 import io.github.lsk0522.gyeol.edit.EditorSession
 import io.github.lsk0522.gyeol.edit.Look
 import io.github.lsk0522.gyeol.edit.Loupe
+import io.github.lsk0522.gyeol.edit.Overlay
 import io.github.lsk0522.gyeol.edit.PhotoPreview
 import io.github.lsk0522.gyeol.edit.Region
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import io.github.lsk0522.gyeol.library.loadPhoto
 import kotlin.math.ln
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** A finger that stays this long wants to see the original, not to tap. */
@@ -187,6 +194,15 @@ private fun LivePhoto(
         val rim = 10.dp.toPx().roundToInt()
         Loupe(state.loupe, Rect(Offset(view.width - rim - edge, rim.toFloat()), Size(edge, edge)), LOUPE_SCALE, 8.dp.toPx())
     }
+    val places = state.places
+    val mask = places.maskIn(edits)
+    val marked = when {
+        panel == Panel.ERASE_OBJECT && session.places.hasMarks -> Mask(
+            listOfNotNull(Shape.Painted(session.places.painted), session.places.touched).map { MaskPart(it) },
+        )
+        panel == Panel.BLUR || state.group != ToolGroup.MASK || !places.showsArea || places.next != null -> null
+        else -> mask?.area
+    }
     val look = Look(
         edits = if (showsOriginal) edits.framing() else edits,
         placement = placement,
@@ -198,6 +214,9 @@ private fun LivePhoto(
         background = surroundings.parts,
         warnings = warnings && !showsOriginal,
         loupe = loupe,
+        isMoving = edits != session.history.settled,
+        marked = marked?.takeUnless { showsOriginal }?.let { Overlay(it, AreaColor.parts) },
+        showsDepth = panel == Panel.BLUR && places.showsDepth && !showsOriginal,
     )
     if (view != IntSize.Zero) SideEffect { preview.show(look) }
 
@@ -215,11 +234,17 @@ private fun LivePhoto(
 
         if (panel == Panel.WARP) Grid(area)
         var rub by remember { mutableStateOf<Rub?>(null) }
-        PhotoTouch(session, photo, state, zoom, Spot(area, placement, shape), { showsOriginal = it }) { rub = it }
-        PhotoHint(state, isUnderPhoto = area.bottom <= view.height - with(density) { 36.dp.toPx() })
+        val spot = Spot(area, placement, shape, Size(photo.width.toFloat(), photo.height.toFloat()), density.density)
+        val touch = rememberPlaceTouch(session, photo, state, zoom, rememberUpdatedState(spot))
+        PhotoTouch(session, photo, state, zoom, spot, touch, { showsOriginal = it }) { rub = it }
+        if (area != Rect.Zero && !showsOriginal) touch.Marks()
+        PhotoHint(state, touch, isUnderPhoto = area.bottom <= view.height - with(density) { 36.dp.toPx() })
         rub?.let { RubMark(it, session) }
         if (loupe != null) LoupeFrame(Modifier.align(Alignment.TopEnd).padding(10.dp))
-        if (panel != Panel.CURVE && panel != Panel.ZONES && panel != Panel.LENS && panel != Panel.WARP) {
+        WorkMark(session, preview, state, Modifier.align(Alignment.TopStart))
+        if (state.group == ToolGroup.MASK && mask != null) {
+            AreaKey(places.showsArea, { places.showsArea = it }, Modifier.align(Alignment.TopEnd))
+        } else if (state.group != ToolGroup.ERASE && panel != Panel.BLUR && panel != Panel.CURVE && panel != Panel.ZONES && panel != Panel.LENS && panel != Panel.WARP) {
             Distribution(preview, state, warnings, { warnings = it }, Modifier.align(Alignment.TopEnd).padding(10.dp))
         }
     }
@@ -231,7 +256,7 @@ private data class Rub(val at: Offset, val band: HueBand?, val value: MixValue)
 /** Everything that fingers can do on the photo. */
 @Composable
 private fun PhotoTouch(
-    session: EditorSession, photo: EditablePhoto, state: EditorState, zoom: Zoom, spot: Spot,
+    session: EditorSession, photo: EditablePhoto, state: EditorState, zoom: Zoom, spot: Spot, places: PlaceTouch,
     onOriginal: (Boolean) -> Unit, onRub: (Rub?) -> Unit,
 ) {
     val haptics = rememberHaptics()
@@ -239,7 +264,8 @@ private fun PhotoTouch(
     val description = stringResource(R.string.edit_photo)
     val rubs = state.panel == Panel.MIX && state.rubs
     val picks = state.picks
-    val tap = rememberUpdatedState { at: Offset ->
+    val tap = rememberUpdatedState tap@{ at: Offset ->
+        if (places.tap(at)) return@tap
         val color = if (picks == null) null else latest.value.colorAt(at, photo.picture)
         when {
             color != null && picks == Picks.GREY -> {
@@ -261,7 +287,7 @@ private fun PhotoTouch(
         }
     }
     // Without a double tap to wait for, a colour is picked at once.
-    val canHold = picks == null && !rubs
+    val canHold = picks == null && !rubs && !places.picks
     Spacer(
         Modifier
             .fillMaxSize()
@@ -287,7 +313,7 @@ private fun PhotoTouch(
                 )
             }
             .zoomedBy(zoom) { latest.value.shape }
-            .then(if (rubs) Modifier.rubbed(session, photo, state, latest, haptics, onRub) else Modifier),
+            .then(if (rubs) Modifier.rubbed(session, photo, state, latest, haptics, onRub) else places.gestures),
     )
 }
 
@@ -356,19 +382,57 @@ private fun RubMark(rub: Rub, session: EditorSession) {
 }
 
 @Composable
-private fun BoxScope.PhotoHint(state: EditorState, isUnderPhoto: Boolean) {
+private fun BoxScope.PhotoHint(state: EditorState, places: PlaceTouch, isUnderPhoto: Boolean) {
     val hint = when {
         state.picks == Picks.GREY -> R.string.balance_hint
         state.picks == Picks.COLOR -> R.string.pick_hint
         state.panel == Panel.MIX && state.rubs -> R.string.mix_rub_hint
-        else -> null
+        else -> places.hint
     }
     if (hint != null) {
         Label(stringResource(hint), onPhoto = true, Modifier.align(Alignment.BottomCenter))
-    } else {
+    } else if (!places.draws) {
         Label(stringResource(R.string.edit_original), !isUnderPhoto, Modifier.align(Alignment.BottomEnd))
     }
 }
+
+/** How the places of a mask are marked. The same in light and dark, because the photo is. */
+internal val AreaColor = Color(0xFFE63C28)
+
+/** Shows the places of the mask on the photo, or only what it does there. */
+@Composable
+private fun AreaKey(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier) {
+    val touch = rememberTouch()
+    Row(
+        modifier
+            .toggleable(on, touch.interaction, indication = null, role = Role.Switch, onValueChange = onChange)
+            .shrinks(touch)
+            .padding(10.dp)
+            .background(Color(0x99000000), RoundedCornerShape(7.dp))
+            .pressShade(touch)
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (on) R.drawable.ic_eye else R.drawable.ic_eye_slash, size = 19.dp, color = Color.White)
+        Text(stringResource(R.string.mask_show), size = 13.5.sp, color = Color.White, maxLines = 1)
+    }
+}
+
+/** Says that something takes a while, once it does. */
+@Composable
+private fun WorkMark(session: EditorSession, preview: PhotoPreview, state: EditorState, modifier: Modifier) {
+    val isWorking = preview.isWorking.collectAsState().value || session.places.isBusy
+    val isShown by produceState(false, isWorking) {
+        if (isWorking) delay(WORK_SHOWN_AFTER)
+        value = isWorking
+    }
+    if (isShown) {
+        val text = if (state.group == ToolGroup.ERASE) R.string.erase_working else R.string.mask_looking
+        Label(stringResource(text), onPhoto = true, modifier)
+    }
+}
+
+private const val WORK_SHOWN_AFTER = 250L
 
 /** Lines to compare walls and horizons with. */
 @Composable
@@ -407,11 +471,48 @@ private fun LoupeFrame(modifier: Modifier) {
     }
 }
 
-/** Where the picture is on the screen. */
-private class Spot(val area: Rect, val placement: Placement, val shape: Size) {
+/**
+ * Where the picture is on the screen.
+ *
+ * @property shape its size in pixels of the full photo
+ * @property photo the size of the full photo before any crop
+ */
+internal class Spot(
+    val area: Rect, val placement: Placement, val shape: Size, private val photo: Size = shape, val density: Float = 1f,
+) {
+    /** How long the longer side of the photo is, in its own pixels and on the screen. */
+    val longestInPhoto: Float = maxOf(photo.width, photo.height)
+    val longest: Float = longestInPhoto * area.width / shape.width
+
     /** Where [at] lies in the picture, 0 to 1 each way. Null outside of it. */
-    fun placeOf(at: Offset): Offset? = if (!area.contains(at)) null
-    else Offset((at.x - area.left) / area.width, (at.y - area.top) / area.height)
+    fun placeOf(at: Offset): Offset? = if (area.contains(at)) anyPlaceOf(at) else null
+
+    private fun anyPlaceOf(at: Offset) = Offset((at.x - area.left) / area.width, (at.y - area.top) / area.height)
+
+    /** Which place of the photo is at [at]. It can lie outside. */
+    fun photoPixels(at: Offset): Offset {
+        val (x, y) = anyPlaceOf(at)
+        return Offset(placement.x(x, y) * photo.width, placement.y(x, y) * photo.height)
+    }
+
+    fun photoPixels(point: Point) = Offset(point.x * photo.width, point.y * photo.height)
+
+    fun fromPhotoPixels(at: Offset): Offset {
+        val (x, y) = placement.inResult(at.x / photo.width, at.y / photo.height)
+        return Offset(area.left + x * area.width, area.top + y * area.height)
+    }
+
+    fun onScreen(point: Point): Offset = fromPhotoPixels(photoPixels(point))
+
+    fun anyPoint(at: Offset): Point = photoPixels(at).let { Point.at(it.x / photo.width, it.y / photo.height) }
+
+    /** The place of the photo that is seen at [at], or next to it. */
+    fun nearestPoint(at: Offset): Point =
+        photoPixels(at).let { Point.at((it.x / photo.width).coerceIn(0f, 1f), (it.y / photo.height).coerceIn(0f, 1f)) }
+
+    /** The place of the photo that is seen at [at]. Null where there is none. */
+    fun pointAt(at: Offset): Point? = if (!area.contains(at)) null
+    else anyPoint(at).takeIf { it.x in 0f..1f && it.y in 0f..1f }
 
     /** Red, green and blue of the original photo at [at], averaged over a few pixels. Null outside of the photo. */
     fun colorAt(at: Offset, picture: Picture): Triple<Float, Float, Float>? {

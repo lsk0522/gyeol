@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -110,9 +111,13 @@ fun GyeolRoot(
         }
         onArrived()
     }
+    val ai = remember(settings.auto.usesAi, update) {
+        Ai(settings.auto.usesAi) { update { it.copy(auto = it.auto.copy(usesAi = true)) } }
+    }
     CompositionLocalProvider(
         LocalTouchVibration provides settings.touchVibration,
         LocalThumbnails provides thumbnails,
+        LocalAi provides ai,
         LocalColorFiles provides tools.editor.colorFiles.files.collectAsState().value,
     ) {
         val top = when {

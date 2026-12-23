@@ -4,7 +4,7 @@ import android.app.Application
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
 import io.github.lsk0522.gyeol.ai.Filler
-import io.github.lsk0522.gyeol.ai.Finder
+import io.github.lsk0522.gyeol.ai.ModelFinder
 import io.github.lsk0522.gyeol.ai.Models
 import io.github.lsk0522.gyeol.auto.AutoTools
 import io.github.lsk0522.gyeol.auto.BatchSaver
@@ -48,7 +48,7 @@ class GyeolApp : Application() {
     private val colorFiles by lazy { ColorFileStore(File(filesDir, "colors"), scope) }
     val presets by lazy { PresetStore(File(filesDir, "presets.txt"), colorFiles, scope) }
     private val models by lazy { Models(assets) }
-    private val preparer by lazy { Preparer(Finder(models), Filler(models)) }
+    private val preparer by lazy { Preparer(ModelFinder(models), Filler(models)) }
     val photoEngine by lazy { PhotoEngine(resources, colorFiles::cube, preparer) }
     val photoSaver by lazy { PhotoSaver(this, photoEngine) }
     val editorTools by lazy {

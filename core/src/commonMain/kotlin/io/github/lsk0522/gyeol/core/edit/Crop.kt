@@ -34,6 +34,32 @@ data class Placement(
         val distance = (across * across + down * down) * 4 / (aspect * aspect + 1)
         return 0.5f + (value - 0.5f) * (1 + bend * distance)
     }
+
+    /** The other way: where in the result the place ([x], [y]) of the photo is. */
+    fun inResult(x: Float, y: Float): Pair<Float, Float> {
+        // How far the bend moved a place depends on where it was before, so that is found by getting closer to it.
+        var straightX = x
+        var straightY = y
+        if (bend != 0f) repeat(UNBENDING_STEPS) {
+            val across = (straightX - 0.5f) * aspect
+            val down = straightY - 0.5f
+            val by = (1 + bend * (across * across + down * down) * 4 / (aspect * aspect + 1)).coerceAtLeast(0.1f)
+            straightX = 0.5f + (x - 0.5f) / by
+            straightY = 0.5f + (y - 0.5f) / by
+        }
+        val m = a - straightX * g
+        val n = b - straightX * h
+        val o = d - straightY * g
+        val p = e - straightY * h
+        val size = (m * p - n * o).let { if (abs(it) < 1e-9f) 1e-9f else it }
+        val right = straightX - c
+        val below = straightY - f
+        return (right * p - n * below) / size to (m * below - right * o) / size
+    }
+
+    private companion object {
+        const val UNBENDING_STEPS = 12
+    }
 }
 
 /** A corner or side of the crop frame: -1 is left or top, 1 is right or bottom, 0 is neither. */

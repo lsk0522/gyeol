@@ -120,6 +120,21 @@ private val Panel.words: List<String>
         Panel.WARP -> listOf("건물", "비스듬", "기울", "building", "keystone", "upright")
         Panel.PICK -> listOf("한가지색", "특정색", "onecolor")
         Panel.LENS -> listOf("보라색테두리", "테두리", "fringe")
+        Panel.BLUR -> listOf(
+            "배경흐리게", "배경을흐리", "아웃포커", "보케", "인물모드", "심도", "bokeh", "blurbackground", "blurthebackground", "portraitmode",
+            "depthoffield",
+        )
+        Panel.MASK_AREA -> listOf(
+            "만밝게", "만어둡게", "얼굴만", "하늘만", "배경만", "피사체", "인물만", "부분보정", "일부만", "브러시", "그라데이션",
+            "onlytheface", "onlythesky", "onlythe", "brush", "gradient", "selective", "facebrighter", "brightentheface",
+        )
+        Panel.ERASE_OBJECT -> listOf(
+            "지우기", "지우고", "없애", "사람지우", "사람을지우", "지나가는사람", "remove", "eraseaperson", "eraseperson", "removepeople",
+        )
+        Panel.HEAL -> listOf("지저분", "얼룩", "먼지", "자국", "점지우", "점없애", "spot", "dust", "stain", "dirt", "messy")
+        Panel.CLONE -> listOf("도장", "stamp", "copyaplace")
+        Panel.BLEMISH -> listOf("여드름", "뾰루지", "피부", "acne", "pimple", "skin")
+        Panel.RED_EYE -> listOf("빨간눈", "눈이빨", "눈동자", "redeyes", "redpupil")
         else -> emptyList()
     }
 

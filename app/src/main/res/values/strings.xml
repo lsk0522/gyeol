@@ -623,6 +623,17 @@
         <item quantity="one">%1$d photo could not be saved</item>
         <item quantity="other">%1$d photos could not be saved</item>
     </plurals>
+    <!-- What the values for places do -->
+    <string name="help_lens_blur">How much the background is blurred, as if taken with a large camera.</string>
+    <string name="help_lens_blur_shape">The shape that blurred lights take.</string>
+    <string name="help_lens_blur_focus">How near the sharp place is. You can also touch it on the photo.</string>
+    <string name="help_lens_blur_range">How much in front of and behind the sharp place stays sharp.</string>
+    <string name="help_lens_blur_lights">How brightly lights in the background bloom into discs.</string>
+    <string name="help_blemishes">Finds small spots on faces and clears them. The shape of the face stays as it is.</string>
+    <string name="help_skin_smooth">Evens out patchy skin. High values look very smooth.</string>
+    <string name="help_red_eye_size">How much around each red pupil is corrected.</string>
+    <string name="help_red_eye_dark">How dark the corrected pupils become.</string>
+    <string name="help_moire">Removes the colored waves that fine cloth and grids can get.</string>
     <!-- Masks and erasing -->
     <string name="panel_area">Area</string>
     <string name="panel_lens_blur">Background blur</string>

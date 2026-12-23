@@ -95,13 +95,13 @@ class RawFile private constructor(private val address: Long, private val goesOn:
         private external fun open(file: Int): Long
 
         @JvmStatic
-        internal external fun shrink(pixels: ByteBuffer, width: Int, height: Int, newWidth: Int, newHeight: Int): ByteBuffer?
+        external fun shrink(pixels: ByteBuffer, width: Int, height: Int, newWidth: Int, newHeight: Int): ByteBuffer?
 
         @JvmStatic
-        internal external fun release(pixels: ByteBuffer)
+        external fun release(pixels: ByteBuffer)
 
         @JvmStatic
-        internal external fun adopt(
+        external fun adopt(
             pixels: ByteBuffer, width: Int, height: Int, bitmap: Bitmap, plain: ByteArray, fine: ShortArray, inPlace: Boolean,
         ): ByteBuffer?
     }

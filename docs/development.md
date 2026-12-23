@@ -18,11 +18,15 @@ JDK 17 이상과 Android SDK가 필요하다.
 
 코드를 올릴 때마다 GitHub Actions가 비밀 정보 검사, 테스트, APK 빌드, 안드로이드 7과 16 에뮬레이터 실행을 한다. APK와 화면 그림은 각 실행의 Artifacts에 있다.
 
+## 새 버전 내보내기
+
+`app/build.gradle.kts`의 `versionName`을 올리고 `release-notes/<버전>.md`에 바뀐 점을 적어 main에 올린다. 모든 검사를 통과하면 서명된 APK가 [Releases](https://github.com/lsk0522/gyeol/releases)에 올라간다. 이미 있는 버전은 다시 올리지 않는다.
+
 ## 서명 키
 
-이 저장소는 공개이므로 서명 키를 올리지 않는다. 아래 네 값을 GitHub의 Settings > Secrets and variables > Actions에 넣으면 그 키로 서명한다. 없으면 임시 키로 서명하며, 이때는 새 버전을 기존 앱 위에 설치할 수 없어 먼저 지워야 한다.
+이 저장소는 공개이므로 서명 키를 올리지 않는다. Windows에서 `tools/make-signing-key.cmd`를 두 번 눌러 실행하면 키를 만들어 내 문서에 저장하고, GitHub Secrets에 `GYEOL_KEY`로 넣는 과정을 안내한다. 값은 `비밀번호:base64로 바꾼 PKCS12 파일`이다. 키가 없으면 임시 키로 서명하며, 이때는 새 버전을 기존 앱 위에 설치할 수 없어 먼저 지워야 한다.
 
-`GYEOL_KEYSTORE_BASE64`, `GYEOL_KEYSTORE_PASSWORD`, `GYEOL_KEY_ALIAS`, `GYEOL_KEY_PASSWORD`
+키를 잃어버리면 같은 앱으로 업데이트할 수 없으므로, 키 폴더를 다른 곳에 하나 더 복사해 둔다.
 
 ## 문구 추가
 

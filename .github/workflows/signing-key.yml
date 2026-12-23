@@ -1,0 +1,43 @@
+name: Signing key tool
+
+on:
+  push:
+    paths: [tools/make-signing-key.cmd, .github/scripts/unpack-signing-key.sh, .github/workflows/signing-key.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  # Makes a throwaway key the way a person would, then signs the app with it.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Run the tool twice, pressing Enter at each step
+        shell: cmd
+        run: |
+          (for /l %%i in (1,1,8) do @echo.) | tools\make-signing-key.cmd
+          (for /l %%i in (1,1,8) do @echo.) | tools\make-signing-key.cmd
+      - name: Unpack the key as the release build does
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $folder = Get-ChildItem ([Environment]::GetFolderPath('MyDocuments')) -Directory -Filter 'Gyeol*'
+          $password = [IO.File]::ReadAllText((Get-ChildItem $folder.FullName -Filter *.txt).FullName)
+          if ($password.Length -ne 32) { throw 'Unexpected password length' }
+          $key = [IO.File]::ReadAllBytes((Get-ChildItem $folder.FullName -Filter *.p12).FullName)
+          $env:SIGNING_KEY = $password + ':' + [Convert]::ToBase64String($key)
+          & 'C:\Program Files\Git\bin\bash.exe' .github/scripts/unpack-signing-key.sh
+          if ($LASTEXITCODE) { throw 'Unpacking failed' }
+      - name: Sign the app with it
+        shell: bash
+        run: |
+          ./gradlew :app:assembleRelease
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)apksigner.bat" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee certs.txt
+          grep -q "CN=Gyeol" certs.txt

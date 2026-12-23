@@ -1,3 +1,4 @@
+import java.security.KeyStore
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -26,10 +27,16 @@ android {
     signingConfigs {
         if (signingKeystore != null) {
             create("release") {
+                val password = providers.environmentVariable("GYEOL_KEYSTORE_PASSWORD").get()
+                storeType = "PKCS12"
                 storeFile = file(signingKeystore)
-                storePassword = System.getenv("GYEOL_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("GYEOL_KEY_ALIAS")
-                keyPassword = System.getenv("GYEOL_KEY_PASSWORD")
+                storePassword = password
+                keyPassword = password
+                // Windows names the key by itself, and the file holds only one.
+                keyAlias = KeyStore.getInstance("PKCS12").run {
+                    file(signingKeystore).inputStream().use { load(it, password.toCharArray()) }
+                    aliases().toList().single(::isKeyEntry)
+                }
             }
         }
     }

@@ -83,7 +83,7 @@ internal fun EditorSheets(session: EditorSession, state: EditorState) {
                 }
             }
             SheetKind.DELETE_FILE -> DeleteFilePage(session, close)
-            SheetKind.EXPLAIN -> Adjustment.entries.getOrNull(state.target)?.let { ExplainPage(it, close) }
+            SheetKind.EXPLAIN -> Adjustment.entries.getOrNull(state.target)?.let { ExplainPage(it, session, close) }
         }
     }
 }

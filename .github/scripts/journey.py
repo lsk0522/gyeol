@@ -126,6 +126,12 @@ class Phone:
         middle = str((top + bottom) // 2)
         adb("input", "swipe", str((left + right) // 2), middle, str(int(left + (right - left) * to)), middle, "600")
 
+    def hold(self, name):
+        """Keeps a finger on the name of a slider."""
+        left, top, right, bottom = self.find(name)
+        at = [str(int(left + (right - left) * 0.05)), str((top + bottom) // 2)]
+        adb("input", "swipe", *at, *at, "1200")
+
     def shoot(self, what):
         SHOTS.mkdir(parents=True, exist_ok=True)
         self.shots += 1
@@ -353,6 +359,14 @@ def journey(language, folder, dark):
     phone.tap(words["find_apply"])
     phone.find(words["panel_texture"])
     phone.shoot("dehazed")
+
+    # Its name explains it. The pictures only stay when the graphics chip made them look different.
+    phone.hold(words["adjust_dehaze"])
+    phone.find(words["help_dehaze"])
+    time.sleep(8)
+    phone.find(words["explain_examples"], seconds=5)
+    phone.shoot("explained")
+    phone.tap(words["edit_done"])
     phone.tap(words["group_light"], last=True)
 
     phone.slide(words["adjust_exposure"], 0.2)

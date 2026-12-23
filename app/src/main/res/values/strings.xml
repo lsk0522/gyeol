@@ -655,6 +655,7 @@
     <string name="find_backlit">Backlit</string>
     <string name="find_tilted">Tilted</string>
     <string name="explain">Explain</string>
+    <string name="explain_examples">Shown on your own photo.</string>
     <string name="explain_reset">Tap twice to go back to %1$s.</string>
     <string name="help_exposure">Makes the whole photo brighter or darker. One step up is twice the light.</string>
     <string name="help_contrast">The difference between light and dark. More looks bold, less looks soft.</string>

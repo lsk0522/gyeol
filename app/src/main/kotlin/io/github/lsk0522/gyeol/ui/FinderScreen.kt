@@ -1,5 +1,6 @@
 package io.github.lsk0522.gyeol.ui
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -8,16 +9,21 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -30,7 +36,12 @@ import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.ToolList
 import io.github.lsk0522.gyeol.core.edit.Wish
+import io.github.lsk0522.gyeol.core.edit.exampleWith
+import io.github.lsk0522.gyeol.core.edit.examplesOf
 import io.github.lsk0522.gyeol.edit.EditorSession
+import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Finds a tool by its name or by what is wrong with the photo, and does the usual thing about it right away. */
 @Composable
@@ -211,12 +222,46 @@ private fun FoundRow(found: Found, tools: ToolList, onOpen: () -> Unit, onToggle
 
 /** What a value does, for the one whose name was held. */
 @Composable
-internal fun ExplainPage(adjustment: Adjustment, onClose: () -> Unit) = SheetPage(
+internal fun ExplainPage(adjustment: Adjustment, session: EditorSession, onClose: () -> Unit) = SheetPage(
     adjustment.fullName(), { SheetBar(it, end = { TextKey(stringResource(R.string.edit_done), onClose) }) },
 ) {
     Text(stringResource(adjustment.help), Modifier.padding(bottom = 10.dp))
+    ExamplePictures(adjustment, session)
     Text(
         stringResource(R.string.explain_reset, adjustment.format(adjustment.default)),
         Modifier.padding(bottom = 14.dp), size = 15.sp, color = LocalColors.current.muted,
     )
+}
+
+/** The user's own photo with a low, a usual and a high value. Left out where that makes no visible difference. */
+@Composable
+private fun ExamplePictures(adjustment: Adjustment, session: EditorSession) {
+    val values = examplesOf(adjustment)
+    val pictures by produceState<List<Bitmap>?>(null, adjustment, session.photo) {
+        val made = values.mapNotNull { session.picture(session.edits.exampleWith(adjustment, it)) }
+        value = made.takeIf { it.size == values.size && withContext(Dispatchers.Default) { it.first().looksUnlike(it.last()) } }.orEmpty()
+    }
+    if (pictures?.isEmpty() == true) return
+    Column(Modifier.padding(bottom = 12.dp).semantics(mergeDescendants = true) {}) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            values.forEachIndexed { index, value ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Thumb(pictures?.get(index), Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)))
+                    Text(adjustment.format(value), Modifier.padding(top = 4.dp), size = 13.sp, color = LocalColors.current.muted)
+                }
+            }
+        }
+        Text(stringResource(R.string.explain_examples), Modifier.padding(top = 4.dp), size = 13.sp, color = LocalColors.current.muted)
+    }
+}
+
+/** Whether someone would see a difference. Without a graphics chip, both are the photo itself. */
+private fun Bitmap.looksUnlike(other: Bitmap): Boolean {
+    if (width != other.width || height != other.height) return true
+    val here = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }
+    val there = IntArray(width * height).also { other.getPixels(it, 0, width, 0, 0, width, height) }
+    val changed = here.indices.count { index ->
+        listOf(16, 8, 0).any { abs((here[index] shr it and 255) - (there[index] shr it and 255)) > 6 }
+    }
+    return changed > here.size / 200
 }

@@ -643,6 +643,7 @@
     <string name="find_backlit">역광</string>
     <string name="find_tilted">기울어짐</string>
     <string name="explain">설명 보기</string>
+    <string name="explain_examples">내 사진에 넣어 본 모습이에요.</string>
     <string name="explain_reset">두 번 누르면 처음 값(%1$s)으로 돌아가요.</string>
     <string name="help_exposure">사진 전체를 밝게 하거나 어둡게 해요. 1을 올리면 빛이 두 배가 돼요.</string>
     <string name="help_contrast">밝은 곳과 어두운 곳의 차이예요. 올리면 또렷하고 강하게, 내리면 부드럽게 보여요.</string>

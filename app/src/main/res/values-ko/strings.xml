@@ -23,8 +23,6 @@
     <string name="library_connect">사진첩 연결하기</string>
     <string name="library_connect_detail">새 사진이 바로 나타나게 해요</string>
     <string name="welcome_later">나중에 할게요</string>
-    <string name="library_live">사진첩과 연동 중</string>
-    <string name="library_not_live">실시간 연동 꺼짐</string>
     <string name="library_selected_photo">고른 사진만 보고 있어요</string>
     <string name="library_selected_photo_detail">새로 찍은 사진은 직접 추가해야 나타나요</string>
     <string name="library_selected_video">고른 영상만 보고 있어요</string>
@@ -151,9 +149,9 @@
         <item quantity="other">%1$d개</item>
     </plurals>
     <plurals name="new_photos">
-        <item quantity="other">방금 새 사진 %1$d장</item>
+        <item quantity="other">새 사진 %1$d장</item>
     </plurals>
     <plurals name="new_videos">
-        <item quantity="other">방금 새 영상 %1$d개</item>
+        <item quantity="other">새 영상 %1$d개</item>
     </plurals>
 </resources>

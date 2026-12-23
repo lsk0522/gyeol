@@ -24,8 +24,6 @@
     <string name="library_connect">Connect the gallery</string>
     <string name="library_connect_detail">New photos will show up right away</string>
     <string name="welcome_later">Maybe later</string>
-    <string name="library_live">Linked to your gallery</string>
-    <string name="library_not_live">Live link is off</string>
     <string name="library_selected_photo">Showing only the photos you picked</string>
     <string name="library_selected_photo_detail">Add new photos here to see them</string>
     <string name="library_selected_video">Showing only the videos you picked</string>

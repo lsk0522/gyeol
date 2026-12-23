@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.lsk0522.gyeol.core.AppSettings
+import io.github.lsk0522.gyeol.core.LibraryAccess
 import io.github.lsk0522.gyeol.core.MediaKind
 import io.github.lsk0522.gyeol.library.FakeGallery
 import io.github.lsk0522.gyeol.library.LibraryPermissions
@@ -91,7 +92,7 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
         shoot("photo_selected")
         shadowOf(app).grantPermissions(*LibraryPermissions.toRequest)
         app.library.refresh()
-        awaitText(R.string.library_live)
+        rule.waitUntil(TIMEOUT) { app.library.library(MediaKind.PHOTO).value?.access == LibraryAccess.ALL }
         gallery.add(app, FakeGallery.Row(id = 100, taken = System.currentTimeMillis()))
         rule.waitUntil(TIMEOUT) { app.library.library(MediaKind.PHOTO).value?.arrived?.isNotEmpty() == true }
         awaitPhotos()
@@ -114,9 +115,6 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
         Thread.sleep(150)
         rule.waitForIdle()
     }
-
-    private fun awaitText(id: Int) =
-        rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasText(string(id))).fetchSemanticsNodes().isNotEmpty() }
 
     private fun awaitDescription(text: String) =
         rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasContentDescription(text)).fetchSemanticsNodes().isNotEmpty() }

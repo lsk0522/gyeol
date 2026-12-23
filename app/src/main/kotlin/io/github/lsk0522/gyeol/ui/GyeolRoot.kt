@@ -133,8 +133,8 @@ private fun Tabs(
             AnimatedContent(Place(current, page), transitionSpec = { pageChange() }, label = "page") { place ->
                 saved.SaveableStateProvider("$place") {
                     when (place.destination) {
-                        Destination.PHOTO -> GalleryScreen(MediaKind.PHOTO, library, settings.liveLibrary, onView)
-                        Destination.VIDEO -> GalleryScreen(MediaKind.VIDEO, library, settings.liveLibrary, onView)
+                        Destination.PHOTO -> GalleryScreen(MediaKind.PHOTO, library, onView)
+                        Destination.VIDEO -> GalleryScreen(MediaKind.VIDEO, library, onView)
                         Destination.MENU -> MenuScreen(bar, open)
                         Destination.SETTINGS -> SettingsPages(place.page, { page = it }, settings, update)
                         else -> PlaceholderScreen(place.destination)

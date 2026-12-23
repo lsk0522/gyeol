@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,7 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -59,6 +58,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.os.ConfigurationCompat
@@ -138,7 +138,7 @@ private val VideoLook = KindLook(
 
 /** The photo tab and the video tab. */
 @Composable
-fun GalleryScreen(kind: MediaKind, store: LibraryStore, live: Boolean, onView: (Viewed) -> Unit) {
+fun GalleryScreen(kind: MediaKind, store: LibraryStore, onView: (Viewed) -> Unit) {
     val library by store.library(kind).collectAsStateWithLifecycle()
     val request = rememberLibraryRequest(store)
     val openPicked = { uri: Uri? -> if (uri != null) onView(Viewed(uri, kind)) }
@@ -156,7 +156,7 @@ fun GalleryScreen(kind: MediaKind, store: LibraryStore, live: Boolean, onView: (
         null -> Spacer(Modifier.fillMaxSize())
         LibraryAccess.NONE -> Disconnected(kind, request, ::import, openPicked)
         else -> Box(Modifier.fillMaxSize()) {
-            Items(kind, library!!, live, request, onView)
+            Items(kind, library!!, request, onView)
             ImportKey(::import, Modifier.align(Alignment.BottomEnd))
         }
     }
@@ -166,7 +166,6 @@ fun GalleryScreen(kind: MediaKind, store: LibraryStore, live: Boolean, onView: (
 private fun Items(
     kind: MediaKind,
     library: Library,
-    live: Boolean,
     request: LibraryRequest,
     onView: (Viewed) -> Unit,
 ) {
@@ -188,11 +187,11 @@ private fun Items(
             verticalArrangement = Arrangement.spacedBy(Gap),
         ) {
             item(key = "title") { Title(kind) }
-            item(key = "status") { Status(kind, library, live, request) }
+            if (library.access == LibraryAccess.SELECTED) item(key = "selected") { SelectedOnly(kind, request) }
             if (rows.isEmpty()) item(key = "empty") { Empty(kind) }
             items(rows, key = { it.key }, contentType = { it::class }) { row ->
                 when (row) {
-                    is GalleryRow.Day -> DayTitle(kind, row, today)
+                    is GalleryRow.Day -> DayTitle(kind, row, today, if (row == rows.first()) library.arrived.size else 0)
                     is GalleryRow.Feature -> when (kind) {
                         MediaKind.PHOTO -> PhotoFeature(row.items, onView)
                         MediaKind.VIDEO -> Cell(
@@ -226,35 +225,6 @@ private fun Title(kind: MediaKind) {
     }
 }
 
-@Composable
-private fun Status(kind: MediaKind, library: Library, live: Boolean, request: LibraryRequest) {
-    if (library.access == LibraryAccess.SELECTED) {
-        SelectedOnly(kind, request)
-        return
-    }
-    val muted = LocalColors.current.muted
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = SideSpace),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(R.drawable.ic_arrows_clockwise, size = 17.dp, color = muted)
-        Text(
-            stringResource(if (live) R.string.library_live else R.string.library_not_live),
-            Modifier.weight(1f),
-            size = 14.5.sp, color = muted,
-        )
-        val count = library.arrived.size
-        if (count > 0) {
-            Text(
-                pluralStringResource(kind.look.arrived, count, count),
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                size = 14.5.sp, weight = FontWeight.Bold,
-            )
-        }
-    }
-}
-
 /** Android 14 and later can allow just a few photos, which then never grow by themselves. */
 @Composable
 private fun SelectedOnly(kind: MediaKind, request: LibraryRequest) {
@@ -275,16 +245,19 @@ private fun SelectedOnly(kind: MediaKind, request: LibraryRequest) {
     }
 }
 
+/** @param arrived how many items are new, told in place of the count */
 @Composable
-private fun DayTitle(kind: MediaKind, day: GalleryRow.Day, today: Long) {
+private fun DayTitle(kind: MediaKind, day: GalleryRow.Day, today: Long, arrived: Int) {
     Row(
         Modifier.fillMaxWidth().padding(start = SideSpace, end = SideSpace, top = 14.dp, bottom = 7.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom,
     ) {
         Text(dayName(day.epochDay, today), Modifier.semantics { heading() }, size = 17.sp, weight = FontWeight.Bold)
+        val (words, count) = if (arrived > 0) kind.look.arrived to arrived else kind.look.count to day.count
         Text(
-            pluralStringResource(kind.look.count, day.count, day.count),
+            pluralStringResource(words, count, count),
+            if (arrived > 0) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
             size = 14.sp, color = LocalColors.current.muted,
         )
     }
@@ -343,20 +316,21 @@ private fun Cell(item: MediaItem, onView: (Viewed) -> Unit, modifier: Modifier, 
             }
         }
         if (item.kind == MediaKind.VIDEO) {
-            Box(
+            Text(
+                length,
                 Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(7.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(PhotoLabel)
-                    .padding(horizontal = 9.dp, vertical = 3.dp),
-            ) { Text(length, size = 12.5.sp, weight = FontWeight.Bold, color = Color.White) }
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(LabelShade)
+                    .padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 5.dp),
+                size = 12.5.sp, weight = FontWeight.Medium, color = Color.White, align = TextAlign.End,
+            )
         }
     }
 }
 
-/** Labels lie on photos, so they look the same in light and dark. */
-private val PhotoLabel = Color(0xFF121417)
+/** Keeps white words readable on a bright picture. */
+private val LabelShade = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.5f)))
 
 @Composable
 private fun Empty(kind: MediaKind) {

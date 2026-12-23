@@ -323,14 +323,14 @@ fun TopBar(
     }
 }
 
-/** Goes back, and says where to unless large text leaves no room for it. */
+/** Goes back, and says where to unless large text or [hasRoom] leaves no room for it. */
 @Composable
-fun BackKey(onBack: () -> Unit, @StringRes backTo: Int) {
+fun BackKey(onBack: () -> Unit, @StringRes backTo: Int, hasRoom: Boolean = true) {
     val tint = LocalColors.current.tint
     BareKey(onBack) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(R.drawable.ic_caret_left, color = tint, description = stringResource(R.string.back))
-            if (LocalDensity.current.fontScale < MAX_BAR_SCALE) {
+            if (hasRoom && LocalDensity.current.fontScale < MAX_BAR_SCALE) {
                 Text(stringResource(backTo), Modifier.padding(end = 6.dp), color = tint, maxLines = 1)
             }
         }

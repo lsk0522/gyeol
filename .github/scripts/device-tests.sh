@@ -25,5 +25,7 @@ adb pull /data/local/tmp/gyeol-screens app/build/outputs/device/ || true
 echo "What the app noticed:"
 adb logcat -d -s Gyeol:W AndroidRuntime:E | grep -v $'\tat ' | tail -n 60
 [ $status = 0 ] && exit 0
+echo "What crashed, also in Android itself:"
+adb logcat -d -b crash | tail -n 80 | cut -c1-240
 find app/build/outputs/androidTest-results -name '*.xml' -exec grep -B 1 -A 12 -h -E '<(failure|error)' {} + | cut -c1-400
 exit $status

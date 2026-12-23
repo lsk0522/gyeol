@@ -13,3 +13,5 @@
 | [Multi-class selfie segmentation](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter) and [Magic Touch](https://ai.google.dev/edge/mediapipe/solutions/vision/interactive_segmenter) from MediaPipe by Google | `app/src/main/assets/ai/people.tflite`, `touched.tflite` | [Apache License 2.0](apache-2.0.txt) |
 
 Libraries downloaded by the build are listed in [`gradle/libs.versions.toml`](../gradle/libs.versions.toml). AndroidX, Jetpack Compose, Kotlin, LiteRT and Roborazzi use the Apache License 2.0. Robolectric (MIT) and JUnit 4 (EPL 1.0) are used only for tests.
+
+The app shows the same list under Settings > About, from [`Credits.kt`](../app/src/main/kotlin/io/github/lsk0522/gyeol/ui/Credits.kt). Add new files to both.

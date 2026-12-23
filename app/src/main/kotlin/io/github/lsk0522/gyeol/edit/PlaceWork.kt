@@ -12,14 +12,21 @@ import io.github.lsk0522.gyeol.core.edit.Point
 import io.github.lsk0522.gyeol.core.edit.Repair
 import io.github.lsk0522.gyeol.core.edit.Stroke
 import io.github.lsk0522.gyeol.core.edit.Thing
+import io.github.lsk0522.gyeol.core.edit.placeToCover
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What has to look at the photo before a mask or a repair can be made. It goes on while the screen is turned. */
 @Stable
 class PlaceWork(private val session: EditorSession, private val scope: CoroutineScope) {
     private val preparer get() = session.tools.preparer
     private var running by mutableIntStateOf(0)
+
+    /** Places that were turned down. */
+    private val tried = HashMap<Stroke, MutableList<Pair<Int, Int>>>()
 
     val isBusy: Boolean get() = running > 0
 
@@ -46,28 +53,33 @@ class PlaceWork(private val session: EditorSession, private val scope: Coroutine
     }
 
     /** Covers what was painted with a place that fits, and hands over the new repair. */
-    fun cover(stroke: Stroke, heals: Boolean, opacity: Int, onDone: (Repair.Patch) -> Unit = {}) = launch {
-        val (across, down) = session.photo?.let { preparer.placeToCover(it, stroke) } ?: return@launch
-        val patch = Repair.Patch(stroke, across, down, heals, opacity)
-        session.apply(session.edits.withRepairs(session.edits.repairs + patch))
-        onDone(patch)
+    fun cover(stroke: Stroke, heals: Boolean, opacity: Int = 100, onDone: (Repair.Patch) -> Unit = {}) = launch {
+        val patch = placeFor(stroke, emptyList())?.let { (across, down) -> Repair.Patch(stroke, across, down, heals, opacity) }
+        if (patch != null) {
+            session.apply(session.edits.withRepairs(session.edits.repairs + patch))
+            onDone(patch)
+        }
     }
 
-    /** Takes what covers [patch] from another place than now. */
+    /** Takes what covers [patch] from another place than now, a new one each time. */
     fun coverFromElsewhere(patch: Repair.Patch, onDone: (Repair.Patch) -> Unit) = launch {
-        val (across, down) = session.photo?.let {
-            preparer.placeToCover(it, patch.stroke, without = Point(patch.across, patch.down))
-        } ?: return@launch
-        val next = patch.copy(across = across, down = down)
-        session.apply(session.edits.replacing(patch, next))
-        onDone(next)
+        val seen = tried.getOrPut(patch.stroke) { mutableListOf() }
+        seen += patch.across to patch.down
+        val next = placeFor(patch.stroke, seen)?.let { (across, down) -> patch.copy(across = across, down = down) }
+        if (next != null) {
+            session.apply(session.edits.withRepairs(session.edits.repairs.map { if (it == patch) next else it }))
+            onDone(next)
+        }
     }
+
+    private suspend fun placeFor(stroke: Stroke, without: List<Pair<Int, Int>>): Pair<Int, Int>? =
+        session.photo?.let { withContext(Dispatchers.Default) { it.picture.placeToCover(stroke, without) } }
 
     /** Looks for eyes that shine red in the whole photo, or around [point]. */
     fun findRedEyes(point: Point? = null, onNothing: () -> Unit) = launch {
         val known = session.edits.repairs.filterIsInstance<Repair.RedEye>()
         val found = session.photo?.let { preparer.redEyes(it, point) }.orEmpty().filter { eye ->
-            known.none { kotlin.math.abs(it.middle.x - eye.middle.x) + kotlin.math.abs(it.middle.y - eye.middle.y) < 0.01f }
+            known.none { abs(it.middle.x - eye.middle.x) + abs(it.middle.y - eye.middle.y) < 0.01f }
         }
         if (found.isEmpty()) onNothing() else session.apply(session.edits.withRepairs(session.edits.repairs + found))
     }

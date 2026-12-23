@@ -20,7 +20,7 @@ android {
         targetSdk = 36
         // CI passes its run number so each build installs over the one before it.
         versionCode = providers.environmentVariable("GYEOL_VERSION_CODE").orNull?.toInt() ?: 1
-        versionName = "0.5.0"
+        versionName = "0.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -68,6 +68,8 @@ android {
 
     // The same smoke test runs on the JVM and on a real Android system.
     sourceSets {
+        // The licence texts, which the app shows.
+        named("main") { assets.directories += "../licenses" }
         named("test") { kotlin.directories += "src/sharedTest/kotlin" }
         named("androidTest") { kotlin.directories += "src/sharedTest/kotlin" }
     }

@@ -101,8 +101,9 @@ private fun ExpertScreen(drafts: DraftStore, onEdit: (Edited) -> Unit, onPresets
     }
 }
 
+/** A photo with edits in a [Group]: how it looks now, when that was and what was changed. */
 @Composable
-private fun DraftRow(draft: Draft, drafts: DraftStore, onClick: () -> Unit) {
+internal fun DraftRow(draft: Draft, drafts: DraftStore, onClick: () -> Unit) {
     val colors = LocalColors.current
     val touch = rememberTouch()
     val made by drafts.picturesMade.collectAsStateWithLifecycle()

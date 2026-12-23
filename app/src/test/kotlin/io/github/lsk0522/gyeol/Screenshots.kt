@@ -31,6 +31,8 @@ import io.github.lsk0522.gyeol.ui.GyeolTheme
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ShortBuffer
+import org.junit.After
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -128,7 +130,19 @@ abstract class Screenshots(private val name: String, private val qualifiers: Str
         app.createConfigurationContext(RuntimeEnvironment.getApplication().resources.configuration)
             .resources.getQuantityString(id, count, count)
 
-    protected fun shoot(screen: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/${name}_$screen.png")
+    /** Draws the screen and checks that everyone can use it. */
+    protected fun shoot(screen: String) {
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/${name}_$screen.png")
+        runCatching { rule.onRoot().audit(screen) }.onFailure { problems += it.message.orEmpty() }
+    }
+
+    private val problems = mutableListOf<String>()
+
+    /** At the end, so that one run tells about every screen. */
+    @After
+    fun everyoneCanUseTheScreens() {
+        if (problems.isNotEmpty()) fail(problems.joinToString("\n\n"))
+    }
 
     companion object {
         const val TIMEOUT = 10_000L

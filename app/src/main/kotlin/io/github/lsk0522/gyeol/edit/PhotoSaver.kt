@@ -26,6 +26,7 @@ import io.github.lsk0522.gyeol.core.edit.SaveFormat
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
 import io.github.lsk0522.gyeol.core.edit.repairsPhoto
 import io.github.lsk0522.gyeol.core.file.FileTooLargeException
+import io.github.lsk0522.gyeol.core.file.PhotoFacts
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import io.github.lsk0522.gyeol.library.openToEdit
 import io.github.lsk0522.gyeol.library.sizeToEdit
@@ -82,6 +83,27 @@ class PhotoSaver(private val context: Context, private val engine: PhotoEngine) 
             throw SaveException(SaveProblem.NOT_WRITTEN, e)
         } finally {
             directory.deleteRecursively()
+        }
+    }
+
+    /**
+     * Saves a photo that was made out of others, with what the [first] of them says about when it was taken.
+     *
+     * @param kind goes into the name
+     */
+    suspend fun saveMerged(first: Uri, kind: String, directory: File, write: (File, PhotoFacts) -> Unit): Uri = withContext(Dispatchers.IO) {
+        directory.mkdirs()
+        val name = resolver.nameOf(first)?.substringBeforeLast('.')?.replace(Regex("[^\\w가-힣 .()-]"), "_").orEmpty().ifBlank { "photo" }
+        val file = File(directory, "$name.${SaveFormat.DNG.extension}")
+        try {
+            write(file, factsFrom(detailsOf(first, withLocation = true), withLocation = true))
+            currentCoroutineContext().ensureActive()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) insert(file, "${name}_$kind", SaveFormat.DNG)
+            else insertLegacy(file, "${name}_$kind")
+        } catch (e: IOException) {
+            throw SaveException(SaveProblem.NOT_WRITTEN, e)
+        } catch (e: FileTooLargeException) {
+            throw SaveException(SaveProblem.TOO_LARGE, e)
         }
     }
 

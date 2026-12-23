@@ -815,4 +815,33 @@
     <string name="watermark_place">위치</string>
     <string name="watermark_size">크기</string>
     <string name="watermark_strength">진하기</string>
+    <plurals name="merge_count">
+        <item quantity="other">사진 %1$d장</item>
+    </plurals>
+    <string name="merge_go">한 장으로 합치기</string>
+    <string name="merge_limit">합치기는 한 번에 %1$d장까지</string>
+    <string name="merge_title">사진 합치기</string>
+    <string name="merge_kind">방식</string>
+    <string name="merge_hdr">HDR</string>
+    <string name="merge_panorama">파노라마</string>
+    <string name="merge_round">둥글게</string>
+    <string name="merge_cylinder">원통</string>
+    <string name="merge_flat">평평하게</string>
+    <string name="merge_clean">움직인 것</string>
+    <string name="merge_clean_none">그대로</string>
+    <string name="merge_clean_little">약하게</string>
+    <string name="merge_clean_usual">보통</string>
+    <string name="merge_clean_much">강하게</string>
+    <string name="merge_align">자동 맞추기</string>
+    <string name="merge_shape">모양</string>
+    <string name="merge_crop">빈 가장자리 자르기</string>
+    <string name="merge_edit">편집하기</string>
+    <string name="merge_note">합친 사진은 RAW처럼 고칠 수 있는 DNG로 갤러리에 저장되고, 원본은 그대로 남아요.</string>
+    <string name="merge_working">합치는 중 %1$d%%</string>
+    <string name="merge_picture">합친 모습</string>
+    <string name="merge_no_match">서로 이어지는 곳을 찾지 못했어요. 같은 자리에서 조금씩 겹치게 찍은 사진을 골라 주세요.</string>
+    <string name="merge_left_out">%1$d장 가운데 %2$d장을 썼어요. 나머지는 이어지지 않아요.</string>
+    <string name="merge_rows">%1$d장씩 밝기가 달라서, HDR로 합친 다음 이어 붙여요.</string>
+    <string name="merge_hdr_note">어두운 사진과 밝은 사진에서 잘 나온 곳만 모아요. 움직인 것은 한 장에서만 가져와요.</string>
+    <string name="merge_panorama_note">한자리에서 돌려 가며 찍고, 옆 사진과 3분의 1쯤 겹치면 잘 이어져요.</string>
 </resources>

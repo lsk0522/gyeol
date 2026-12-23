@@ -78,6 +78,7 @@ fun GyeolRoot(
     var edited by rememberSaveable(stateSaver = Edited.Saver) { mutableStateOf<Edited?>(null) }
     var corrected by rememberSaveable(stateSaver = Corrected.Saver) { mutableStateOf<Corrected?>(null) }
     var batch by rememberSaveable(stateSaver = Batch.Saver) { mutableStateOf<Batch?>(null) }
+    var merged by rememberSaveable(stateSaver = Merged.Saver) { mutableStateOf<Merged?>(null) }
     val selection = rememberGallerySelection()
     val showsSaving by tools.saver.isShown.collectAsState()
     val saved = rememberSaveableStateHolder()
@@ -94,7 +95,7 @@ fun GyeolRoot(
             !settings.welcomed -> Top.Welcome
             showsSaving -> Top.Saving
             else -> edited?.let(Top::Editor) ?: corrected?.let(Top::Auto) ?: batch?.let(Top::Many)
-                ?: viewed?.let(Top::Viewer) ?: Top.Tabs
+                ?: merged?.let(Top::Merge) ?: viewed?.let(Top::Viewer) ?: Top.Tabs
         }
         AnimatedContent(
             top,
@@ -130,6 +131,13 @@ fun GyeolRoot(
                     },
                     update,
                 )
+                is Top.Merge -> tools.editor.merger?.let { merger ->
+                    MergeScreen(shown.merged, merger, { merged = null }) { made ->
+                        merged = null
+                        selection.end()
+                        edited = Edited(made, System.currentTimeMillis())
+                    }
+                }
                 Top.Saving -> BatchSavingScreen(tools.saver)
                 is Top.Editor -> EditorPages(
                     shown.edited, tools.editor, settings.saveOptions, settings.tools,
@@ -151,7 +159,7 @@ fun GyeolRoot(
                 Top.Tabs -> saved.SaveableStateProvider("tabs") {
                     Tabs(
                         settings, library, tools.editor, selection,
-                        { viewed = it }, { edited = it }, { corrected = it }, { batch = it }, update,
+                        { viewed = it }, { edited = it }, { corrected = it }, { batch = it }, { merged = it }, update,
                     )
                 }
             }
@@ -170,6 +178,7 @@ private sealed interface Top {
     data class Editor(val edited: Edited) : Top
     data class Auto(val corrected: Corrected) : Top
     data class Many(val batch: Batch) : Top
+    data class Merge(val merged: Merged) : Top
     data object Saving : Top
 }
 
@@ -183,6 +192,7 @@ private fun Tabs(
     onEdit: (Edited) -> Unit,
     onCorrect: (Corrected) -> Unit,
     onCorrectMany: (Batch) -> Unit,
+    onMerge: (Merged) -> Unit,
     update: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     val bar = settings.bottomBar
@@ -207,7 +217,9 @@ private fun Tabs(
             AnimatedContent(Place(current, page), transitionSpec = { pageChange() }, label = "page") { place ->
                 saved.SaveableStateProvider("$place") {
                     when (place.destination) {
-                        Destination.PHOTO -> GalleryScreen(MediaKind.PHOTO, library, onView, selection) { photos ->
+                        Destination.PHOTO -> GalleryScreen(
+                            MediaKind.PHOTO, library, onView, selection, { photos -> onMerge(Merged(photos.map { it.uri })) },
+                        ) { photos ->
                             if (photos.size == 1) onCorrect(Corrected(photos[0].uri, photos[0].takenAt))
                             else onCorrectMany(Batch(photos.map { it.uri }, hasPlaces = true))
                         }

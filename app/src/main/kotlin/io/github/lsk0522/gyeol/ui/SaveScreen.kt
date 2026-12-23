@@ -9,6 +9,7 @@ import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -244,8 +245,9 @@ private fun Result(session: EditorSession, options: SaveOptions) {
     }
 }
 
+/** One of a few words, next to what they are about or below it. */
 @Composable
-private fun <T> Choice(
+internal fun <T> Choice(
     title: Int, options: List<T>, selected: T, name: @Composable (T) -> String, enabled: Boolean, onSelect: (T) -> Unit,
 ) {
     val segments = @Composable { Segments(options, selected, name) { if (enabled && it != selected) onSelect(it) } }
@@ -273,14 +275,14 @@ internal fun Message(text: String, isGood: Boolean = false) {
 }
 
 @Composable
-internal fun Progress(part: Float) {
+internal fun Progress(part: Float, @StringRes words: Int = R.string.save_working) {
     val colors = LocalColors.current
     Column(
         Modifier.fillMaxWidth().heightIn(min = 50.dp).semantics { progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f) },
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(stringResource(R.string.save_working, (part * 100).roundToInt()), weight = FontWeight.SemiBold)
+        Text(stringResource(words, (part * 100).roundToInt()), weight = FontWeight.SemiBold)
         Spacer(
             Modifier.fillMaxWidth().height(4.dp).drawBehind {
                 val round = CornerRadius(size.height / 2)

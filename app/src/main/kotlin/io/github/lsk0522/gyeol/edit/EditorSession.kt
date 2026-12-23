@@ -49,6 +49,7 @@ class EditorTools(
     val colorFiles: ColorFileStore,
     val preparer: Preparer = Preparer(null, null),
     val lenses: Lenses? = null,
+    val merger: PhotoMerger? = null,
 ) {
     /** Edits that were copied to be used on another photo. */
     var copied by mutableStateOf<Edits?>(null)

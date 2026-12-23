@@ -18,6 +18,7 @@ import io.github.lsk0522.gyeol.edit.EditorTools
 import io.github.lsk0522.gyeol.edit.HistoryStore
 import io.github.lsk0522.gyeol.edit.Lenses
 import io.github.lsk0522.gyeol.edit.PhotoEngine
+import io.github.lsk0522.gyeol.edit.PhotoMerger
 import io.github.lsk0522.gyeol.edit.PhotoSaver
 import io.github.lsk0522.gyeol.edit.Preparer
 import io.github.lsk0522.gyeol.edit.PresetStore
@@ -55,6 +56,7 @@ class GyeolApp : Application() {
         EditorTools(
             contentResolver, resources, drafts, photoEngine, photoSaver,
             HistoryStore(File(filesDir, "history"), scope), presets, colorFiles, preparer, Lenses(assets),
+            PhotoMerger(this, photoSaver),
         )
     }
     val batchSaver by lazy {

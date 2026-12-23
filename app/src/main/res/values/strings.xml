@@ -830,4 +830,34 @@
     <string name="watermark_place">Place</string>
     <string name="watermark_size">Size</string>
     <string name="watermark_strength">Strength</string>
+    <plurals name="merge_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <string name="merge_go">Merge into one</string>
+    <string name="merge_limit">Merging takes up to %1$d photos</string>
+    <string name="merge_title">Merge photos</string>
+    <string name="merge_kind">Kind</string>
+    <string name="merge_hdr">HDR</string>
+    <string name="merge_panorama">Panorama</string>
+    <string name="merge_round">Sphere</string>
+    <string name="merge_cylinder">Cylinder</string>
+    <string name="merge_flat">Flat</string>
+    <string name="merge_clean">Movement</string>
+    <string name="merge_clean_none">Leave</string>
+    <string name="merge_clean_little">Low</string>
+    <string name="merge_clean_usual">Medium</string>
+    <string name="merge_clean_much">High</string>
+    <string name="merge_align">Align</string>
+    <string name="merge_shape">Shape</string>
+    <string name="merge_crop">Crop the empty rim</string>
+    <string name="merge_edit">Edit</string>
+    <string name="merge_note">The result is saved as a DNG that can be edited like a raw photo. The originals stay.</string>
+    <string name="merge_working">Merging %1$d%%</string>
+    <string name="merge_picture">The merged photo</string>
+    <string name="merge_no_match">The photos do not fit together. Pick photos taken from one spot that overlap.</string>
+    <string name="merge_left_out">%2$d of %1$d photos fit together.</string>
+    <string name="merge_rows">Every %1$d photos differ in brightness, so they become HDR before they are joined.</string>
+    <string name="merge_hdr_note">Takes the best of dark and bright photos. What moved comes from one of them.</string>
+    <string name="merge_panorama_note">Works best when turned on the spot, with a third of each photo overlapping the next.</string>
 </resources>

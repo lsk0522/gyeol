@@ -22,8 +22,12 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-/** Makes edited copies of photos without a screen, one at a time. */
-class PhotoEngine(private val resources: Resources) {
+/**
+ * Makes edited copies of photos without a screen, one at a time.
+ *
+ * @param maxPart the largest piece that is drawn in one go, in pixels each way
+ */
+class PhotoEngine(private val resources: Resources, private val maxPart: Int = 2048) {
     // OpenGL is tied to a thread, so all of its work stays on this one.
     private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "photo engine") }.asCoroutineDispatcher()
     private var renderer: PhotoRenderer? = null
@@ -59,7 +63,7 @@ class PhotoEngine(private val resources: Resources) {
                 val placement = edits.crop.placement(photo.width, photo.height)
                 val result = emptyLike(photo.bitmap, width, height)
                 val canvas = Canvas(result)
-                val parts = partsOf(width, height, edge = minOf(MAX_PART, renderer.largestTexture / 2))
+                val parts = partsOf(width, height, edge = minOf(maxPart, renderer.largestTexture / 2))
                 parts.forEachIndexed { index, part ->
                     ensureActive()
                     drawPart(renderer, photo.bitmap, edits, placement, part, width, height, scale, canvas)
@@ -135,8 +139,6 @@ class PhotoEngine(private val resources: Resources) {
     private companion object {
         /** Every chip with OpenGL ES 3 can do at least this. */
         const val SMALLEST_LIMIT = 2048
-
-        const val MAX_PART = 2048
 
         /** As far as four rounds of noise reduction and the widest sharpening can see. */
         const val RIM = 40

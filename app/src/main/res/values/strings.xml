@@ -666,7 +666,7 @@
     <string name="mask_everyone">Everyone</string>
     <string name="mask_person_number">Person %1$d</string>
     <string name="mask_choose_people">Pick people</string>
-    <string name="mask_choose_landscape">Pick from the landscape</string>
+    <string name="mask_choose_landscape">Pick landscape</string>
     <string name="mask_choose">Pick</string>
     <string name="mask_body_parts">Parts to pick</string>
     <string name="mask_whole_person">Whole person</string>

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -353,11 +354,11 @@ private fun PartPanel(session: EditorSession, state: EditorState, part: MaskPart
     val shape = part.shape
     val mask = places.maskIn(session.edits)
     BarTextScale {
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = SideSpace, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f)) {
                 PartKey(part, true, isFirst = places.draft == null && places.part == 0) { places.open(null) }
             }
             if (places.draft == null && mask != null && mask.parts.size > 1) {

@@ -54,8 +54,20 @@ private val GlowStyle.selectedIcon: Int
 @Composable
 internal fun <T> IconSegments(
     options: List<T>, selected: T, name: @Composable (T) -> String, icon: T.(Boolean) -> Int, onSelect: (T) -> Unit,
-) = BarTextScale {
-    Row(Modifier.fillMaxWidth().padding(bottom = 2.dp).selectableGroup()) {
+) {
+    val columns = if (hasLargeText() && options.size > 5) options.size / 2 else options.size
+    BarTextScale {
+        Column(Modifier.fillMaxWidth().padding(bottom = 2.dp).selectableGroup()) {
+            options.chunked(columns).forEach { row -> IconSegmentRow(row, selected, name, icon, onSelect) }
+        }
+    }
+}
+
+@Composable
+private fun <T> IconSegmentRow(
+    options: List<T>, selected: T, name: @Composable (T) -> String, icon: T.(Boolean) -> Int, onSelect: (T) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth()) {
         options.forEach { option ->
             val on = option == selected
             val touch = rememberTouch()

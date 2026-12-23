@@ -3,16 +3,19 @@ package io.github.lsk0522.gyeol
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import io.github.lsk0522.gyeol.core.edit.Adjustment
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -122,6 +125,119 @@ class EditorScreenshotTest(name: String, qualifiers: String, fontScale: Float) :
         rule.onNode(hasText(string(R.string.help_dehaze))).assertIsDisplayed()
         shoot("editor_explain")
     }
+
+    @Test
+    fun maskScreens() {
+        openEditor()
+        tap(R.string.group_mask)
+        shoot("mask_new")
+        tap(R.string.mask_sky)
+        awaitPhotos()
+        shoot("mask_area")
+        tap(R.string.mask_subtract)
+        shoot("mask_subtract")
+        tap(R.string.mask_brush)
+        shoot("mask_brush")
+        photo().performTouchInput { swipe(percentOffset(0.3f, 0.5f), percentOffset(0.6f, 0.45f)) }
+        shoot("mask_painted")
+        tap(R.string.mask_part_done)
+        awaitPhotos()
+        shoot("mask_parts")
+        tab(R.string.group_light)
+        slide(R.string.adjust_exposure, -60f)
+        shoot("mask_light")
+        for ((name, panel) in listOf(
+            "color" to R.string.group_color, "effect" to R.string.group_effect, "detail" to R.string.group_detail,
+        )) {
+            tab(panel)
+            shoot("mask_$name")
+        }
+        tab(R.string.panel_area)
+        tap(R.string.mask_new)
+        tap(R.string.mask_radial)
+        shoot("mask_radial")
+        photo().performTouchInput { swipe(center, percentOffset(0.35f, 0.45f)) }
+        tap(R.string.mask_part_done)
+        tap(R.string.mask_new)
+        tap(R.string.mask_colors)
+        photo().performTouchInput { click(percentOffset(0.5f, 0.42f)) }
+        shoot("mask_colors")
+        tap(R.string.mask_part_done)
+        tap(R.string.mask_new)
+        tap(R.string.mask_linear)
+        shoot("mask_linear")
+        tap(R.string.mask_part_done)
+        tap(R.string.mask_new)
+        tap(R.string.mask_person)
+        awaitPhotos()
+        tap(R.string.mask_person_number, 2)
+        tap(R.string.mask_face)
+        awaitPhotos()
+        shoot("mask_people")
+        tap(R.string.mask_choose)
+        awaitPhotos()
+        tap(R.string.mask_more)
+        shoot("mask_more")
+        tap(R.string.edit_rename)
+        shoot("mask_rename")
+        tap(R.string.edit_cancel)
+        tap(R.string.mask_new)
+        tap(R.string.mask_landscape)
+        awaitPhotos()
+        shoot("mask_landscape")
+        tap(R.string.mask_water)
+        awaitPhotos()
+        rule.onNode(hasContentDescription(string(R.string.edit_history))).performClick()
+        awaitPhotos()
+        shoot("mask_history")
+    }
+
+    @Test
+    fun eraseScreens() {
+        openEditor()
+        tap(R.string.group_erase)
+        photo().performTouchInput { swipe(percentOffset(0.3f, 0.5f), percentOffset(0.6f, 0.45f)) }
+        shoot("erase_object")
+        tab(R.string.erase_go)
+        awaitPhotos()
+        shoot("erase_done")
+        tap(R.string.panel_heal)
+        photo().performTouchInput { click(percentOffset(0.4f, 0.5f)) }
+        awaitPhotos()
+        shoot("erase_heal")
+        tap(R.string.panel_blemish)
+        slide(R.string.blemish_amount, 40f)
+        awaitPhotos()
+        shoot("erase_blemish")
+        tap(R.string.panel_red_eye)
+        tap(R.string.red_eye_find)
+        awaitPhotos()
+        shoot("erase_red_eye")
+        tap(R.string.group_effect)
+        tap(R.string.panel_lens_blur)
+        slide(R.string.blur_amount, 50f)
+        awaitPhotos()
+        shoot("editor_blur")
+    }
+
+    @Test
+    fun theAiIsAskedFor() {
+        settings = settings.copy(auto = settings.auto.copy(usesAi = false))
+        openEditor()
+        tap(R.string.group_mask)
+        tap(R.string.mask_sky)
+        shoot("mask_ask")
+        assertFalse(settings.auto.usesAi)
+        tap(R.string.ai_ask_yes)
+        awaitPhotos()
+        assertTrue(settings.auto.usesAi)
+        rule.onNode(hasText(string(R.string.mask_add))).assertIsDisplayed()
+    }
+
+    /** The same words are at the bottom, for the whole photo. */
+    private fun tab(name: Int) = rule.onAllNodes(hasText(string(name)) and hasClickAction()).onFirst().performClick()
+
+    private fun photo() = rule.onNode(hasContentDescription(string(R.string.edit_photo)))
 
     @Test
     fun expertScreens() {

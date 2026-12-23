@@ -108,6 +108,16 @@ class Phone:
             adb("input", "swipe", str(width // 2), str(height * 7 // 10), str(width // 2), str(height * 4 // 10), "300")
         self.find(pattern, 5)
 
+    def scroll_across(self, pattern, row):
+        """Moves the row that [row] is in to the left until something shows up."""
+        _, top, _, bottom = self.find(row)
+        for _ in range(4):
+            if self.has(pattern):
+                return
+            width, middle = self.screen[0], str((top + bottom) // 2)
+            adb("input", "swipe", str(width * 8 // 10), middle, str(width * 2 // 10), middle, "300")
+        self.find(pattern, 5)
+
     def told(self, name):
         """What a list says about an edit, such as "Exposure +0.35"."""
         return next((text for text, _ in self.nodes() if re.match(name, text)), None)
@@ -292,6 +302,40 @@ def speak(language):
     adb("input", "keyevent", "82")
 
 
+def change_places(phone, words):
+    """Makes the sky brighter with a mask, erases something, and blurs the background."""
+    def drag(*places):
+        left, top, right, bottom = phone.find(words["edit_photo"])
+        at = [str(int(a + (b - a) * place)) for place, a, b in zip(places, (left, top) * 2, (right, bottom) * 2)]
+        adb("input", "swipe", *at, "500")
+
+    phone.tap(words["group_mask"], last=True)
+    phone.tap(words["mask_sky"])
+    phone.find(words["mask_add"], seconds=120)
+    time.sleep(3)
+    phone.shoot("mask_sky")
+    before = light(preview())
+    phone.tap(words["group_light"])
+    phone.slide(words["adjust_exposure"], 0.7)
+    time.sleep(3)
+    phone.shoot("mask_brighter")
+    print(f"{phone.name}: the sky went from {before:.0f} to {light(preview()):.0f}")
+
+    phone.tap(words["group_erase"], last=True)
+    drag(0.4, 0.6, 0.6, 0.6)
+    phone.shoot("erase_painted")
+    phone.tap(words["erase_go"])
+    phone.find(words["erase_place"], seconds=120)
+    phone.shoot("erased")
+
+    phone.tap(words["group_effect"], last=True)
+    phone.scroll_across(words["panel_lens_blur"], row=words["panel_texture"])
+    phone.tap(words["panel_lens_blur"])
+    phone.slide(words["blur_amount"], 0.6)
+    time.sleep(3)
+    phone.shoot("blurred")
+
+
 def journey(language, folder, dark):
     """From the first start through automatic correction and the editor to saved photos, and back to them."""
     phone, words = Phone(f"{language}_{'dark' if dark else 'light'}"), Words(folder)
@@ -351,6 +395,9 @@ def journey(language, folder, dark):
     phone.tap(words["find_apply"])
     phone.find(words["panel_texture"])
     phone.shoot("dehazed")
+    phone.tap(words["group_light"], last=True)
+
+    change_places(phone, words)
     phone.tap(words["group_light"], last=True)
 
     phone.slide(words["adjust_exposure"], 0.2)

@@ -2,3 +2,4 @@
 *.bat text eol=crlf
 *.otf binary
 *.jar binary
+*.webp binary

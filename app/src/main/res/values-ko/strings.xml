@@ -17,9 +17,6 @@
     <string name="placeholder_recent">최근에 보정한 작업이 여기에 모일 거예요.</string>
     <string name="menu_search">기능 이름으로 찾기</string>
     <string name="menu_no_results">그런 이름의 기능은 없어요</string>
-    <string name="menu_shortcuts">바로 가기</string>
-    <string name="menu_photo_tools">사진 도구</string>
-    <string name="menu_video_tools">영상 도구</string>
     <string name="tool_crop">자르기</string>
     <string name="tool_erase">지우개</string>
     <string name="tool_portrait">인물</string>
@@ -28,7 +25,6 @@
     <string name="tool_trim">길이 자르기</string>
     <string name="tool_speed">속도</string>
     <string name="tool_stabilize">흔들림 보정</string>
-    <string name="settings_auto">자동 보정</string>
     <string name="settings_auto_apply">자동으로 적용</string>
     <string name="settings_auto_apply_detail">3가지 중에서 고르지 않고 바로 보정해요</string>
     <string name="settings_auto_option">자동 적용에 쓸 보정</string>
@@ -36,13 +32,11 @@
     <string name="settings_bar">하단 바 편집</string>
     <string name="settings_bar_detail">순서와 들어갈 탭을 바꿔요</string>
     <string name="settings_theme">화면 모드</string>
-    <string name="settings_theme_detail">라이트, 다크</string>
     <string name="settings_scene">장면색</string>
     <string name="settings_scene_detail">장면마다 쓰는 색을 골라요</string>
     <string name="settings_touch">터치</string>
     <string name="settings_vibration">버튼 진동</string>
     <string name="settings_vibration_detail">누를 때 살짝 떨려요</string>
-    <string name="settings_library">사진첩과 저장</string>
     <string name="settings_sync">사진첩 실시간 연동</string>
     <string name="settings_sync_detail">새 사진과 영상을 바로 가져와요</string>
     <string name="settings_keep_original">원본 남기기</string>
@@ -59,7 +53,7 @@
     <string name="bar_add_tab">%1$s 넣기</string>
     <string name="bar_full">자리가 다 찼어요. 하나를 먼저 빼 주세요.</string>
     <string name="bar_minimum">탭은 %1$d개 이상 있어야 해요.</string>
-    <string name="bar_preview">바뀐 하단 바 미리 보기</string>
+    <string name="bar_preview">바꾼 내용은 아래 하단 바에 바로 보여요</string>
     <string name="bar_remove_tab">%1$s 빼기</string>
     <string name="bar_reorder_tab">%1$s 순서 바꾸기</string>
     <string name="bar_move_up">위로 옮기기</string>
@@ -90,4 +84,22 @@
     <string name="scene_readable">글자가 잘 보이는 색이에요</string>
     <string name="scene_adjusted">글자가 잘 보이게 조금 어둡게 보여 드려요</string>
     <string name="scene_preview">미리 보기</string>
+    <string name="menu_auto_detail">사진을 고르면 세 가지로 보정해요</string>
+    <string name="menu_soon">준비 중인 도구</string>
+    <string name="settings_icon">앱 아이콘</string>
+    <string name="settings_icon_detail">홈 화면에 보이는 그림을 골라요</string>
+    <string name="icon_silk">비단 물결</string>
+    <string name="icon_ring">감은 G</string>
+    <string name="icon_woven">비단 결</string>
+    <string name="icon_folded">접은 결</string>
+    <string name="icon_light_version">%1$s 라이트용</string>
+    <string name="icon_dark_version">%1$s 다크용</string>
+    <string name="icon_now_light">지금 라이트 모드라 라이트용으로 보여요</string>
+    <string name="icon_now_dark">지금 다크 모드라 다크용으로 보여요</string>
+    <string name="icon_always_light">항상 라이트용으로 보여요</string>
+    <string name="icon_always_dark">항상 다크용으로 보여요</string>
+    <string name="icon_follow">화면 모드에 맞춰 바꾸기</string>
+    <string name="icon_follow_detail">끄면 라이트용이나 다크용 하나로 고정해요</string>
+    <string name="icon_apply">이 아이콘으로 바꾸기</string>
+    <string name="icon_when">앱에서 나가면 홈 화면 아이콘이 바뀌어요</string>
 </resources>

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
@@ -53,6 +54,11 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
         tap(R.string.tab_settings)
         tap(R.string.settings_scene)
         shoot("settings_scene")
+        tap(R.string.tab_settings)
+        tap(R.string.settings_icon)
+        shoot("settings_icon")
+        tap(R.string.icon_follow)
+        shoot("settings_icon_fixed")
     }
 
     @Composable
@@ -65,7 +71,7 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
     private fun tap(id: Int) {
         val text = ApplicationProvider.getApplicationContext<GyeolApp>()
             .createConfigurationContext(RuntimeEnvironment.getApplication().resources.configuration).getString(id)
-        val node = rule.onAllNodes(hasText(text) and hasClickAction()).onLast()
+        val node = rule.onAllNodes(hasText(text) and (hasClickAction() or isToggleable())).onLast()
         runCatching { node.performScrollTo() } // Tabs in the bar have nothing to scroll.
         node.performClick()
     }

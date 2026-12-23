@@ -20,14 +20,13 @@ import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.Accent
 import io.github.lsk0522.gyeol.core.Rgb
 
-/** The black and white base of the app. Colour only comes from scenes. */
+/** The black and white base of the app. Colour only comes from photos and scenes. */
 @Immutable
 data class GyeolColors(
     val isDark: Boolean,
     val background: Color,
     val surface: Color,
     val surfaceEdge: Color,
-    val bar: Color,
     val line: Color,
     val ink: Color,
     val inkEdge: Color,
@@ -37,28 +36,26 @@ data class GyeolColors(
 
 val LightColors = GyeolColors(
     isDark = false,
-    background = Color(0xFFF1F2F4),
-    surface = Color.White,
-    surfaceEdge = Color(0xFFC6CBD1),
-    bar = Color.White,
-    line = Color(0xFFDADEE2),
+    background = Color.White,
+    surface = Color(0xFFF3F3F1),
+    surfaceEdge = Color(0xFFBFC2C4),
+    line = Color(0xFFE7E7E4),
     ink = Color(0xFF121417),
-    inkEdge = Color.Black,
+    inkEdge = Color(0xFF5F656D),
     onInk = Color.White,
-    muted = Color(0xFF4B525A),
+    muted = Color(0xFF5B6066),
 )
 
 val DarkColors = GyeolColors(
     isDark = true,
-    background = Color(0xFF1C1D1F),
-    surface = Color(0xFF34373B),
-    surfaceEdge = Color(0xFF0C0D0E),
-    bar = Color(0xFF2A2C2F),
-    line = Color(0xFF484C51),
-    ink = Color.White,
-    inkEdge = Color(0xFF8F969E),
+    background = Color(0xFF101113),
+    surface = Color(0xFF1E2023),
+    surfaceEdge = Color(0xFF4A4E54),
+    line = Color(0xFF2A2C30),
+    ink = Color(0xFFF6F6F4),
+    inkEdge = Color(0xFF8D9299),
     onInk = Color(0xFF121417),
-    muted = Color(0xFFBDC3CA),
+    muted = Color(0xFFA9ADB3),
 )
 
 val LocalColors = staticCompositionLocalOf { LightColors }
@@ -71,7 +68,7 @@ val Pretendard = FontFamily(
 
 fun Rgb.toColor(): Color = Color(red, green, blue)
 
-/** The fill, bottom edge and content colour of something that looks pressable. */
+/** The fill, bottom edge and content colour of a button. Flat ones only show the edge colour while pressed. */
 @Immutable
 data class Tone(val fill: Color, val edge: Color, val content: Color)
 

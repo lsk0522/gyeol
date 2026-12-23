@@ -6,4 +6,5 @@ data class AppSettings(
     val sceneColors: SceneColors = SceneColors(),
     /** Whether buttons vibrate. The phone's own touch vibration setting still comes first. */
     val touchVibration: Boolean = true,
+    val icon: IconChoice = IconChoice(),
 )

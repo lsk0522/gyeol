@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 class SavingService : Service() {
     private val scope = MainScope()
     private var isWatching = false
+    private var lastStart = 0
     private val saver get() = (application as GyeolApp).batchSaver
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -39,12 +40,8 @@ class SavingService : Service() {
                 .setName(getString(R.string.batch_channel))
                 .build(),
         )
-        val type = when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            else -> 0
-        }
-        ServiceCompat.startForeground(this, NOTIFICATION, notification(saver.progress.value), type)
+        show(notification(saver.progress.value))
+        lastStart = startId
         if (!isWatching) {
             isWatching = true
             scope.launch { watch() }
@@ -64,7 +61,19 @@ class SavingService : Service() {
         if (end != null && !end.wasStopped && !(application as GyeolApp).isOnScreen) {
             manager?.notify(NOTIFICATION, notification(end))
         }
-        stopSelf()
+        isWatching = false
+        // Does nothing when more photos came in the meantime. Those are then watched from the start.
+        stopSelf(lastStart)
+    }
+
+    /** Which kind of work this is has to match the manifest. */
+    private fun show(notification: Notification) = when {
+        // ServiceCompat does not know this kind yet and would leave it out, which Android does not accept.
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM ->
+            startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+            startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        else -> startForeground(NOTIFICATION, notification)
     }
 
     private fun notification(progress: BatchProgress?): Notification {

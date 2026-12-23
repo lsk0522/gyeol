@@ -1,6 +1,7 @@
 package io.github.lsk0522.gyeol.edit
 
 import android.Manifest.permission.ACCESS_MEDIA_LOCATION
+import android.Manifest.permission.READ_EXTERNAL_STORAGE
 import android.Manifest.permission.WRITE_EXTERNAL_STORAGE
 import android.content.ContentResolver
 import android.content.ContentValues
@@ -58,7 +59,7 @@ class PhotoSaver(private val context: Context, private val engine: PhotoEngine) 
     /**
      * Saves an edited copy to the Gyeol album and returns where it is.
      *
-     * Before Android 10 this needs [permissionToSave]. Canceling leaves nothing behind.
+     * Before Android 10 this needs [permissionsToSave]. Canceling leaves nothing behind.
      *
      * @throws SaveException when it did not work
      */
@@ -241,9 +242,10 @@ class PhotoSaver(private val context: Context, private val engine: PhotoEngine) 
         private const val OPENED = 0.2f
         private const val DEVELOPED = 0.8f
 
-        /** What has to be asked for before [save], or null. */
-        fun permissionToSave(context: Context): String? =
-            WRITE_EXTERNAL_STORAGE.takeIf { Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && !context.isAllowed(it) }
+        /** What has to be asked for before [save]. Android 8 and 9 let only those write who may also read. */
+        fun permissionsToSave(context: Context): List<String> =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) emptyList()
+            else listOf(READ_EXTERNAL_STORAGE, WRITE_EXTERNAL_STORAGE).filterNot(context::isAllowed)
 
         /** What has to be asked for before the place of a photo can be read, or null. */
         fun permissionForLocation(context: Context): String? {

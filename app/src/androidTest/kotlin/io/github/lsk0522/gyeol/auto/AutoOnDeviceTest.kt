@@ -42,13 +42,18 @@ class AutoOnDeviceTest {
 
     @Before
     fun allow() {
-        listOf("WRITE_EXTERNAL_STORAGE", "POST_NOTIFICATIONS").forEach {
+        listOf("READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "POST_NOTIFICATIONS").forEach {
             shell("pm grant ${app.packageName} android.permission.$it") // Each exists only on some versions.
         }
     }
 
     @After
-    fun cleanUp() = files.forEach { it.delete() }
+    fun cleanUp() {
+        files.forEach { it.delete() }
+        // Otherwise the next test would find its screen covered.
+        app.batchSaver.stop()
+        app.batchSaver.hide()
+    }
 
     /** The numbers come from the same models run on a computer. */
     @Test
@@ -66,11 +71,11 @@ class AutoOnDeviceTest {
 
     @Test
     fun aDarkPhotoIsBrightenedSavedAndTakenBack() = runBlocking(Dispatchers.Main) {
-        val photo = file(scenery(0.3f), scale = 8)
+        val photo = file(scenery(0.5f), scale = 8)
         val session = AutoSession(app.autoTools, photo, AutoSettings(), AutoMemory())
         await { session.plan != null && session.comparison?.let { it.before !== it.after } == true }
         val plan = session.plan!!
-        assertTrue("${plan.reading.findings}", plan.reading.has(Problem.DARK) || plan.reading.has(Problem.LOW_LIGHT))
+        assertTrue("$plan", plan.reading.has(Problem.DARK))
         assertTrue(plan.edits[Adjustment.EXPOSURE] > 0)
         val comparison = session.comparison!!
         assertTrue(brightness(comparison.after) > brightness(comparison.before) * 1.3f)

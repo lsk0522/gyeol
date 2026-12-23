@@ -29,12 +29,11 @@ fun rememberSaveRequest(keepsLocation: Boolean, notifies: Boolean = false, save:
     var isDenied by rememberSaveable { mutableStateOf(false) }
     // Only saving to the gallery itself has to be allowed. A photo without its place is still worth saving.
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        isDenied = PhotoSaver.permissionToSave(context) != null
+        isDenied = PhotoSaver.permissionsToSave(context).isNotEmpty()
         if (!isDenied) save()
     }
     return SaveRequest(isDenied) {
-        val missing = listOfNotNull(
-            PhotoSaver.permissionToSave(context),
+        val missing = PhotoSaver.permissionsToSave(context) + listOfNotNull(
             PhotoSaver.permissionForLocation(context).takeIf { keepsLocation },
             NOTIFICATIONS.takeIf {
                 notifies && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

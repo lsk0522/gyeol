@@ -86,7 +86,7 @@ fun SaveScreen(
     }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         answers++
-        needsPermission = PhotoSaver.permissionToSave(context) != null
+        needsPermission = PhotoSaver.permissionsToSave(context).isNotEmpty()
         // Without the place the photo is still worth saving.
         if (!needsPermission) session.save(options)
     }
@@ -96,8 +96,7 @@ fun SaveScreen(
         onOptions(changed)
     }
     fun save() {
-        val missing = listOfNotNull(
-            PhotoSaver.permissionToSave(context),
+        val missing = PhotoSaver.permissionsToSave(context) + listOfNotNull(
             PhotoSaver.permissionForLocation(context).takeIf { options.keepLocation && session.asksForLocation(context) },
         )
         if (missing.isEmpty()) session.save(options) else permissions.launch(missing.toTypedArray())

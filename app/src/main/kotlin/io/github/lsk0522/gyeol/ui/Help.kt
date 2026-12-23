@@ -6,6 +6,10 @@ import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.GradedZone
 import io.github.lsk0522.gyeol.core.edit.HueBand
 
+/** Whether the AI has to look at the photo for it. */
+internal val Adjustment.needsAi: Boolean
+    get() = this in Adjustment.LENS_BLUR..Adjustment.LENS_BLUR_LIGHTS || this == Adjustment.BLEMISHES || this == Adjustment.SKIN_SMOOTH
+
 /** What the value does, in words for someone who has never edited a photo. */
 @get:StringRes
 internal val Adjustment.help: Int

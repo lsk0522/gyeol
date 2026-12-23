@@ -17,9 +17,11 @@ import org.tensorflow.lite.Interpreter
 /**
  * The image models that come with the app. All of them run on the phone.
  *
- * They need a lot of memory while they work, so only one works at a time, and only the last few stay open.
+ * They need up to 250 MB while they are open, so only one works at a time, and only the last few stay open.
+ *
+ * @param mostOpen how many may be open together
  */
-class Models(private val assets: AssetManager) {
+class Models(private val assets: AssetManager, private val mostOpen: Int = 3) {
     private val oneAtATime = Mutex()
     private val open = LinkedHashMap<String, Interpreter>(4, 0.75f, true)
     private val broken = HashSet<String>()
@@ -33,7 +35,10 @@ class Models(private val assets: AssetManager) {
         withContext(Dispatchers.Default) {
             if (file in broken) return@withContext null
             try {
-                val model = open.getOrPut(file) { Interpreter(read(file), Interpreter.Options().setNumThreads(threads)) }
+                val model = open.getOrPut(file) {
+                    closeAllBut(mostOpen - 1)
+                    Interpreter(read(file), Interpreter.Options().setNumThreads(threads))
+                }
                 work(model).also { if (!staysOpen) open.remove(file)?.close() }
             } catch (e: IOException) {
                 giveUp(file, e)
@@ -44,10 +49,15 @@ class Models(private val assets: AssetManager) {
             } catch (e: UnsatisfiedLinkError) {
                 // A phone with a processor the library was not built for.
                 giveUp(file, e)
-            } finally {
-                while (open.size > MOST_OPEN) open.remove(open.keys.first())?.close()
             }
         }
+    }
+
+    /** Gives their memory back while nobody looks. They are opened again when they are needed. */
+    suspend fun close() = oneAtATime.withLock { closeAllBut(0) }
+
+    private fun closeAllBut(count: Int) {
+        while (open.size > count) open.remove(open.keys.first())?.close()
     }
 
     private fun giveUp(file: String, reason: Throwable): Nothing? {
@@ -65,7 +75,6 @@ class Models(private val assets: AssetManager) {
     }
 
     private companion object {
-        const val MOST_OPEN = 3
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
     }
 }

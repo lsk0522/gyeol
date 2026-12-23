@@ -185,13 +185,13 @@ class EditorFlowTest {
     fun placesAreChangedAndErasedByTouch() {
         val photo = rule.onNode(hasContentDescription(text(R.string.edit_photo)))
         fun edits() = app.drafts.drafts.value?.firstOrNull()?.edits ?: Edits()
-        val before = screen("places_1_opened")
         tap(R.string.group_mask)
         tap(R.string.mask_radial)
         photo.performTouchInput { swipe(center, percentOffset(0.95f, 0.5f)) }
         screen("places_2_radial")
         // The same word is at the bottom, for the whole photo.
         tap(R.string.group_light)
+        val before = screen("places_1_opened")
         slide(R.string.adjust_exposure, -200f)
         rule.waitUntil(TIMEOUT) { edits().masks.singleOrNull()?.edits?.get(Adjustment.EXPOSURE) == -200 }
         val darker = screen("places_3_darker")

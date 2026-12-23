@@ -81,6 +81,11 @@ class Phone:
             time.sleep(0.5)
         self.shoot("missing")
         print(run("adb", "logcat", "-d", "-t", "200").stdout)
+        print(run("adb", "logcat", "-d", "-b", "crash").stdout[-6000:])
+        print("\n".join(line for line in run("adb", "logcat", "-d", "-b", "all").stdout.splitlines()
+                        if re.search(rf"lowmemorykiller|am_proc_died|am_kill|has died|Gyeol|OutOfMemory|Process: {APP}", line))[-6000:])
+        print("What the app noticed:")
+        print(run("adb", "logcat", "-d", "-s", "Gyeol:W").stdout[-6000:])
         sys.exit(f"{self.name}: {pattern!r} did not appear. On screen: {[name for name, _ in seen if name]}")
 
     def dismiss_system_dialog(self, seen):
@@ -134,6 +139,12 @@ class Phone:
         middle = str((top + bottom) // 2)
         adb("input", "swipe", str((left + right) // 2), middle, str(int(left + (right - left) * to)), middle, "600")
 
+    def hold(self, name):
+        """Keeps a finger on the name of a slider."""
+        left, top, right, bottom = self.find(name)
+        at = [str(int(left + (right - left) * 0.05)), str((top + bottom) // 2)]
+        adb("input", "swipe", *at, *at, "1200")
+
     def shoot(self, what):
         SHOTS.mkdir(parents=True, exist_ok=True)
         self.shots += 1
@@ -171,7 +182,7 @@ def make_photo():
     run("adb", "push", str(file), PHOTO)
     file.unlink()
     # Right after the start Android may not be listening yet.
-    end = time.time() + 120
+    end = time.time() + 240
     while Path(PHOTO).name not in adb("content", "query", "--uri", IMAGES, "--projection", "_data"):
         if time.time() > end:
             sys.exit("Android does not see the photo")
@@ -395,6 +406,14 @@ def journey(language, folder, dark):
     phone.tap(words["find_apply"])
     phone.find(words["panel_texture"])
     phone.shoot("dehazed")
+
+    # Its name explains it. The pictures only stay when the graphics chip made them look different.
+    phone.hold(words["adjust_dehaze"])
+    phone.find(words["help_dehaze"])
+    time.sleep(8)
+    phone.find(words["explain_examples"], seconds=5)
+    phone.shoot("explained")
+    phone.tap(words["edit_done"])
     phone.tap(words["group_light"], last=True)
 
     change_places(phone, words)
@@ -492,6 +511,7 @@ def main():
     new = sys.argv[1]
     old = sys.argv[2] if len(sys.argv) > 2 else None
     adb("settings", "put", "global", "heads_up_notifications_enabled", "0")
+    print("Memory for one app:", adb("getprop", "dalvik.vm.heapgrowthlimit").strip(), "usually,", adb("getprop", "dalvik.vm.heapsize").strip(), "at most")
     make_photo()
     if old:
         update(old, new)

@@ -37,6 +37,9 @@ class Thumbnails(private val context: Context) {
     /** The picture if it is already in memory, so a list can draw it without a blank frame. */
     fun cached(item: MediaItem, large: Boolean = false): Bitmap? = cache[item.key(large)]
 
+    /** Gives the memory back. What is on the screen stays there. */
+    fun forget() = cache.evictAll()
+
     /** Null when the file is damaged or has just been deleted. */
     suspend fun load(item: MediaItem, large: Boolean = false): Bitmap? = cached(item, large) ?: withContext(dispatcher) {
         val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

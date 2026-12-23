@@ -86,6 +86,17 @@ class RepairsTest {
         assertNull(sheet.hole(Repair.Erase(emptyList()), Cover(20, 20)))
     }
 
+    @Test
+    fun aNewThingInAFilledHoleIsNoticed() {
+        val around = Sheet(100, 100) { x, y -> grey(120 + (x * 7 + y * 13) % 9) }.picture
+        val hole = BooleanArray(10_000) { near(it % 100, it / 100, 50, 50, 25) }
+        assertNull(around.strangeIn(around, hole))
+        val withBall = Picture(100, 100, IntArray(10_000) { if (near(it % 100, it / 100, 60, 50, 6)) 0xFFD02020.toInt() else around.pixels[it] })
+        val strange = assertNotNull(around.strangeIn(withBall, hole))
+        assertTrue(strange[50 * 100 + 60] && strange[50 * 100 + 53] && !strange[50 * 100 + 30])
+        assertTrue(strange.indices.none { strange[it] && !hole[it] })
+    }
+
     private val face = Face(0.25f, 0.2f, 0.75f, 0.8f, 0.9f, FaceMarks(0.4f to 0.4f, 0.6f to 0.4f, 0.5f to 0.55f, 0.5f to 0.68f))
 
     /** Skin with one red eye, and a small brown spot on the cheek. */

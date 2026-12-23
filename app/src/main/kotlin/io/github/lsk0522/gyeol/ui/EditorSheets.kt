@@ -88,7 +88,7 @@ internal fun EditorSheets(session: EditorSession, state: EditorState) {
             SheetKind.MASK -> MaskPage(session, state, close)
             SheetKind.NAME_MASK -> NameMaskPage(session, state, close)
             SheetKind.ASK_AI -> AskAiPage(state, close)
-            SheetKind.EXPLAIN -> Adjustment.entries.getOrNull(state.target)?.let { ExplainPage(it, close) }
+            SheetKind.EXPLAIN -> Adjustment.entries.getOrNull(state.target)?.let { ExplainPage(it, session, close) }
         }
     }
 }

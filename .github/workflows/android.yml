@@ -119,8 +119,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: 7, api: 24, target: default }
-          - { name: 16, api: 36, target: google_apis }
+          # An old phone with a small screen and little memory, and a new one.
+          - { name: 7, api: 24, target: default, profile: Nexus S, ram: 1024M, heap: 128M }
+          - { name: 16, api: 36, target: google_apis, profile: pixel_7, ram: 4096M, heap: 512M }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -144,6 +145,9 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
+          profile: ${{ matrix.profile }}
+          ram-size: ${{ matrix.ram }}
+          heap-size: ${{ matrix.heap }}
           arch: x86_64
           disable-animations: true
           script: python3 -u .github/scripts/journey.py apk/app-release.apk $(ls old.apk 2>/dev/null)

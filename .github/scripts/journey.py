@@ -108,6 +108,10 @@ class Phone:
             adb("input", "swipe", str(width // 2), str(height * 7 // 10), str(width // 2), str(height * 4 // 10), "300")
         self.find(pattern, 5)
 
+    def told(self, name):
+        """What a list says about an edit, such as "Exposure +0.35"."""
+        return next((text for text, _ in self.nodes() if re.match(name, text)), None)
+
     @property
     def screen(self):
         return tuple(map(int, re.findall(r"(\d+)x(\d+)", adb("wm", "size"))[-1]))
@@ -156,7 +160,14 @@ def make_photo():
     adb("mkdir", "-p", "/sdcard/Pictures")
     run("adb", "push", str(file), PHOTO)
     file.unlink()
-    adb("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file://{PHOTO}")
+    # Right after the start Android may not be listening yet.
+    end = time.time() + 120
+    while Path(PHOTO).name not in adb("content", "query", "--uri", IMAGES, "--projection", "_data"):
+        if time.time() > end:
+            sys.exit("Android does not see the photo")
+        adb("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file://{PHOTO}")
+        adb("content", "call", "--uri", "content://media/", "--method", "scan_volume", "--arg", "external_primary")
+        time.sleep(3)
 
 
 def saved():
@@ -184,7 +195,7 @@ def picture(path):
 
 def light(image):
     small = image.resize((32, 24)).convert("L")
-    return sum(small.getdata()) / (32 * 24)
+    return sum(small.tobytes()) / (32 * 24)
 
 
 def grant():
@@ -212,6 +223,7 @@ def update(old, new):
     phone.open()
     phone.tap(words["welcome_later"])
     phone.tap(words["tab_settings"], last=True)
+    phone.scroll_to(words["settings_theme"])
     phone.tap(words["settings_theme"])
     phone.tap(words["theme_dark"])
     phone.tap(words["tab_photo"], last=True)
@@ -226,6 +238,7 @@ def update(old, new):
     phone.tap(words["tab_expert"], last=True)
     phone.find(words["expert_continue"])
     phone.shoot("old_expert")
+    edit = phone.told(words["adjust_exposure"])
     adb("input", "keyevent", "HOME")
     time.sleep(2)
 
@@ -236,20 +249,26 @@ def update(old, new):
     phone.tap(words["tab_expert"], last=True)
     phone.find(words["expert_continue"])
     phone.shoot("new_expert")
+    if not edit or phone.told(words["adjust_exposure"]) != edit:
+        sys.exit(f"The update made {edit} into {phone.told(words['adjust_exposure'])}")
     if light(screen()) > 128:
         sys.exit("The update forgot the dark mode")
     phone.tap(f".*{words['adjust_exposure']}.*")
     phone.find(words["edit_histogram"])
     time.sleep(2)
     phone.shoot("new_editor")
-    if not any(re.fullmatch(r"\+[0-9.]+", name) for name, _ in phone.nodes()):
-        sys.exit("The update forgot the exposure")
     phone.check_health()
 
 
 def screen():
     data = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout
     return Image.open(io.BytesIO(data)).convert("RGB")
+
+
+def preview():
+    """Where the editor shows the photo."""
+    shot = screen()
+    return shot.crop((0, shot.height * 15 // 100, shot.width, shot.height * 40 // 100))
 
 
 def speak(language):
@@ -286,6 +305,7 @@ def journey(language, folder, dark):
     phone.tap(words["welcome_later"])
     phone.tap(words["tab_settings"], last=True)
     phone.shoot("settings")
+    phone.scroll_to(words["settings_theme"])
     phone.tap(words["settings_theme"])
     phone.tap(words["theme_dark" if dark else "theme_light"])
     time.sleep(1)
@@ -321,18 +341,29 @@ def journey(language, folder, dark):
         phone.tap(words[group], last=True)
         time.sleep(1)
         phone.shoot(group)
+
+    # Finds a tool by what is wrong with the photo, and lets it do the usual thing.
+    phone.tap(words["find_tool"])
+    phone.tap(words["find_hazy"])
+    phone.shoot("found")
+    phone.tap(words["find_apply"])
+    phone.find(words["panel_texture"])
+    phone.shoot("dehazed")
+    phone.tap(words["group_light"], last=True)
+
     phone.slide(words["adjust_exposure"], 0.2)
     time.sleep(2)
     phone.shoot("darker")
+    shown = light(preview())
     adb("input", "keyevent", "HOME")
     time.sleep(2)
     adb("am", "kill", APP)
     phone.open()
     phone.find(words["edit_histogram"], seconds=120)
-    if not any(re.fullmatch(r"[-−][0-9.]+", name) for name, _ in phone.nodes()):
-        phone.shoot("forgotten")
-        sys.exit("The edit was lost when Android closed the app")
+    time.sleep(2)
     phone.shoot("reopened")
+    if abs(light(preview()) - shown) > 4:
+        sys.exit(f"Android closed the app, and the photo went from {shown:.0f} to {light(preview()):.0f}")
     before = saved()
     phone.tap(words["edit_save"])
     phone.scroll_to(words["save_to_gallery"])
@@ -351,6 +382,7 @@ def journey(language, folder, dark):
     phone.open()
     phone.tap(words["tab_menu"], last=True)
     phone.shoot("menu")
+    phone.scroll_to(words["tab_recent"])
     phone.tap(words["tab_recent"])
     phone.find(words["recent_saved"])
     phone.shoot("recent")

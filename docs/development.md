@@ -54,3 +54,9 @@ AI 모델 두 개는 `app/src/main/assets/scene`에 들어 있고 LiteRT로 폰 
 ## 문구 추가
 
 영어는 `app/src/main/res/values/strings.xml`, 한국어는 `values-ko/strings.xml`에 함께 넣는다.
+
+## 도구 찾기와 설명
+
+`core/edit/Wish.kt`에 사람들이 쓰는 말과 그 말에 맞는 값이 있습니다. 언어 모델이 아니라 정해 둔 말만 알아듣습니다.
+패널을 찾는 말은 `ui/FinderScreen.kt`의 `Panel.words`에 있습니다. 새 패널을 만들면 여기에도 말을 더합니다.
+새 보정값을 만들면 `ui/Help.kt`에 설명을 하나 붙입니다. 빠뜨리면 `HelpTest`가 실패합니다.

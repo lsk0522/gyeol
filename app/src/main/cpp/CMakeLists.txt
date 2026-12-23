@@ -65,7 +65,7 @@ target_compile_options(jxldecoder PRIVATE -O2 -w -fno-rtti -ffunction-sections -
 target_link_libraries(jxldecoder PRIVATE hwy brotlidecoder)
 
 if(ANDROID)
-  add_library(gyeolraw SHARED raw_jni.cpp raw_photo.cpp opcodes.cpp dng_unpack.cpp)
+  add_library(gyeolraw SHARED raw_jni.cpp parts_jni.cpp raw_photo.cpp opcodes.cpp dng_unpack.cpp)
   target_compile_options(gyeolraw PRIVATE -O3 -Wall -Wextra)
   target_link_libraries(gyeolraw PRIVATE raw jxldecoder jnigraphics log)
   target_link_options(gyeolraw PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)

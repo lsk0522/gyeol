@@ -12,8 +12,10 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.graphics.createBitmap
+import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.ColorCube
 import io.github.lsk0522.gyeol.core.edit.Edits
+import io.github.lsk0522.gyeol.core.edit.HdrGain
 import io.github.lsk0522.gyeol.core.edit.LocalMaps
 import io.github.lsk0522.gyeol.core.edit.Mask
 import io.github.lsk0522.gyeol.core.edit.MaskMap
@@ -21,6 +23,8 @@ import io.github.lsk0522.gyeol.core.edit.Placement
 import io.github.lsk0522.gyeol.core.edit.noisePasses
 import io.github.lsk0522.gyeol.core.edit.placement
 import io.github.lsk0522.gyeol.core.edit.reach
+import io.github.lsk0522.gyeol.core.edit.restoresPhoto
+import io.github.lsk0522.gyeol.core.file.PictureColors
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import java.util.concurrent.Executors
 import kotlin.math.ceil
@@ -65,36 +69,102 @@ class PhotoEngine(
         scale: Float = photo.bitmap.width.toFloat() / photo.width,
         mayChange: Boolean = false,
         onProgress: (Float) -> Unit = {},
-    ): Bitmap {
-        val repaired = preparer.repaired(photo, edits, mayChange)
+    ): Bitmap = draw(photo, edits, scale, mayChange, onProgress, ::Shown).bitmap
+
+    /** Like [render], with 16 bits for each colour as far as the photo and the graphics chip have them. */
+    suspend fun renderDeep(
+        photo: EditablePhoto,
+        edits: Edits,
+        scale: Float = photo.bitmap.width.toFloat() / photo.width,
+        mayChange: Boolean = false,
+        onProgress: (Float) -> Unit = {},
+    ): DeepPicture = draw(photo, edits, scale, mayChange, onProgress, ::Deep).picture
+
+    private suspend fun <T : Output> draw(
+        photo: EditablePhoto, edits: Edits, scale: Float, mayChange: Boolean, onProgress: (Float) -> Unit,
+        output: (EditablePhoto, Int, Int) -> T,
+    ): T {
+        // Image models take far longer than everything else.
+        val enlarges = scale > photo.bitmap.width.toFloat() / photo.width * 1.01f && edits[Adjustment.ENLARGE] == 1
+        val steps = listOf(edits.restoresPhoto, enlarges).count { it }
+        val share = if (steps == 0) 0f else 0.9f / steps
+        var done = 0f
+        val restored = preparer.repaired(photo, edits, mayChange) { onProgress(share * it) }
+        if (edits.restoresPhoto) done += share
+        val repaired = if (enlarges) preparer.enlarged(restored, edits) { onProgress(done + share * it) } else restored
+        if (enlarges) done += share
         val ground = Ground(
             if (edits.changesColors || repaired.fine != null) withContext(Dispatchers.Default) { repaired.maps } else null,
             preparer.masks(repaired, edits), preparer.lens(repaired, edits),
         )
-        return render(repaired, ground, edits, scale, onProgress)
+        return render(repaired, ground, edits, scale, output) { onProgress(done + (1 - done) * it) }
+    }
+
+    /** Where the drawn parts are put together. */
+    private abstract class Output(val isDeep: Boolean, val maxPart: Int) {
+        /** Takes [part] from the piece that was drawn for [drawn], both within the result. */
+        abstract fun put(renderer: PhotoRenderer, drawn: Rect, part: Rect)
+
+        open fun finish(photo: EditablePhoto, edits: Edits, placement: Placement, scale: Float) = Unit
+
+        open fun giveUp() = Unit
+    }
+
+    private class Shown(private val like: EditablePhoto, val width: Int, val height: Int) : Output(false, Int.MAX_VALUE) {
+        val bitmap = emptyLike(like.bitmap, width, height)
+        private val canvas = Canvas(bitmap)
+
+        override fun put(renderer: PhotoRenderer, drawn: Rect, part: Rect) {
+            val piece = emptyLike(like.bitmap, drawn.width(), drawn.height())
+            piece.copyPixelsFromBuffer(renderer.read())
+            val inside = Rect(part).apply { offset(-drawn.left, -drawn.top) }
+            canvas.drawBitmap(piece, inside, part, null)
+            piece.recycle()
+        }
+
+        override fun finish(photo: EditablePhoto, edits: Edits, placement: Placement, scale: Float) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+            photo.bitmap.gainmap?.let {
+                bitmap.gainmap = it.placed(placement, width, height, maxOf(photo.width, photo.height) * scale)
+            }
+            HdrGain.of(edits)?.let { bitmap.gainmap = it.mapFor(bitmap, photo, edits, placement) }
+        }
+    }
+
+    // Numbers with a point take four times the memory, so the parts are smaller.
+    private class Deep(like: EditablePhoto, width: Int, height: Int) : Output(true, 1024) {
+        val picture = DeepPicture(width, height, if (like.isWide) PictureColors.DISPLAY_P3 else PictureColors.SRGB)
+
+        override fun put(renderer: PhotoRenderer, drawn: Rect, part: Rect) =
+            picture.put(renderer.readDeep(), drawn.width(), drawn.left, drawn.top, part)
+
+        override fun giveUp() = picture.close()
     }
 
     /** What has to be known about a photo before it can be drawn. */
     private class Ground(val maps: LocalMaps?, val masks: Map<Mask, MaskMap>, val lens: LensSource?)
 
-    private suspend fun render(
-        photo: EditablePhoto, ground: Ground, edits: Edits, scale: Float, onProgress: (Float) -> Unit,
-    ): Bitmap = withContext(dispatcher) {
+    private suspend fun <T : Output> render(
+        photo: EditablePhoto, ground: Ground, edits: Edits, scale: Float, output: (EditablePhoto, Int, Int) -> T,
+        onProgress: (Float) -> Unit,
+    ): T = withContext(dispatcher) {
         try {
-            renderNow(photo, ground, edits, scale, onProgress)
+            renderNow(photo, ground, edits, scale, output, onProgress)
         } catch (e: GlException) {
             // The chip can lose its work, for example when it restarts. A new connection then works again.
             Log.w("Gyeol", "Starting the graphics chip anew", e)
             disconnect()
             ensureActive()
-            renderNow(photo, ground, edits, scale, onProgress)
+            renderNow(photo, ground, edits, scale, output, onProgress)
         }
     }
 
-    private suspend fun renderNow(
-        photo: EditablePhoto, ground: Ground, edits: Edits, scale: Float, onProgress: (Float) -> Unit,
-    ): Bitmap {
+    private suspend fun <T : Output> renderNow(
+        photo: EditablePhoto, ground: Ground, edits: Edits, scale: Float, output: (EditablePhoto, Int, Int) -> T,
+        onProgress: (Float) -> Unit,
+    ): T {
         val renderer = renderer ?: connect()
+        var unfinished: T? = null
         try {
             ground.maps?.let { renderer.setMaps(it, photo.picture) }
             renderer.setMasks(ground.masks)
@@ -105,24 +175,23 @@ class PhotoEngine(
             val width = Math.round(fullWidth * scale).coerceAtLeast(1)
             val height = Math.round(fullHeight * scale).coerceAtLeast(1)
             val placement = edits.placement(photo.width, photo.height)
-            val result = emptyLike(photo.bitmap, width, height)
-            val canvas = Canvas(result)
+            val result = output(photo, width, height)
+            unfinished = result
+            renderer.isDeep = result.isDeep
             val limit = renderer.largestTexture
-            val parts = partsOf(width, height, minOf(maxPart, limit / 2), rim).flatMap {
+            val parts = partsOf(width, height, minOf(maxPart, limit / 2, result.maxPart), rim).flatMap {
                 it.splitFor(limit) { part -> sourceOf(part.withRim(rim, width, height), placement, photo.bitmap, width, height) }
             }
             parts.forEachIndexed { index, part ->
                 currentCoroutineContext().ensureActive()
-                drawPart(renderer, photo, edits, placement, part, rim, width, height, scale, canvas)
+                drawPart(renderer, photo, edits, placement, part, rim, width, height, scale, result)
                 onProgress((index + 1f) / parts.size)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                photo.bitmap.gainmap?.let {
-                    result.gainmap = it.placed(placement, width, height, maxOf(photo.width, photo.height) * scale)
-                }
-            }
+            result.finish(photo, edits, placement, scale)
+            unfinished = null
             return result
         } finally {
+            unfinished?.giveUp()
             renderer.forget()
         }
     }
@@ -144,7 +213,7 @@ class PhotoEngine(
 
     private fun drawPart(
         renderer: PhotoRenderer, photo: EditablePhoto, edits: Edits, placement: Placement,
-        part: Rect, rim: Int, width: Int, height: Int, scale: Float, canvas: Canvas,
+        part: Rect, rim: Int, width: Int, height: Int, scale: Float, output: Output,
     ) {
         // Sharpening and noise reduction look at neighbours, so a rim is drawn too and then left out.
         val drawn = part.withRim(rim, width, height)
@@ -156,11 +225,7 @@ class PhotoEngine(
         // Tilting makes the far side smaller.
         renderer.setPhoto(photo, from, shrinks = !placement.isFlat)
         renderer.draw(edits, Tile(placement, region, drawn.width(), drawn.height(), scale))
-        val piece = emptyLike(photo.bitmap, drawn.width(), drawn.height())
-        piece.copyPixelsFromBuffer(renderer.read())
-        val inside = Rect(part).apply { offset(-drawn.left, -drawn.top) }
-        canvas.drawBitmap(piece, inside, part, null)
-        piece.recycle()
+        output.put(renderer, drawn, part)
     }
 
     private fun Rect.withRim(rim: Int, width: Int, height: Int) =

@@ -20,10 +20,13 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
+import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.SaveFormat
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
 import io.github.lsk0522.gyeol.core.edit.repairsPhoto
+import io.github.lsk0522.gyeol.core.file.FileTooLargeException
+import io.github.lsk0522.gyeol.library.EditablePhoto
 import io.github.lsk0522.gyeol.library.openToEdit
 import io.github.lsk0522.gyeol.library.sizeToEdit
 import java.io.File
@@ -114,17 +117,8 @@ class PhotoSaver(private val context: Context, private val engine: PhotoEngine) 
         val file = File(directory, "${name.orEmpty().ifBlank { "photo" }}.${options.format.extension}")
         var finished = false
         try {
-            val result = develop(uri, edits, options) { onProgress(it * DEVELOPED) }
-            currentCoroutineContext().ensureActive()
-            val written = file.outputStream().use {
-                when (options.format) {
-                    SaveFormat.JPG -> result.compress(Bitmap.CompressFormat.JPEG, options.quality.percent, it)
-                    SaveFormat.PNG -> result.compress(Bitmap.CompressFormat.PNG, 100, it)
-                }
-            }
-            result.recycle()
-            if (!written) throw IOException("The encoder refused")
-            copyDetails(uri, file, options.keepLocation)
+            if (options.format.isFine) writeFine(uri, edits, options, file, onProgress)
+            else writeUsual(uri, edits, options, file, onProgress)
             currentCoroutineContext().ensureActive()
             onProgress(1f)
             finished = true
@@ -138,33 +132,71 @@ class PhotoSaver(private val context: Context, private val engine: PhotoEngine) 
         }
     }
 
-    private suspend fun develop(uri: Uri, edits: Edits, options: SaveOptions, onProgress: (Float) -> Unit): Bitmap {
+    private suspend fun writeUsual(uri: Uri, edits: Edits, options: SaveOptions, file: File, onProgress: (Float) -> Unit) {
+        val result = develop(uri, edits, options) { photo, scale ->
+            engine.render(photo, edits, scale, mayChange = true) { onProgress((OPENED + (1 - OPENED) * it) * DEVELOPED) }
+        }
+        currentCoroutineContext().ensureActive()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !options.keepsHdr) result.gainmap = null
+        options.watermark.drawOn(result, context)
+        val written = file.outputStream().use {
+            if (options.format == SaveFormat.PNG) result.compress(Bitmap.CompressFormat.PNG, 100, it)
+            else result.compress(Bitmap.CompressFormat.JPEG, options.quality.percent, it)
+        }
+        result.recycle()
+        if (!written) throw IOException("The encoder refused")
+        copyDetails(uri, file, options)
+    }
+
+    /** TIFF and DNG, which Android itself does not write. */
+    private suspend fun writeFine(uri: Uri, edits: Edits, options: SaveOptions, file: File, onProgress: (Float) -> Unit) {
+        val facts = factsFrom(if (options.keepsDetails) detailsOf(uri, options.keepLocation) else null, options.keepLocation)
+        develop(uri, edits, options) { photo, scale ->
+            engine.renderDeep(photo, edits, scale, mayChange = true) { onProgress((OPENED + (1 - OPENED) * it) * DEVELOPED) }
+        }.use { result ->
+            currentCoroutineContext().ensureActive()
+            options.watermark.stamp(context, result.width, result.height)?.let { result.draw(it.picture, it.left, it.top) }
+            fun tell(part: Float) = onProgress(DEVELOPED + (1 - DEVELOPED) * part)
+            try {
+                if (options.format == SaveFormat.DNG) result.writeDng(file, facts, ::tell) else result.writeTiff(file, facts, ::tell)
+            } catch (e: FileTooLargeException) {
+                throw SaveException(SaveProblem.TOO_LARGE, e)
+            }
+        }
+    }
+
+    private suspend fun <T> develop(
+        uri: Uri, edits: Edits, options: SaveOptions, render: suspend (EditablePhoto, scale: Float) -> T,
+    ): T {
         // Opening it no larger than needed saves most of the memory and time for smaller sizes.
         val full = resolver.sizeToEdit(uri) ?: throw SaveException(SaveProblem.UNREADABLE)
         val (width, height) = edits.crop.resultSize(full.width, full.height)
-        val scale = options.scale(width, height)
-        val edge = ceil(maxOf(full.width, full.height) * scale).toInt()
+        val scale = options.scale(width, height, edits[Adjustment.ENLARGE] == 1)
+        val edge = ceil(maxOf(full.width, full.height) * minOf(scale, 1f)).toInt()
         val photo = resolver.openToEdit(uri, edge, canChange = edits.repairsPhoto) ?: throw SaveException(SaveProblem.UNREADABLE)
-        onProgress(OPENED)
         try {
-            return engine.render(photo, edits, scale, mayChange = true) { onProgress(OPENED + (1 - OPENED) * it) }
+            return render(photo, scale)
         } finally {
             photo.bitmap.recycle()
             photo.fine?.close()
         }
     }
 
+    private fun detailsOf(uri: Uri, withLocation: Boolean): ExifInterface? = try {
+        (if (withLocation) openWithLocation(uri) else resolver.openInputStream(uri))?.use(::ExifInterface)
+    } catch (e: IOException) {
+        Log.w("Gyeol", "No details to copy from $uri", e)
+        null
+    }
+
     /** Copies when, where and how the photo was taken. */
-    private fun copyDetails(from: Uri, to: File, withLocation: Boolean) {
-        val original = try {
-            (if (withLocation) openWithLocation(from) else resolver.openInputStream(from))?.use(::ExifInterface)
-        } catch (e: IOException) {
-            Log.w("Gyeol", "No details to copy from $from", e)
-            null
-        } ?: return
+    private fun copyDetails(from: Uri, to: File, options: SaveOptions) {
         val copy = ExifInterface(to)
-        (Details + if (withLocation) Location else emptyList()).forEach { tag ->
-            original.getAttribute(tag)?.let { copy.setAttribute(tag, it) }
+        if (options.keepsDetails) {
+            val original = detailsOf(from, options.keepLocation) ?: return
+            (Details + if (options.keepLocation) Location else emptyList()).forEach { tag ->
+                original.getAttribute(tag)?.let { copy.setAttribute(tag, it) }
+            }
         }
         copy.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
         copy.setAttribute(ExifInterface.TAG_SOFTWARE, "Gyeol")

@@ -10,6 +10,7 @@ import androidx.core.graphics.scale
 import io.github.lsk0522.gyeol.ai.Filler
 import io.github.lsk0522.gyeol.ai.Finder
 import io.github.lsk0522.gyeol.ai.Findings
+import io.github.lsk0522.gyeol.ai.Restorer
 import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.BodyPart
 import io.github.lsk0522.gyeol.core.edit.Cover
@@ -35,6 +36,7 @@ import io.github.lsk0522.gyeol.core.edit.patch
 import io.github.lsk0522.gyeol.core.edit.placeToCover
 import io.github.lsk0522.gyeol.core.edit.repairWork
 import io.github.lsk0522.gyeol.core.edit.repairsPhoto
+import io.github.lsk0522.gyeol.core.edit.repairsPlaces
 import io.github.lsk0522.gyeol.core.edit.skinEvening
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import java.util.WeakHashMap
@@ -51,7 +53,7 @@ import kotlinx.coroutines.withContext
  *
  * The screen and saved files both use it, so they match.
  */
-class Preparer(private val finder: Finder?, private val filler: Filler?) {
+class Preparer(private val finder: Finder?, private val filler: Filler?, val restorer: Restorer? = null) {
     /** What was found in each photo, for as long as the photo is used. */
     private val found = WeakHashMap<EditablePhoto, Findings>()
 
@@ -74,9 +76,21 @@ class Preparer(private val finder: Finder?, private val filler: Filler?) {
      * [photo] with its repairs, or itself when there are none.
      *
      * @param mayChange whether the pixels of [photo] itself may be painted over, which saves the memory for a second one
+     * @param onProgress gets the finished part of what takes long, from 0 to 1
      */
-    suspend fun repaired(photo: EditablePhoto, edits: Edits, mayChange: Boolean = false): EditablePhoto {
+    suspend fun repaired(
+        photo: EditablePhoto, edits: Edits, mayChange: Boolean = false, onProgress: (Float) -> Unit = {},
+    ): EditablePhoto {
         if (!edits.repairsPhoto) return photo
+        val restored = restorer?.restored(photo, edits, keeps = !mayChange, onProgress) ?: photo
+        return if (edits.repairsPlaces) painted(restored, edits, mayChange) else restored
+    }
+
+    /** Twice as large if [edits] want that, and the phone can do it. */
+    suspend fun enlarged(photo: EditablePhoto, edits: Edits, onProgress: (Float) -> Unit = {}): EditablePhoto =
+        if (edits[Adjustment.ENLARGE] == 0) photo else restorer?.enlarged(photo, onProgress) ?: photo
+
+    private suspend fun painted(photo: EditablePhoto, edits: Edits, mayChange: Boolean): EditablePhoto {
         if (mayChange) return repair(photo, edits, isCopy = false)
         val work = edits.repairWork
         return copying.withLock {
@@ -108,7 +122,7 @@ class Preparer(private val finder: Finder?, private val filler: Filler?) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 bitmap.gainmap = original.gainmap?.let { if (holes.isEmpty()) it else it.without(holes, bitmap.width, bitmap.height) }
             }
-            EditablePhoto(bitmap, photo.width, photo.height, photo.fine?.with(bitmap, isCopy))
+            EditablePhoto(bitmap, photo.width, photo.height, photo.fine?.with(bitmap, isCopy), photo.source ?: photo)
         }
 
     private suspend fun filling(

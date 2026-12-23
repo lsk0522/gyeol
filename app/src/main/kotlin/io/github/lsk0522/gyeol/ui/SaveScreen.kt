@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lsk0522.gyeol.R
+import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.SaveFormat
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
 import io.github.lsk0522.gyeol.core.edit.SaveQuality
@@ -127,14 +128,18 @@ fun SaveScreen(
                 choose(options.copy(size = it))
             }
         }
-        Spacer(Modifier.height(20.dp))
-        val none = hasLocation == false
+        SaveExtras(session, options, !isWorking, ::choose)
+        val none = hasLocation == false || !options.keepsDetails
         Group {
+            SwitchRow(stringResource(R.string.save_details), options.keepsDetails, enabled = !isWorking) {
+                choose(options.copy(keepsDetails = it))
+            }
+            Divider(start = RowSpace)
             SwitchRow(
                 stringResource(R.string.save_location), options.keepLocation && !none, enabled = !isWorking && !none,
             ) { choose(options.copy(keepLocation = it)) }
         }
-        GroupNote(stringResource(if (none) R.string.save_location_none else R.string.save_location_note))
+        GroupNote(stringResource(if (!options.keepsDetails) R.string.save_details_off else if (none) R.string.save_location_none else R.string.save_location_note))
 
         Column(
             Modifier.fillMaxWidth().padding(top = 26.dp),
@@ -212,13 +217,18 @@ private fun Result(session: EditorSession, options: SaveOptions) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().height(228.dp), Alignment.Center) {
-            picture?.let { Image(it.asImageBitmap(), stringResource(R.string.edit_photo)) }
+            val shown = remember(picture, options.watermark, options.keepsHdr, options.format) {
+                picture?.let { options.shownOn(it, context) }
+            }
+            shown?.let { Image(it.asImageBitmap(), stringResource(R.string.edit_photo)) }
+            ShowsHdr(shown)
         }
         if (photo != null) {
             val (width, height) = edits.crop.resultSize(photo.width, photo.height)
-            val (savedWidth, savedHeight) = options.savedSize(width, height)
+            val enlarges = edits[Adjustment.ENLARGE] == 1
+            val (savedWidth, savedHeight) = options.savedSize(width, height, enlarges)
             val bytes = originalBytes?.let {
-                options.estimatedBytes(it, photo.width.toLong() * photo.height, width, height)
+                options.estimatedBytes(it, photo.width.toLong() * photo.height, width, height, enlarges)
             }
             Text(
                 if (bytes == null) {

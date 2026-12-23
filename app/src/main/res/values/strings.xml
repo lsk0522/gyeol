@@ -769,4 +769,65 @@
         <item quantity="one">%1$d blemish</item>
         <item quantity="other">%1$d blemishes</item>
     </plurals>
+    <!-- Raw photos, restoring, merging and what is saved. -->
+    <string name="adjust_ai_noise">Remove noise</string>
+    <string name="adjust_ai_sharpen">Sharpen</string>
+    <string name="adjust_enlarge">Enlarge 2x</string>
+    <string name="panel_restore">AI</string>
+    <string name="restore_working">Working %1$d%%</string>
+    <string name="restore_working_note">Your photo never leaves the phone. It goes on while you use other tools.</string>
+    <string name="restore_done">Done</string>
+    <string name="restore_done_note">Moving the sliders now takes effect right away.</string>
+    <string name="restore_hint">AI redraws the whole photo</string>
+    <string name="restore_hint_note">It works once, when you first raise a slider. Large photos can take minutes.</string>
+    <string name="restore_broken">AI is not available</string>
+    <string name="restore_broken_note">The AI could not be loaded on this phone. All other tools still work.</string>
+    <string name="enlarge_result">Saves as %1$d x %2$d</string>
+    <string name="enlarge_result_note">Enlarging happens when you save. Large photos can take minutes.</string>
+    <string name="enlarge_too_large">This photo is too large to enlarge</string>
+    <string name="enlarge_too_large_note">Crop it first to enlarge it.</string>
+    <string-array name="watermark_places">
+        <item>Top left</item>
+        <item>Top</item>
+        <item>Top right</item>
+        <item>Left</item>
+        <item>Middle</item>
+        <item>Right</item>
+        <item>Bottom left</item>
+        <item>Bottom</item>
+        <item>Bottom right</item>
+    </string-array>
+    <string name="panel_hdr">HDR</string>
+    <string name="adjust_hdr">Edit in HDR</string>
+    <string name="adjust_hdr_amount">Brighter</string>
+    <string name="adjust_hdr_range">Range</string>
+    <string name="adjust_hdr_peak">Peak</string>
+    <string name="hdr_too_old">Needs Android 14 or later</string>
+    <string name="hdr_too_old_note">This phone cannot save HDR photos.</string>
+    <string name="hdr_seen">Seen in HDR on the save page</string>
+    <string name="hdr_seen_note">This is how usual screens show it. Saved as a JPG, HDR screens show it brighter.</string>
+    <string name="hdr_hint">Brighter than white</string>
+    <string name="hdr_hint_note">Sun, lamps and reflections glow on HDR screens. Other screens show the photo as usual.</string>
+    <string name="adjust_lens_profile">Correct the lens</string>
+    <string name="adjust_lens_distortion">Distortion</string>
+    <string name="adjust_lens_vignette">Corners</string>
+    <string name="adjust_lens">Lens</string>
+    <string name="lens_looking">Looking for the lens…</string>
+    <string name="lens_unknown">The lens is unknown. Most phone photos are already corrected.</string>
+    <string name="lens_pick">Choose</string>
+    <string name="lens_pick_title">Choose a lens</string>
+    <string name="lens_search">Name, such as 24-70</string>
+    <string name="lens_none">No lens matches.</string>
+    <string name="lens_more">Type more of the name to see the others.</string>
+    <string name="save_tiff_note">Saves 16 bits per color. Good for more editing elsewhere, but large.</string>
+    <string name="save_dng_note">Raw converters can go on with it. It holds the photo as edited.</string>
+    <string name="save_hdr">Save in HDR</string>
+    <string name="save_hdr_note">HDR screens show it brighter, others as usual.</string>
+    <string name="save_details">Keep camera details</string>
+    <string name="save_details_off">Saves without the camera, date and place.</string>
+    <string name="watermark">Watermark</string>
+    <string name="watermark_hint">Text to write</string>
+    <string name="watermark_place">Place</string>
+    <string name="watermark_size">Size</string>
+    <string name="watermark_strength">Strength</string>
 </resources>

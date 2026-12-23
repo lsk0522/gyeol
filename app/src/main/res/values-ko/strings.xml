@@ -754,4 +754,65 @@
     <plurals name="blemish_spots">
         <item quantity="other">잡티 %1$d개</item>
     </plurals>
+    <!-- Raw photos, restoring, merging and what is saved. -->
+    <string name="adjust_ai_noise">노이즈 제거</string>
+    <string name="adjust_ai_sharpen">선명화</string>
+    <string name="adjust_enlarge">2배로 확대</string>
+    <string name="panel_restore">AI</string>
+    <string name="restore_working">계산하는 중 %1$d%%</string>
+    <string name="restore_working_note">사진은 폰 밖으로 나가지 않아요. 다른 도구를 써도 계속돼요.</string>
+    <string name="restore_done">다 됐어요</string>
+    <string name="restore_done_note">슬라이더를 움직이면 바로 바뀌어요.</string>
+    <string name="restore_hint">사진 전체를 AI가 다시 그려요</string>
+    <string name="restore_hint_note">슬라이더를 처음 올릴 때 한 번 계산해요. 큰 사진은 몇 분 걸릴 수 있어요.</string>
+    <string name="restore_broken">AI를 쓸 수 없어요</string>
+    <string name="restore_broken_note">이 폰에서 AI를 불러오지 못했어요. 다른 도구는 그대로 쓸 수 있어요.</string>
+    <string name="enlarge_result">저장하면 %1$d x %2$d</string>
+    <string name="enlarge_result_note">확대는 저장할 때 해요. 큰 사진은 몇 분 걸릴 수 있어요.</string>
+    <string name="enlarge_too_large">확대하기에는 너무 큰 사진이에요</string>
+    <string name="enlarge_too_large_note">잘라내면 확대할 수 있어요.</string>
+    <string-array name="watermark_places">
+        <item>왼쪽 위</item>
+        <item>위</item>
+        <item>오른쪽 위</item>
+        <item>왼쪽</item>
+        <item>가운데</item>
+        <item>오른쪽</item>
+        <item>왼쪽 아래</item>
+        <item>아래</item>
+        <item>오른쪽 아래</item>
+    </string-array>
+    <string name="panel_hdr">HDR</string>
+    <string name="adjust_hdr">HDR로 편집</string>
+    <string name="adjust_hdr_amount">더 밝게</string>
+    <string name="adjust_hdr_range">밝은 곳 범위</string>
+    <string name="adjust_hdr_peak">최대 밝기</string>
+    <string name="hdr_too_old">안드로이드 14부터 쓸 수 있어요</string>
+    <string name="hdr_too_old_note">이 폰에서는 HDR 사진을 저장할 수 없어요.</string>
+    <string name="hdr_seen">저장 화면에서 HDR로 보여요</string>
+    <string name="hdr_seen_note">여기서는 보통 화면에 보이는 모습이에요. JPG로 저장하면 HDR 화면에서 더 밝게 보여요.</string>
+    <string name="hdr_hint">밝은 곳을 흰색보다 더 밝게</string>
+    <string name="hdr_hint_note">햇빛, 불빛, 반사가 HDR 화면에서 실제처럼 빛나요. 다른 화면에서는 평소처럼 보여요.</string>
+    <string name="adjust_lens_profile">렌즈 보정</string>
+    <string name="adjust_lens_distortion">왜곡</string>
+    <string name="adjust_lens_vignette">주변부 밝기</string>
+    <string name="adjust_lens">렌즈</string>
+    <string name="lens_looking">렌즈를 찾는 중…</string>
+    <string name="lens_unknown">어떤 렌즈인지 알 수 없어요. 폰 사진은 대부분 이미 보정돼 있어요.</string>
+    <string name="lens_pick">고르기</string>
+    <string name="lens_pick_title">렌즈 고르기</string>
+    <string name="lens_search">렌즈 이름, 예: 24-70</string>
+    <string name="lens_none">맞는 렌즈가 없어요.</string>
+    <string name="lens_more">이름을 더 적으면 나머지도 나와요.</string>
+    <string name="save_tiff_note">16비트로 저장해요. 다른 프로그램에서 더 고칠 때 좋고, 파일이 커요.</string>
+    <string name="save_dng_note">RAW 앱에서 이어 고칠 수 있어요. 보정한 모습 그대로 담겨요.</string>
+    <string name="save_hdr">HDR로 저장</string>
+    <string name="save_hdr_note">HDR 화면에서는 더 밝게, 다른 화면에서는 평소처럼 보여요.</string>
+    <string name="save_details">촬영 정보 남기기</string>
+    <string name="save_details_off">카메라, 날짜, 장소를 모두 빼고 저장해요.</string>
+    <string name="watermark">워터마크</string>
+    <string name="watermark_hint">넣을 글자</string>
+    <string name="watermark_place">위치</string>
+    <string name="watermark_size">크기</string>
+    <string name="watermark_strength">진하기</string>
 </resources>

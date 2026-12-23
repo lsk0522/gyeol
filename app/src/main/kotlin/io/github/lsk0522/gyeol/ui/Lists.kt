@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -174,11 +175,11 @@ fun SwitchRow(title: String, checked: Boolean, @DrawableRes icon: Int? = null, e
 @Composable
 fun SwitchLine(
     title: String, checked: Boolean, onChange: (Boolean) -> Unit, @DrawableRes icon: Int? = null,
-    middle: @Composable () -> Unit = {},
+    enabled: Boolean = true, middle: @Composable () -> Unit = {},
 ) {
     val touch = rememberSwitchTouch(checked)
     Row(
-        Modifier.fillMaxWidth().switches(checked, touch, true, onChange).heightIn(min = 48.dp).padding(horizontal = SideSpace),
+        Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.4f).switches(checked, touch, enabled, onChange).heightIn(min = 48.dp).padding(horizontal = SideSpace),
         horizontalArrangement = Arrangement.spacedBy(9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

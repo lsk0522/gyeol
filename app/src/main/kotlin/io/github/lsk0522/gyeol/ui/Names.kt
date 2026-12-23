@@ -31,6 +31,17 @@ internal val Adjustment.label: Int
         Adjustment.TINT -> R.string.adjust_tint
         Adjustment.VIBRANCE -> R.string.adjust_vibrance
         Adjustment.SATURATION -> R.string.adjust_saturation
+        Adjustment.AI_NOISE -> R.string.adjust_ai_noise
+        Adjustment.AI_SHARPEN -> R.string.adjust_ai_sharpen
+        Adjustment.ENLARGE -> R.string.adjust_enlarge
+        Adjustment.HDR -> R.string.adjust_hdr
+        Adjustment.HDR_AMOUNT -> R.string.adjust_hdr_amount
+        Adjustment.HDR_RANGE -> R.string.adjust_hdr_range
+        Adjustment.HDR_PEAK -> R.string.adjust_hdr_peak
+        Adjustment.LENS_PROFILE -> R.string.adjust_lens_profile
+        Adjustment.LENS_DISTORTION -> R.string.adjust_lens_distortion
+        Adjustment.LENS_VIGNETTE -> R.string.adjust_lens_vignette
+        Adjustment.LENS, Adjustment.LENS_BEND, Adjustment.LENS_SHADE, Adjustment.LENS_SHADE_FAR -> R.string.adjust_lens
         Adjustment.TEXTURE -> R.string.adjust_texture
         Adjustment.CLARITY -> R.string.adjust_clarity
         Adjustment.DEHAZE -> R.string.adjust_dehaze

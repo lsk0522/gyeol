@@ -16,7 +16,7 @@ class PresetsTest {
 
     @Test
     fun everyValueBelongsToAPart() {
-        assertEquals(Part.entries.toSet() - Part.DETAIL, rich.changedParts)
+        assertEquals(Part.entries.toSet() - Part.DETAIL - Part.PLACES, rich.changedParts)
         assertEquals(2, rich.countIn(Part.FRAME))
         assertEquals(3, rich.countIn(Part.COLOR))
         assertEquals(Part.DETAIL, Adjustment.NOISE_CONTRAST.part)

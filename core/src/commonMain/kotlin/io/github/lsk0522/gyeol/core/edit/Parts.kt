@@ -24,6 +24,8 @@ val Adjustment.part: Part
         in Adjustment.TEMPERATURE..Adjustment.SATURATION -> Part.COLOR
         in Adjustment.TEXTURE..Adjustment.DEHAZE -> Part.EFFECT
         in Adjustment.SHARPEN..Adjustment.COLOR_NOISE_SMOOTH -> Part.DETAIL
+        in Adjustment.AI_NOISE..Adjustment.ENLARGE -> Part.DETAIL
+        in Adjustment.HDR..Adjustment.HDR_PEAK -> Part.LIGHT
         in Adjustment.ZONE_HIGHLIGHTS..Adjustment.CURVE_SATURATION -> Part.CURVE
         in Adjustment.MIX_RED_HUE..Adjustment.PRIMARY_BLUE_SATURATION -> Part.COLOR
         in Adjustment.VIGNETTE..Adjustment.GLOW_SOFTNESS -> Part.EFFECT

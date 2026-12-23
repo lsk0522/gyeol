@@ -62,7 +62,7 @@ fun Edits.placementOfAll(photoWidth: Int, photoHeight: Int): Placement =
 private val WarpValues = Adjustment.WARP_VERTICAL..Adjustment.WARP_Y
 
 /** Whether the picture is bent, tilted or moved by more than the crop. */
-val Edits.isWarped: Boolean get() = changed.any { it in WarpValues }
+val Edits.isWarped: Boolean get() = bend != 0f || changed.any { it in WarpValues }
 
 private fun Edits.warped(cut: Placement, photoWidth: Int, photoHeight: Int): Placement {
     if (!isWarped) return cut
@@ -77,7 +77,9 @@ internal fun Crop.turnsOnly(photoWidth: Int, photoHeight: Int): Homography = Hom
     Crop(turns = turns, mirrored = mirrored, upsideDown = upsideDown).placement(photoWidth, photoHeight),
 )
 
-internal val Edits.bend: Float get() = -0.18f * amount(Adjustment.WARP_DISTORTION)
+internal val Edits.bend: Float
+    get() = -0.18f * amount(Adjustment.WARP_DISTORTION) +
+        if (this[Adjustment.LENS_PROFILE] == 0) 0f else amount(Adjustment.LENS_DISTORTION) * this[Adjustment.LENS_BEND] / 10_000
 
 /** From the result to the photo, both 0 to 1, for a photo that is seen as [width] x [height]. */
 private fun Edits.warp(width: Int, height: Int): Homography {

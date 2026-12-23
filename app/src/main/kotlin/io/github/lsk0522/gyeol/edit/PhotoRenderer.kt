@@ -25,6 +25,7 @@ import io.github.lsk0522.gyeol.core.edit.ToneTable
 import io.github.lsk0522.gyeol.core.edit.WhiteBalance
 import io.github.lsk0522.gyeol.core.edit.noisePasses
 import io.github.lsk0522.gyeol.core.edit.recoloring
+import io.github.lsk0522.gyeol.core.edit.shade
 import io.github.lsk0522.gyeol.core.edit.toValue
 import io.github.lsk0522.gyeol.core.edit.withFilterEffects
 import io.github.lsk0522.gyeol.library.EditablePhoto
@@ -89,6 +90,9 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
 
     private var photo: Texture? = null
     private var photoPart = Region.All
+
+    /** The width of the photo divided by its height. */
+    private var aspect = 1f
     private var tones: Texture? = null
     private var details: Texture? = null
     private var haze = FloatArray(3)
@@ -153,6 +157,9 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
     private val canGoBeyondWhite: Boolean = GLES30.glGetString(GLES30.GL_EXTENSIONS).orEmpty().split(' ')
         .any { it == "GL_EXT_color_buffer_half_float" || it == "GL_EXT_color_buffer_float" }
 
+    /** Whether everything is drawn with as many steps between dark and bright as the chip can. */
+    var isDeep = false
+
     /** The brightest light in the photo, where 1 is white. */
     private var headroom = 1f
     private val top: Float get() = toValue(headroom)
@@ -173,6 +180,7 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
                 it.width().toFloat() / bitmap.width, it.height().toFloat() / bitmap.height,
             )
         } ?: Region.All
+        aspect = photo.width.toFloat() / photo.height
         val fine = photo.fine
         if (fine != null && canGoBeyondWhite) {
             setPhoto(fine, part ?: android.graphics.Rect(0, 0, fine.width, fine.height), region, shrinks)
@@ -468,12 +476,14 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
             float("heldBack", heldBack)
             float("top", toValue(limit))
             // Whatever is drawn on needs finer steps than what is saved.
-            float("ditherStep", if (mask == null) 1 / 255f else 1 / 1023f)
+            float("ditherStep", if (mask == null && !isDeep) 1 / 255f else 1 / 1023f)
             int("recolors", if (recoloring != null) 1 else 0)
             float("glowAmount", if (glow != null) 1.5f * edits.amount(Adjustment.GLOW) else 0f)
             float("curveSaturation", edits.amount(Adjustment.CURVE_SATURATION))
             placeEffects(edits, tile)
             floats("haze", haze)
+            val (shade, shadeFar) = edits.shade
+            floats("shade", floatArrayOf(shade, shadeFar, aspect))
             floats("balance", WhiteBalance(edits[Adjustment.TEMPERATURE], edits[Adjustment.TINT]).gains())
             float("gain", exposure.gain)
             float("rollOff", exposure.rollOff)
@@ -572,6 +582,27 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
         return pixels
     }
 
+    /** Like [read], but with 0 to 1 for red, green, blue and alpha, in finer steps than bytes have. */
+    fun readDeep(): FloatBuffer {
+        val drawn = checkNotNull(result) { "Nothing drawn" }
+        val room = drawn.width * drawn.height * 4
+        if (!canGoBeyondWhite) {
+            val bytes = read()
+            return FloatBuffer.allocate(room).apply {
+                repeat(room) { put((bytes.get(it).toInt() and 0xFF) / 255f) }
+                rewind()
+            }
+        }
+        // What was drawn without the last step, or from a photo of another kind, is not always in this format.
+        val target = Texture(drawn.width, drawn.height).apply { hold(GLES30.GL_RGBA16F) }
+        copy(drawn, target)
+        val pixels = ByteBuffer.allocateDirect(room * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        GLES30.glReadPixels(0, 0, drawn.width, drawn.height, GLES30.GL_RGBA, GLES30.GL_FLOAT, pixels)
+        target.delete()
+        checkGl("read finely")
+        return pixels
+    }
+
     /** @param values four numbers for each place, or three */
     private fun floats(width: Int, height: Int, values: FloatArray): Texture {
         val texture = Texture(width, height)
@@ -591,7 +622,7 @@ class PhotoRenderer(private val resources: Resources, colorFiles: (String) -> Co
         if (old != null && old.width == tile.width && old.height == tile.height) return old
         old?.delete()
         return Texture(tile.width, tile.height).apply {
-            hold(if (headroom > 1) GLES30.GL_RGBA16F else GLES30.GL_RGB10_A2)
+            hold(if (headroom > 1 || isDeep && canGoBeyondWhite) GLES30.GL_RGBA16F else GLES30.GL_RGB10_A2)
         }
     }
 

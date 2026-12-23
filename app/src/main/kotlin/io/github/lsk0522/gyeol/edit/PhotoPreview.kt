@@ -190,7 +190,7 @@ class PhotoPreview(
                 loaded = from
             }
             // The original is shown without colours, and then its maps are not needed.
-            if (from !== ground && ground != null && (edits.changesColors || look.marked != null)) standOn(from)
+            if (from !== ground && ground != null && (edits.changesColors || from.fine != null || look.marked != null)) standOn(from)
         }
 
         val maker = maker ?: return

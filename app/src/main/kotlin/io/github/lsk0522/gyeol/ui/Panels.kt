@@ -33,6 +33,7 @@ internal enum class Panel(@StringRes val label: Int, val adjustments: List<Adjus
     LIGHT(R.string.panel_basic, values(Adjustment.EXPOSURE..Adjustment.BLACKS)),
     CURVE(R.string.panel_curve),
     ZONES(R.string.panel_zones, values(Adjustment.ZONE_HIGHLIGHTS..Adjustment.CURVE_SATURATION)),
+    HDR(R.string.panel_hdr, values(Adjustment.HDR..Adjustment.HDR_PEAK)),
 
     COLOR(R.string.panel_basic, values(Adjustment.TEMPERATURE..Adjustment.SATURATION)),
     MIX(R.string.panel_mix, values(Adjustment.MIX_RED_HUE..Adjustment.MIX_MAGENTA_BRIGHTNESS)),
@@ -48,10 +49,14 @@ internal enum class Panel(@StringRes val label: Int, val adjustments: List<Adjus
 
     SHARPEN(R.string.panel_sharpen, values(Adjustment.SHARPEN..Adjustment.SHARPEN_MASK)),
     NOISE(R.string.panel_noise, values(Adjustment.NOISE..Adjustment.COLOR_NOISE_SMOOTH)),
+    RESTORE(R.string.panel_restore, listOf(Adjustment.AI_NOISE, Adjustment.AI_SHARPEN, Adjustment.ENLARGE)),
 
     CROP(R.string.panel_crop),
     WARP(R.string.panel_perspective, values(Adjustment.WARP_VERTICAL..Adjustment.WARP_FILL)),
-    LENS(R.string.panel_lens, values(Adjustment.ABERRATION..Adjustment.DEFRINGE_GREEN_RANGE)),
+    LENS(
+        R.string.panel_lens,
+        values(Adjustment.ABERRATION..Adjustment.DEFRINGE_GREEN_RANGE) + values(Adjustment.LENS_PROFILE..Adjustment.LENS_SHADE_FAR),
+    ),
     ;
 
     fun reset(edits: Edits): Edits = when (this) {
@@ -79,7 +84,7 @@ internal enum class ToolGroup(
         R.string.group_collection, R.drawable.ic_swatches, R.drawable.ic_swatches_fill,
         Panel.FILTERS, Panel.PRESETS, Panel.MINE,
     ),
-    LIGHT(R.string.group_light, R.drawable.ic_sun, R.drawable.ic_sun_fill, Panel.LIGHT, Panel.CURVE, Panel.ZONES),
+    LIGHT(R.string.group_light, R.drawable.ic_sun, R.drawable.ic_sun_fill, Panel.LIGHT, Panel.CURVE, Panel.ZONES, Panel.HDR),
     COLOR(
         R.string.group_color, R.drawable.ic_drop, R.drawable.ic_drop_fill,
         Panel.COLOR, Panel.MIX, Panel.PICK, Panel.GRADE, Panel.MONO, Panel.PROFILE,
@@ -88,7 +93,10 @@ internal enum class ToolGroup(
         R.string.group_effect, R.drawable.ic_sparkle, R.drawable.ic_sparkle_fill,
         Panel.TEXTURE, Panel.VIGNETTE, Panel.GRAIN, Panel.GLOW,
     ),
-    DETAIL(R.string.group_detail, R.drawable.ic_triangle, R.drawable.ic_triangle_fill, Panel.SHARPEN, Panel.NOISE),
+    DETAIL(
+        R.string.group_detail, R.drawable.ic_triangle, R.drawable.ic_triangle_fill,
+        Panel.SHARPEN, Panel.NOISE, Panel.RESTORE,
+    ),
     CROP(R.string.group_crop, R.drawable.ic_crop, R.drawable.ic_crop_fill, Panel.CROP, Panel.WARP, Panel.LENS),
     MASK(R.string.group_mask, R.drawable.ic_selection_plus, R.drawable.ic_selection_plus),
     ERASE(R.string.group_erase, R.drawable.ic_eraser, R.drawable.ic_eraser),
@@ -108,6 +116,7 @@ internal enum class MixValue(@StringRes val label: Int, val of: (HueBand) -> Adj
 internal enum class SheetKind {
     HISTORY, VERSIONS, MORE, NAME_VERSION, DELETE_VERSION,
     NEW_PRESET, PASTE, NAME_PRESET, REPLACE_PRESET, DELETE_PRESET, DELETE_FILE,
+    LENSES,
 }
 
 /** Which tool is open, and what was chosen in it. */

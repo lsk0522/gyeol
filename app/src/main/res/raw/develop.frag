@@ -25,6 +25,7 @@ uniform float dehaze;
 uniform vec3 balance;      // what each colour of light is multiplied by
 uniform float gain;        // Exposure
 uniform float rollOff;
+uniform vec3 shade;        // what the lens took from the corners, and the width of the photo divided by its height
 uniform float clarity;
 uniform float textureAmount;
 uniform float vibrance;
@@ -229,6 +230,9 @@ void main() {
     }
 
     vec3 light = toLight(value);
+    vec2 away = (at - 0.5) * vec2(shade.z, 1.0);
+    float distance = dot(away, away) * 4.0 / (shade.z * shade.z + 1.0);
+    light *= max(1.0 + (shade.x + shade.y * distance) * distance, 0.0);
     if (glowAmount > 0.0) light += min(texture(glow, at).rgb * glowAmount, 1.0) * max(1.0 - light, 0.0);
     light *= balance;
     light = gain * light * pow(1.0 + rollOff * light * light * light, vec3(-1.0 / 3.0));

@@ -82,6 +82,7 @@ internal fun EditorSheets(session: EditorSession, state: EditorState) {
                 }
             }
             SheetKind.DELETE_FILE -> DeleteFilePage(session, close)
+            SheetKind.LENSES -> LensesPage(session, close)
         }
     }
 }

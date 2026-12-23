@@ -71,13 +71,26 @@ internal fun Repair.encode(): String = when (this) {
 
 /** Whether the pixels of the photo itself are changed, before light and colour. */
 val Edits.repairsPhoto: Boolean
+    get() = restoresPhoto || repairsPlaces
+
+/** Whether an image model works on all of the photo first. */
+val Edits.restoresPhoto: Boolean get() = this[Adjustment.AI_NOISE] > 0 || this[Adjustment.AI_SHARPEN] > 0
+
+/** Whether anything is painted over. */
+val Edits.repairsPlaces: Boolean
     get() = repairs.isNotEmpty() || this[Adjustment.BLEMISHES] > 0 || this[Adjustment.SKIN_SMOOTH] > 0
+
+/** What image models do to all of the photo. */
+val RestoredValues = listOf(Adjustment.AI_NOISE, Adjustment.AI_SHARPEN)
+
+private val RepairValues = RestoredValues + listOf(
+    Adjustment.BLEMISHES, Adjustment.SKIN_SMOOTH, Adjustment.RED_EYE_SIZE, Adjustment.RED_EYE_DARK,
+)
 
 /** Only what changes the pixels of the photo itself. */
 val Edits.repairWork: Edits
     get() = Edits().withRepairs(repairs).with(
-        *listOf(Adjustment.BLEMISHES, Adjustment.SKIN_SMOOTH, Adjustment.RED_EYE_SIZE, Adjustment.RED_EYE_DARK)
-            .map { it to this[it] }.toTypedArray(),
+        *RepairValues.map { it to this[it] }.toTypedArray(),
     )
 
 val Edits.blursLens: Boolean get() = this[Adjustment.LENS_BLUR] > 0

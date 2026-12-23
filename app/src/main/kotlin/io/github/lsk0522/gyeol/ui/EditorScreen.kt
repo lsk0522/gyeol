@@ -281,7 +281,9 @@ private fun PanelContent(
         Panel.GLOW -> GlowPanel(session)
         Panel.CROP -> FramePanel(session, photo)
         Panel.WARP -> WarpPanel(session) { onOpen(EditorPage.GUIDES) }
-        Panel.LENS -> LensPanel(session)
+        Panel.LENS -> LensPanel(session, state)
+        Panel.RESTORE -> RestorePanel(session, photo)
+        Panel.HDR -> HdrPanel(session)
         Panel.LIGHT, Panel.TEXTURE, Panel.VIGNETTE, Panel.GRAIN, Panel.SHARPEN, Panel.NOISE,
         -> Padded { panel.adjustments.forEach { EditSlider(session, it) } }
     }

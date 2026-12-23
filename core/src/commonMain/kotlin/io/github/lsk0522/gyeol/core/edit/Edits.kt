@@ -170,6 +170,36 @@ enum class Adjustment(val id: String, val range: IntRange, val default: Int = 0)
 
     /** Coloured patterns that fine cloth gets in photos. */
     MOIRE("moire", 0..100),
+
+    /** How much of what an image model makes of the photo is taken: without its noise, and with sharper edges. */
+    AI_NOISE("ai_noise", 0..100),
+    AI_SHARPEN("ai_sharpen", 0..100),
+
+    /** 1 saves the photo twice as wide and high, with detail made up by an image model. */
+    ENLARGE("enlarge", 0..1),
+
+    /** 1 makes bright places brighter than white on screens that can do that. */
+    HDR("hdr", 0..1),
+    HDR_AMOUNT("hdr_amount", 0..100, 70),
+
+    /** How far down from white it reaches. */
+    HDR_RANGE("hdr_range", 0..100, 40),
+
+    /** In tenths: 40 is four times as bright as white. */
+    HDR_PEAK("hdr_peak", 15..80, 40),
+
+    /** 1 undoes what the lens did to the photo, as much as the next two say. */
+    LENS_PROFILE("lens_profile", 0..1),
+    LENS_DISTORTION("lens_distortion", 0..200, 100),
+    LENS_VIGNETTE("lens_vignette", 0..200, 100),
+
+    /** The [LensData.number] of the lens. */
+    LENS("lens", 0..0xFFFFFF),
+
+    /** What is known about it, as in [LensFix], in tenths of a thousandth. */
+    LENS_BEND("lens_bend", -3000..3000),
+    LENS_SHADE("lens_shade", -50_000..50_000),
+    LENS_SHADE_FAR("lens_shade_far", -50_000..50_000),
     ;
 
     companion object {
@@ -258,7 +288,9 @@ data class Edits private constructor(
 
     companion object {
         private val Framing =
-            Adjustment.entries.filter { it in Adjustment.WARP_VERTICAL..Adjustment.ABERRATION_BLUE }.toSet()
+            (Adjustment.entries.filter { it in Adjustment.WARP_VERTICAL..Adjustment.ABERRATION_BLUE } + listOf(
+                Adjustment.ENLARGE, Adjustment.LENS_PROFILE, Adjustment.LENS_DISTORTION, Adjustment.LENS, Adjustment.LENS_BEND,
+            )).toSet()
 
         private const val CROP = "crop"
         private const val PICKED = "picked"

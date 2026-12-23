@@ -14,9 +14,12 @@ import androidx.compose.runtime.retain.RetainObserver
 import androidx.compose.runtime.setValue
 import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.EditHistory
+import io.github.lsk0522.gyeol.core.edit.LensData
+import io.github.lsk0522.gyeol.core.edit.withLens
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Part
 import io.github.lsk0522.gyeol.core.edit.Picture
+import io.github.lsk0522.gyeol.core.edit.RestoredValues
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
 import io.github.lsk0522.gyeol.core.edit.Upright
 import io.github.lsk0522.gyeol.core.edit.Version
@@ -45,6 +48,7 @@ class EditorTools(
     val presets: PresetStore,
     val colorFiles: ColorFileStore,
     val preparer: Preparer = Preparer(null, null),
+    val lenses: Lenses? = null,
 ) {
     /** Edits that were copied to be used on another photo. */
     var copied by mutableStateOf<Edits?>(null)
@@ -202,6 +206,34 @@ class EditorSession(
         })
     }
 
+    /** What the file says about the lens. Null until [findLens] has looked. */
+    var shot by mutableStateOf<Lenses.Shot?>(null)
+        private set
+
+    /** The lens that is corrected, or the one that would be. */
+    var lens by mutableStateOf<LensData?>(null)
+        private set
+
+    /** Looks up the lens, for the page about it. */
+    fun findLens() {
+        val lenses = tools.lenses ?: return
+        val chosen = edits[Adjustment.LENS]
+        if (shot != null && (chosen == 0 || lens?.number == chosen)) return
+        scope.launch {
+            val found = shot ?: lenses.shot(tools.resolver, uri).also { shot = it }
+            lens = (if (chosen != 0) lenses.find(chosen) else null) ?: lenses.match(found)
+        }
+    }
+
+    /** Undoes what [lens] did to the photo. Null stops that. */
+    fun correctLens(lens: LensData?) {
+        if (lens == null) return apply(edits.with(Adjustment.LENS_PROFILE, 0))
+        this.lens = lens
+        val shot = shot
+        val focal = shot?.focal ?: lens.usualFocal ?: return
+        apply(edits.withLens(lens, focal, shot?.opening, shot?.crop))
+    }
+
     /** Works out new edits away from the screen's thread. What the user changes meanwhile wins. */
     private fun measure(change: (Edits) -> Edits?, onNothing: () -> Unit = {}) {
         measuring?.cancel()
@@ -272,7 +304,9 @@ class EditorSession(
         val scale = minOf(edge.toFloat() / maxOf(width, height), photo.bitmap.width.toFloat() / photo.width)
         val smallWidth = (photo.width * scale).roundToInt().coerceAtLeast(1)
         val smallHeight = (photo.height * scale).roundToInt().coerceAtLeast(1)
-        val repaired = tools.preparer.repaired(photo, edits)
+        // A little picture is not worth starting the slow models.
+        val known = if (tools.preparer.restorer?.knows(photo, edits) == false) edits.reset(RestoredValues) else edits
+        val repaired = tools.preparer.repaired(photo, known)
         // Many pictures of the same size are asked for in a row.
         val source = small?.takeIf { it.source === repaired && it.bitmap.width == smallWidth && it.bitmap.height == smallHeight }
             ?: withContext(Dispatchers.Default) {

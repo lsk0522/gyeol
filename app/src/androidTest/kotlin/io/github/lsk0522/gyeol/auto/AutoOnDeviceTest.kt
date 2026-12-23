@@ -131,6 +131,7 @@ class AutoOnDeviceTest {
         val photo = File(app.getExternalFilesDir(null), "new.jpg").also { files += it }
         photo.writeBytes(File(file(scenery(0.5f), scale = 4).path!!).readBytes())
         val paths = listOf("/sdcard/DCIM/Camera/$name.jpg", "/sdcard/Download/$name-not.jpg")
+        val notifications = app.getSystemService<NotificationManager>()!!
         app.settingsStore.update { it.copy(auto = it.auto.copy(correctsNew = true)) }
         try {
             app.newPhotos.follow()
@@ -144,9 +145,11 @@ class AutoOnDeviceTest {
             app.newPhotos.correct()
             assertEquals(1, copiesOf(name).size)
             assertEquals(0, copiesOf("$name-not").size)
+            await { notifications.activeNotifications.isNotEmpty() }
         } finally {
             app.settingsStore.update { it.copy(auto = it.auto.copy(correctsNew = false)) }
             app.newPhotos.follow()
+            notifications.cancelAll() // It stays until someone looks at it.
             for (path in paths) {
                 shell("rm $path")
                 shell("content delete --uri content://media/external/images/media --where _data='${path.replace("/sdcard", "/storage/emulated/0")}'")

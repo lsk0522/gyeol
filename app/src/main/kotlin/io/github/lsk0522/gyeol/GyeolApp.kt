@@ -44,7 +44,7 @@ class GyeolApp : Application() {
     private val colorFiles by lazy { ColorFileStore(File(filesDir, "colors"), scope) }
     val presets by lazy { PresetStore(File(filesDir, "presets.txt"), colorFiles, scope) }
     val photoEngine by lazy { PhotoEngine(resources, colorFiles::cube) }
-    val photoSaver by lazy { PhotoSaver(this, photoEngine) }
+    val photoSaver by lazy { PhotoSaver(this, photoEngine, makeRoom = thumbnails::forget) }
     val editorTools by lazy {
         EditorTools(
             contentResolver, resources, drafts, photoEngine, photoSaver,

@@ -31,7 +31,7 @@ count() { grep -ohE '<testcase ' -r "$1" --include '*.xml' 2>/dev/null | wc -l; 
 ran="$(count app/build/outputs/androidTest-results)"
 api="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
 # Some tests are only meant for newer Androids.
-meant="$(cat $(find app/src/androidTest -name '*.kt') | awk -v api="$api" '
+meant="$(cat $(find app/src/androidTest app/src/sharedTest -name '*.kt') | awk -v api="$api" '
   /@SdkSuppress\(minSdkVersion = [0-9]+\)/ { least = $0; gsub(/[^0-9]/, "", least); if (least + 0 > api + 0) newer++ }
   /^ *@Test/ { all++ }
   END { print all - newer }')"

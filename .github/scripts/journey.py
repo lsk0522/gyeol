@@ -81,6 +81,8 @@ class Phone:
             time.sleep(0.5)
         self.shoot("missing")
         print(run("adb", "logcat", "-d", "-t", "200").stdout)
+        print("What the app noticed:")
+        print(run("adb", "logcat", "-d", "-s", "Gyeol:W").stdout[-6000:])
         sys.exit(f"{self.name}: {pattern!r} did not appear. On screen: {[name for name, _ in seen if name]}")
 
     def dismiss_system_dialog(self, seen):
@@ -445,6 +447,7 @@ def main():
     new = sys.argv[1]
     old = sys.argv[2] if len(sys.argv) > 2 else None
     adb("settings", "put", "global", "heads_up_notifications_enabled", "0")
+    print("Memory for one app:", adb("getprop", "dalvik.vm.heapgrowthlimit").strip(), "usually,", adb("getprop", "dalvik.vm.heapsize").strip(), "at most")
     make_photo()
     if old:
         update(old, new)

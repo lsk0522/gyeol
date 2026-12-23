@@ -1,0 +1,33 @@
+# Build output
+.gradle/
+.kotlin/
+build/
+captures/
+local.properties
+
+# IDE
+.idea/
+*.iml
+
+# Signing keys and secrets: this repository is public
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+keystore.properties
+google-services.json
+.env*
+
+# Personal photos and videos: this repository is public
+*.jpg
+*.jpeg
+*.heic
+*.heif
+*.dng
+*.mp4
+*.mov
+
+# System
+.DS_Store
+Thumbs.db

@@ -1,0 +1,92 @@
+package io.github.lsk0522.gyeol.settings
+
+import android.util.Log
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.lsk0522.gyeol.core.AppSettings
+import io.github.lsk0522.gyeol.core.BottomBar
+import io.github.lsk0522.gyeol.core.Rgb
+import io.github.lsk0522.gyeol.core.Scene
+import io.github.lsk0522.gyeol.core.SceneColors
+import io.github.lsk0522.gyeol.core.ThemeMode
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * The app's settings, kept on the device between launches.
+ *
+ * It lives as long as the app does, so closing the screen right after a change still saves it.
+ */
+class SettingsStore(private val dataStore: DataStore<Preferences>, scope: CoroutineScope) {
+    private val state = MutableStateFlow<AppSettings?>(null)
+
+    /** Null only while the saved settings are being read. */
+    val settings: StateFlow<AppSettings?> = state.asStateFlow()
+
+    init {
+        scope.launch {
+            val saved = load()
+            state.value = saved
+            // Dragging changes settings many times a second; only the latest value needs saving.
+            state.filterNotNull().dropWhile { it == saved }.conflate().collect { settings ->
+                try {
+                    save(settings)
+                } catch (e: IOException) {
+                    Log.w("Gyeol", "Could not save settings", e)
+                }
+            }
+        }
+    }
+
+    /** Applies at once on screen, then saves in the background. */
+    fun update(change: (AppSettings) -> AppSettings) {
+        state.update { it?.let(change) }
+    }
+
+    /** Reads what is on the device right now. */
+    suspend fun load(): AppSettings {
+        // An unreadable file must not stop the app from opening.
+        val saved = dataStore.data
+            .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+            .first()
+        return AppSettings(
+            bottomBar = BottomBar.decode(saved[BOTTOM_BAR]),
+            themeMode = ThemeMode.decode(saved[THEME_MODE]),
+            sceneColors = SceneColors(
+                Scene.entries.mapNotNull { scene ->
+                    saved[sceneKey(scene)]?.let(Rgb::parse)?.let { scene to it }
+                }.toMap(),
+            ),
+        )
+    }
+
+    private suspend fun save(settings: AppSettings) {
+        dataStore.edit { prefs ->
+            prefs[BOTTOM_BAR] = settings.bottomBar.encode()
+            prefs[THEME_MODE] = settings.themeMode.id
+            Scene.entries.forEach { scene ->
+                val color = settings.sceneColors.custom[scene]
+                if (color == null) prefs.remove(sceneKey(scene)) else prefs[sceneKey(scene)] = color.toHex()
+            }
+        }
+    }
+
+    private companion object {
+        val BOTTOM_BAR = stringPreferencesKey("bottom_bar")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        fun sceneKey(scene: Scene) = stringPreferencesKey("scene_color_${scene.id}")
+    }
+}

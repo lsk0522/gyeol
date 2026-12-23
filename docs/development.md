@@ -1,0 +1,29 @@
+# 개발 안내
+
+| 모듈 | 내용 |
+|---|---|
+| `core` | 하단 바 규칙, 화면 모드, 장면색 계산처럼 플랫폼과 상관없는 Kotlin 코드. iOS에서도 쓸 수 있게 안드로이드 기능을 넣지 않는다 |
+| `app` | 안드로이드 앱. 화면은 Jetpack Compose |
+
+JDK 17 이상과 Android SDK가 필요하다.
+
+```sh
+./gradlew :app:assembleRelease          # 설치용 APK
+./gradlew :core:jvmTest :app:testDebugUnitTest  # 테스트 (안드로이드 7과 16 조건)
+./gradlew :app:recordRoborazziDebug     # 모든 화면을 app/build/outputs/roborazzi 에 그림으로 저장
+./gradlew :app:connectedDebugAndroidTest  # 연결된 기기나 에뮬레이터에서 테스트
+```
+
+## 자동 빌드
+
+코드를 올릴 때마다 GitHub Actions가 비밀 정보 검사, 테스트, APK 빌드, 안드로이드 7과 16 에뮬레이터 실행을 한다. APK와 화면 그림은 각 실행의 Artifacts에 있다.
+
+## 서명 키
+
+이 저장소는 공개이므로 서명 키를 올리지 않는다. 아래 네 값을 GitHub의 Settings > Secrets and variables > Actions에 넣으면 그 키로 서명한다. 없으면 임시 키로 서명하며, 이때는 새 버전을 기존 앱 위에 설치할 수 없어 먼저 지워야 한다.
+
+`GYEOL_KEYSTORE_BASE64`, `GYEOL_KEYSTORE_PASSWORD`, `GYEOL_KEY_ALIAS`, `GYEOL_KEY_PASSWORD`
+
+## 문구 추가
+
+영어는 `app/src/main/res/values/strings.xml`, 한국어는 `values-ko/strings.xml`에 함께 넣는다.

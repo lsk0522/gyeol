@@ -1,87 +1,98 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.svg">
-  <img src="docs/readme/hero-light.svg" alt="가느다란 결무늬 속에서 Gyeol이라는 글자가 한글 '결'로 바뀌는 그림" width="100%">
-</picture>
-
-<h1 align="center">Gyeol</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/silk-still.webp">
+    <img src="docs/readme/silk.webp" alt="Gyeol. 검은 비단 위로 빛이 지나가면 Gyeol이라는 글자가 한글 '결'로 바뀝니다" width="100%">
+  </picture>
+</h1>
 
 <p align="center">
-처음 보는 영어 단어 같죠?<br>
-천천히, 소리 내어 읽어 보세요.
+  처음 보는 영어 단어 같죠?<br>
+  빛이 지나갈 때까지 잠깐만 기다려 보세요.
 </p>
 
 <br>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/writing-dark.svg">
-  <img src="docs/readme/writing-light.svg" alt="Gyeol을 소리 나는 대로 따라가며 가는 결로 한글 '결'을 써 내려가는 그림" width="100%">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/writing-dark.svg">
+    <img src="docs/readme/writing-light.svg" alt="Gyeol을 소리 나는 대로 따라가며 가는 결로 한글 '결'을 써 내려가는 그림" width="72%">
+  </picture>
+</p>
 
-<h2 align="center">네, 그 "결"이에요.</h2>
+<h2 align="center">네, 그 결이요.</h2>
 
 <p align="center">
-영어가 아니었어요. 나뭇결 할 때 그 <b>결</b>입니다.<br>
-어이없으셨다면 정상이에요. 이 앱을 만드는 사람도 그랬거든요.
+  영어가 아니라 한국어예요. 나뭇결 할 때 그 <b>결</b>.<br>
+  어이없으셨다면 정상입니다. 만드는 사람도 그랬거든요.
+</p>
+
+<br>
+<br>
+
+<img src="docs/readme/materials.webp" alt="나뭇결, 물결, 비단결, 숨결" width="100%">
+
+<br>
+<br>
+
+<p align="center">
+  켜와 짜임이 오래 쌓여 만들어 낸 무늬와 바탕.<br>
+  한국어는 그것을 한 글자로 <b>결</b>이라고 불러요.
 </p>
 
 <br>
 
-## 결이 뭔데요?
+<h2 align="center">사진에도 결이 있어요</h2>
 
-나무, 돌, 살갗, 비단 같은 것의 켜와 짜임이 만들어 내는 무늬와 바탕을 **결**이라고 해요.
-똑같은 결은 하나도 없고, 결을 따라가면 무엇이든 곱게 다듬어집니다.
+<p align="center">
+  노을에는 노을의 빛이, 밤에는 밤의 어둠이 있죠.<br>
+  Gyeol은 그 결을 읽고, 거스르지 않게 다듬는 앱이 되려고 해요.
+</p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/grains-dark.svg">
-  <img src="docs/readme/grains-light.svg" alt="나뭇결, 물결, 비단결, 숨결을 선으로 그린 네 개의 그림" width="100%">
-</picture>
+<br>
 
-## 사진에도 결이 있어요
+<img src="docs/readme/correction.webp" alt="어둡고 탁한 바다 노을 사진과 보정한 모습의 비교, 그 아래 자연스럽게, 선명하게, 분위기 있게 세 가지 보정안" width="100%">
 
-노을에는 노을의 빛이, 밤에는 밤의 어둠이 있습니다.
-Gyeol은 사진마다 다른 빛과 색의 결을 읽고, 그 결을 거스르지 않게 다듬는 앱이 되려고 해요.
+<br>
 
-> **사진의 결을 살리다.**
+<p align="center">
+  사진과 영상을 보고 어떤 장면인지 알아서 읽고, 어울리는 보정 세 가지를 보여 줘요.<br>
+  마음에 드는 하나만 고르면 끝. 더 만지고 싶다면 빛, 색, 곡선까지 전부 직접 조절할 수 있게 만들 거예요.
+</p>
 
-## 이런 앱을 만들려고 해요
+<br>
 
-> [!NOTE]
-> 지금은 **기획 단계**예요. 아직 내려받을 수 있는 앱은 없고, 아래는 앞으로 만들 내용입니다.
+<h2 align="center">지금은</h2>
 
-- **알아서 읽어요.** 풍경인지 인물인지, 어두운지 너무 밝은지 사진과 영상을 보고 판단해요.
-- **세 가지를 보여 줘요.** 어울리는 보정 세 가지 중에서 마음에 드는 하나만 고르면 돼요.
-- **깊게도 만질 수 있어요.** 전문가 탭에서는 빛, 색, 곡선까지 하나하나 직접 조절해요.
-- **사진은 폰 안에만 있어요.** 분석도 보정도 서버로 보내지 않고 기기 안에서 해요.
-- **광고가 없어요.**
+<p align="center">
+  <b>이제 막 만들기 시작했어요.</b> 아직 내려받을 수 있는 앱은 없습니다.<br>
+  안드로이드 7 이상에서 먼저, iOS 18 이상은 그다음에 만나요.
+</p>
 
-안드로이드 7 이상에서 먼저 만나고, iOS 18 이상은 그다음이에요.
+<p align="center">
+  사진은 폰 밖으로 나가지 않게, 광고는 하나도 없게 만들고 있어요.
+</p>
 
-### 색도 사진의 결을 따라가요
+<br>
 
-화면은 흑백으로 비워 두고, 색은 사진 속 장면이 정해요. 장면마다 색을 직접 바꿀 수도 있게 만들 거예요.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/scenes-dark.svg">
-  <img src="docs/readme/scenes-light.svg" alt="장면색 다섯 가지: 풍경은 초록, 인물은 빨강, 야간은 남색, 저조도는 보라, 과노출은 주황" width="100%">
-</picture>
+<h3 align="center">사진의 결을 살리다</h3>
 
 <br>
 
 <details>
-<summary><b>English</b></summary>
+<summary>English</summary>
 
 <br>
 
-**Gyeol** isn't an English word. It's the Korean word **결**, said in one syllable, roughly "gyuhl".
+**Gyeol** looks like an English word you haven't met yet. It's Korean: **결**, one syllable, roughly "gyuhl".
 
-It means *grain*: the pattern that layers and fibers leave in wood, stone, skin or silk. Koreans hear it in 나뭇결 (wood grain), 물결 (ripples on water) and 숨결 (breath).
+It means *grain*, the pattern that layers and fibers leave behind. Koreans hear it in 나뭇결 (wood grain), 물결 (ripples on water), 비단결 (the weave of silk) and 숨결 (breath).
 
-Photos have a grain too, in their light and color. Gyeol is a planned photo and video app that reads the scene, offers three fitting corrections, and lets you pick one. Experts will be able to adjust everything by hand. All processing is designed to stay on your device, with no ads.
+Photos have a grain too, in their light and color. Gyeol will be a photo and video app that reads the scene, offers three fitting corrections, and lets you pick one, with full manual control for those who want it. It is being designed to process everything on your device, with no ads.
 
-Android 7+ comes first, then iOS 18+. The project is in the planning stage, so there is nothing to download yet.
+Work has only just begun, so there is nothing to download yet. Android 7+ comes first, then iOS 18+. The pictures on this page are illustrations, not app screenshots.
 
 </details>
 
 <br>
 
-<p align="center"><sub>그림 속 글자는 <a href="https://github.com/orioncactus/pretendard">Pretendard</a>(SIL Open Font License 1.1)로 그렸습니다.</sub></p>
+<p align="center"><sub>made by Sunggwan</sub></p>

@@ -98,6 +98,21 @@ class Phone:
         print(run("adb", "logcat", "-d", "-s", "Gyeol:W").stdout[-6000:])
         sys.exit(f"{self.name}: {pattern!r} did not appear. On screen: {[name for name, _ in seen if name]}")
 
+    def wait_until_saved(self, pattern, still=240):
+        """Waits while the shown part grows. A slow emulator takes many minutes for one film, one that hangs shows the same part."""
+        part, since = None, time.time()
+        while time.time() - since < still:
+            seen = self.nodes()
+            if any(re.fullmatch(pattern, name, re.DOTALL) for name, _ in seen):
+                break
+            self.dismiss_system_dialog(seen)
+            now = next((name.partition("%")[0] for name, _ in seen if re.match(r"\d+%", name)), part)
+            if now != part:
+                part, since = now, time.time()
+            time.sleep(2)
+        # Tells what was on the screen when it is not there.
+        return self.find(pattern, seconds=10)
+
     def dismiss_system_dialog(self, seen):
         """A slow emulator says that its own parts do not answer. That is not about this app."""
         names = [name for name, _ in seen]
@@ -700,7 +715,7 @@ def films(language, folder, dark):
     phone.tap(words["save_to_gallery"])
     phone.find(words["video_saving"])
     phone.shoot("saving")
-    phone.find(words["video_saved"], seconds=900)
+    phone.wait_until_saved(words["video_saved"])
     phone.shoot("saved")
     lengths = film(wait_for_new(before, uri=FILMS))
     print(f"{phone.name}: the cut film has {lengths[0]} s of picture and {lengths[1]} s of sound")
@@ -721,7 +736,7 @@ def films(language, folder, dark):
     phone.scroll_to(words["auto_save"])
     phone.shoot("auto_end")
     phone.tap(words["auto_save"])
-    phone.find(words["video_saved"], seconds=900)
+    phone.wait_until_saved(words["video_saved"])
     phone.shoot("auto_saved")
     lengths = film(wait_for_new(before, uri=FILMS))
     print(f"{phone.name}: the corrected film has {lengths[0]} s of picture and {lengths[1]} s of sound")

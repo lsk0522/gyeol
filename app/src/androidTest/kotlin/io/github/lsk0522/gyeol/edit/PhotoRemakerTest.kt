@@ -33,6 +33,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -155,17 +156,31 @@ class PhotoRemakerTest {
             GLES30.glFramebufferTexture2D(
                 GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, texture[0], 0,
             )
+            // A colour that the photo does not have, to tell a picture that was not drawn from one that cannot be read.
+            GLES30.glClearColor(0f, 1f, 0f, 1f)
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
             drawer.draw(Motion.View(0.5f, 0.5f, 1f, tilt), width, 200)
-            val pixels = ByteBuffer.allocateDirect(width * 4)
-            GLES30.glReadPixels(0, 100, width, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
+            fun row() = ByteBuffer.allocateDirect(width * 4).also {
+                GLES30.glReadPixels(0, 100, width, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, it)
+            }
+            val pixels = row()
+            val readError = GLES30.glGetError()
             fun middle(isRed: Boolean): Float {
                 val found = (0 until width).filter { x ->
                     val red = pixels.get(x * 4).toInt() and 0xFF
                     val blue = pixels.get(x * 4 + 2).toInt() and 0xFF
                     if (isRed) red > 200 && blue < 100 else blue > 200 && red < 100
                 }
-                val seen = List(width / 8) { "%08x".format(pixels.getInt(it * 32)) }
-                assertTrue("No ${if (isRed) "near" else "far"} bar with a tilt of $tilt: $seen", found.isNotEmpty())
+                if (found.isEmpty()) {
+                    fun ByteBuffer.told() = List(width) { "%08x".format(getInt(it * 4)) }.groupingBy { it }.eachCount()
+                    val again = row().told()
+                    val state = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+                    drawer.draw(Motion.View(0.5f, 0.5f, 1f, tilt), width, 200)
+                    fail(
+                        "No ${if (isRed) "near" else "far"} bar with a tilt of $tilt: ${pixels.told()}, error $readError, " +
+                            "read again $again, target $state, drawn again ${row().told()}, error ${GLES30.glGetError()}",
+                    )
+                }
                 return found.average().toFloat()
             }
             middle(true) to middle(false)

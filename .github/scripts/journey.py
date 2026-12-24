@@ -11,6 +11,7 @@ Android and the app are used in Korean and in English, in the light and in the d
 import base64
 import io
 import re
+import struct
 import subprocess
 import sys
 import time
@@ -22,6 +23,8 @@ from PIL import Image, ImageStat
 APP = "io.github.lsk0522.gyeol"
 PHOTO = "/sdcard/Pictures/gyeol-journey.jpg"
 SIZE = (4000, 3000)
+RAW = "/sdcard/Pictures/gyeol-journey-raw.dng"
+RAW_SIZE = (1600, 1200)
 ROOT = Path(__file__).resolve().parents[2]
 SHOTS = ROOT / "app/build/outputs/device/journey"
 IMAGES = "content://media/external/images/media"
@@ -193,6 +196,87 @@ def make_photo():
         adb("content", "call", "--uri", "content://media/", "--method", "scan_volume", "--arg", "external_primary")
         time.sleep(5)
     file.unlink()
+
+
+def make_raw():
+    """A photo as the sensor of a phone saw it: a grid of red, green and blue, with a bright sky over dark ground."""
+    width, height = RAW_SIZE
+    rows = []
+    for y in range(height):
+        lights = [(3800 - y * 2 if y < height // 2 else 200 + (x // 40 * 37 + y // 40 * 53) % 160) for x in range(0, width, 2)]
+        # This sensor sees green twice as well as red and blue.
+        rows.append(b"".join(struct.pack("<HH", *((v // 2, v) if y % 2 == 0 else (v, v // 2))) for v in lights))
+    pixels = b"".join(rows)
+    entries, extra = [], b""
+
+    def tag(number, kind, *values):
+        nonlocal extra
+        size = {1: "B", 2: "B", 3: "H", 4: "I", 5: "I", 10: "i"}[kind]
+        data = struct.pack(f"<{len(values)}{size}", *values)
+        count = len(values) // (2 if kind in (5, 10) else 1)
+        entries.append((number, kind, count, data))
+
+    tag(254, 4, 0), tag(256, 4, width), tag(257, 4, height), tag(258, 3, 16), tag(259, 3, 1), tag(262, 3, 32803)
+    tag(271, 2, *b"Test\0"), tag(272, 2, *b"Test phone\0"), tag(273, 4, 8), tag(274, 3, 1), tag(277, 3, 1)
+    tag(278, 4, height), tag(279, 4, len(pixels)), tag(33421, 3, 2, 2), tag(33422, 1, 0, 1, 1, 2)
+    tag(50706, 1, 1, 4, 0, 0), tag(50708, 2, *b"Test phone\0"), tag(50717, 4, 4095)
+    from_light = [32406, -15372, -4986, -9689, 18758, 415, 557, -2040, 10570]
+    tag(50721, 10, *(number for part in from_light for number in (part, 10000)))
+    tag(50728, 5, 1, 2, 1, 1, 1, 2), tag(50778, 3, 21)
+    start = 8 + len(pixels)
+    after = start + 2 + 12 * len(entries) + 4
+    table = b""
+    for number, kind, count, data in entries:
+        if len(data) > 4:
+            place = struct.pack("<I", after + len(extra))
+            extra += data + b"\0" * (len(data) % 2)
+            data = place
+        table += struct.pack("<HHI", number, kind, count) + data.ljust(4, b"\0")
+    header = b"II*\0" + struct.pack("<I", start)
+    Path("journey.dng").write_bytes(header + pixels + struct.pack("<H", len(entries)) + table + b"\0" * 4 + extra)
+
+
+def develop_raw(phone, words):
+    """Opens a raw photo, takes its noise out with the image model, and saves it."""
+    make_raw()
+    run("adb", "push", "journey.dng", RAW)
+    Path("journey.dng").unlink()
+    end = time.time() + 120
+    while not (found := re.search(rf"_id=(\d+), _data=\S*{Path(RAW).name}",
+                                  adb("content", "query", "--uri", IMAGES, "--projection", "_id:_data"))):
+        if time.time() > end:
+            sys.exit("Android does not see the raw photo")
+        adb("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file://{RAW}")
+        adb("content", "call", "--uri", "content://media/", "--method", "scan_volume", "--arg", "external_primary")
+        time.sleep(3)
+    adb("am", "force-stop", APP)
+    adb("am", "start", "-W", "-a", "android.intent.action.EDIT", "-t", "image/x-adobe-dng",
+        "-d", f"{IMAGES}/{found.group(1)}", "-n", f"{APP}/.MainActivity")
+    phone.find("RAW", seconds=120)
+    phone.slide(words["adjust_exposure"], 0.35)
+    time.sleep(3)
+    phone.shoot("raw")
+    phone.tap(words["group_detail"], last=True)
+    phone.tap(words["panel_restore"])
+    phone.slide(words["adjust_ai_noise"], 0.9)
+    phone.find(words["restore_done"], seconds=400)
+    phone.shoot("raw_restored")
+    before = saved()
+    phone.tap(words["edit_save"])
+    phone.scroll_to(words["save_to_gallery"])
+    phone.shoot("raw_save")
+    phone.tap(words["save_to_gallery"])
+    phone.find(words["save_done"], seconds=300)
+    result = picture(wait_for_new(before))
+    if result.size != RAW_SIZE:
+        sys.exit(f"The raw photo was saved as {result.size}")
+    sky, ground = light(result.crop((0, 0, 1600, 500))), light(result.crop((0, 700, 1600, 1200)))
+    if not (sky > ground + 60 and ground > 5):
+        sys.exit(f"The raw photo came out with a sky of {sky:.0f} over ground of {ground:.0f}")
+    print(f"{phone.name}: a raw photo was developed and saved, sky {sky:.0f}, ground {ground:.0f}")
+    phone.check_health()
+    for key in {found.group(1), *(saved().keys() - before.keys())}:
+        adb("content", "delete", "--uri", f"{IMAGES}/{key}")
 
 
 def saved():
@@ -480,6 +564,8 @@ def journey(language, folder, dark):
         "--eu", "android.intent.extra.STREAM", f"{IMAGES}/{sent}", "-n", f"{APP}/.MainActivity")
     phone.find(words["auto_compare"], seconds=120)
     phone.shoot("shared")
+
+    develop_raw(phone, words)
 
     # The same filter for every photo at once.
     adb("am", "force-stop", APP)

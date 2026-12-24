@@ -26,6 +26,7 @@ import io.github.lsk0522.gyeol.core.edit.Repair
 import io.github.lsk0522.gyeol.core.edit.Shape
 import io.github.lsk0522.gyeol.core.edit.Stroke
 import io.github.lsk0522.gyeol.core.edit.Thing
+import io.github.lsk0522.gyeol.core.edit.around
 import io.github.lsk0522.gyeol.core.edit.blemishes
 import io.github.lsk0522.gyeol.core.edit.blursLens
 import io.github.lsk0522.gyeol.core.edit.calmRedEye

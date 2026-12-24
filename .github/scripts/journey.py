@@ -181,23 +181,24 @@ def make_photo():
     ])
     file = Path("journey.jpg")
     small.resize(SIZE, Image.Resampling.BICUBIC).save(file, quality=92)
-    adb("mkdir", "-p", "/sdcard/Pictures")
-    run("adb", "push", str(file), PHOTO)
-    file.unlink()
-    # Right after the start Android may not be listening yet.
-    end = time.time() + 240
+    # Right after the start the storage may not be there yet, and Android may not be listening.
+    end = time.time() + 180
     while Path(PHOTO).name not in adb("content", "query", "--uri", IMAGES, "--projection", "_data"):
         if time.time() > end:
-            sys.exit("Android does not see the photo")
+            sys.exit(f"Android does not see the photo. {adb('ls', '-l', '/sdcard/Pictures')} {adb('dumpsys', 'mount')[-3000:]}")
+        if adb("stat", "-c", "%s", PHOTO).strip() != str(file.stat().st_size):
+            adb("mkdir", "-p", "/sdcard/Pictures")
+            print("Copying the photo:", run("adb", "push", str(file), PHOTO).stdout.strip())
         adb("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file://{PHOTO}")
         adb("content", "call", "--uri", "content://media/", "--method", "scan_volume", "--arg", "external_primary")
-        time.sleep(3)
+        time.sleep(5)
+    file.unlink()
 
 
 def saved():
     """What this app has put into the gallery."""
     rows = adb("content", "query", "--uri", IMAGES, "--projection", "_id:_data")
-    return dict(re.findall(r"_id=(\d+), _data=(\S*_Gyeol\S*)", rows))
+    return dict(re.findall(r"_id=(\d+), _data=(.*_Gyeol.*)", rows))  # Android may add " (1)" to a name.
 
 
 def wait_for_new(before, count=1):
@@ -212,7 +213,7 @@ def wait_for_new(before, count=1):
 
 
 def picture(path):
-    data = subprocess.run(["adb", "exec-out", "cat", path], capture_output=True).stdout
+    data = subprocess.run(["adb", "exec-out", f"cat '{path}'"], capture_output=True).stdout
     image = Image.open(io.BytesIO(data)).convert("RGB")
     image.load()
     return image

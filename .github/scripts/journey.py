@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from imageio_ffmpeg import get_ffmpeg_exe
-from PIL import Image
+from PIL import Image, ImageStat
 
 APP = "io.github.lsk0522.gyeol"
 PHOTO = "/sdcard/Pictures/gyeol-journey.jpg"
@@ -46,6 +46,9 @@ class Words:
     def __init__(self, folder):
         tree = ET.parse(ROOT / f"app/src/main/res/{folder}/strings.xml")
         self.all = {s.get("name"): "".join(s.itertext()) for s in tree.getroot().iter("string")}
+        # The form for many. The number in it fits any.
+        for many in tree.getroot().iter("plurals"):
+            self.all[many.get("name")] = "".join(many.find("item[@quantity='other']").itertext())
 
     def __getitem__(self, name):
         text = self.all[name].replace("\\n", "\n").replace("\\'", "'").replace("%%", "%")
@@ -168,10 +171,7 @@ def make_photo():
     ])
     file = Path("journey.jpg")
     small.resize(SIZE, Image.Resampling.BICUBIC).save(file, quality=92)
-    adb("mkdir", "-p", "/sdcard/Pictures")
-    run("adb", "push", str(file), PHOTO)
-    file.unlink()
-    wait_until_seen(IMAGES, PHOTO)
+    give(file, PHOTO, IMAGES)
 
 
 def make_film():
@@ -182,41 +182,45 @@ def make_film():
         "-f", "lavfi", "-i", f"{picture},hflip,negate,eq=brightness=0.2:saturation=0.5",
         "-f", "lavfi", "-i", "sine=frequency=440:duration=6", "-filter_complex", "[0:v][1:v]concat[v]",
         "-map", "[v]", "-map", "2:a", "-c:v", "libx264", "-profile:v", "main", "-pix_fmt", "yuv420p", "-c:a", "aac", str(file), check=True)
-    adb("mkdir", "-p", "/sdcard/Movies")
-    run("adb", "push", str(file), FILM)
-    file.unlink()
-    wait_until_seen(FILMS, FILM)
+    give(file, FILM, FILMS)
 
 
-def wait_until_seen(uri, path):
-    """Right after the start, Android may not be listening yet."""
-    end = time.time() + 120
+def give(file, path, uri):
+    """Puts [file] on the phone, where the gallery finds it."""
+    # Right after the start the storage may not be there yet, and Android may not be listening.
+    end = time.time() + 180
+    folder = str(Path(path).parent)
     while Path(path).name not in adb("content", "query", "--uri", uri, "--projection", "_data"):
         if time.time() > end:
-            sys.exit(f"Android does not see {path}")
+            sys.exit(f"Android does not see {path}. {adb('ls', '-l', folder)} {adb('dumpsys', 'mount')[-3000:]}")
+        if adb("stat", "-c", "%s", path).strip() != str(file.stat().st_size):
+            adb("mkdir", "-p", folder)
+            print("Copying:", run("adb", "push", str(file), path).stdout.strip())
         adb("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file://{path}")
         adb("content", "call", "--uri", "content://media/", "--method", "scan_volume", "--arg", "external_primary")
-        time.sleep(3)
+        time.sleep(5)
+    file.unlink()
 
 
 def saved(uri=IMAGES):
     """What this app has put into the gallery."""
     rows = adb("content", "query", "--uri", uri, "--projection", "_id:_data")
-    return dict(re.findall(r"_id=(\d+), _data=(\S*_Gyeol\S*)", rows))
+    return dict(re.findall(r"_id=(\d+), _data=(.*_Gyeol.*)", rows))  # Android may add " (1)" to a name.
 
 
-def wait_for_new(before, uri=IMAGES):
-    end = time.time() + 90
+def wait_for_new(before, count=1, uri=IMAGES):
+    """The places of [count] photos that were not there before, or of the only one."""
+    end = time.time() + 90 * count
     while time.time() < end:
-        new = {key: path for key, path in saved(uri).items() if key not in before}
-        if new:
-            return next(iter(new.values()))
+        new = [path for key, path in saved(uri).items() if key not in before]
+        if len(new) >= count:
+            return new if count > 1 else new[0]
         time.sleep(1)
-    sys.exit("Nothing new came into the gallery")
+    sys.exit(f"Less than {count} new ones came into the gallery")
 
 
 def picture(path):
-    data = subprocess.run(["adb", "exec-out", "cat", path], capture_output=True).stdout
+    data = subprocess.run(["adb", "exec-out", f"cat '{path}'"], capture_output=True).stdout
     image = Image.open(io.BytesIO(data)).convert("RGB")
     image.load()
     return image
@@ -446,6 +450,31 @@ def journey(language, folder, dark):
         "--eu", "android.intent.extra.STREAM", f"{IMAGES}/{sent}", "-n", f"{APP}/.MainActivity")
     phone.find(words["auto_compare"], seconds=120)
     phone.shoot("shared")
+
+    # The same filter for every photo at once.
+    adb("am", "force-stop", APP)
+    phone.open()
+    phone.tap(words["tab_photo"], last=True)
+    phone.tap(words["select"])
+    phone.tap(words["select_all"])
+    phone.shoot("selected")
+    before = saved()
+    phone.tap(words["select_go"])
+    phone.find(words["batch_save"], seconds=180)
+    phone.tap(words["batch_same"])
+    phone.scroll_to(words["filter_strong_mono"])
+    phone.tap(words["filter_strong_mono"])
+    time.sleep(6)
+    phone.shoot("same_for_all")
+    phone.tap(words["batch_save"])
+    phone.find(words["batch_saved"], seconds=300)
+    phone.shoot("all_saved")
+    all_gray = [picture(path) for path in wait_for_new(before, count=len(before) + 1)]
+    for gray in all_gray:
+        red, green, blue = ImageStat.Stat(gray).mean
+        if gray.size != SIZE or max(red, green, blue) - min(red, green, blue) > 3:
+            sys.exit(f"A black and white photo came out with {gray.size} and {red:.0f}, {green:.0f}, {blue:.0f}")
+    print(f"{phone.name}: the same filter on {len(all_gray)} photos")
     phone.check_health()
     for key in saved():
         adb("content", "delete", "--uri", f"{IMAGES}/{key}")
@@ -507,7 +536,7 @@ def films(language, folder, dark):
     phone.shoot("saving")
     phone.find(words["video_saved"], seconds=300)
     phone.shoot("saved")
-    lengths = film(wait_for_new(before, FILMS))
+    lengths = film(wait_for_new(before, uri=FILMS))
     print(f"{phone.name}: the cut film has {lengths[0]} s of picture and {lengths[1]} s of sound")
     if not 0.4 < lengths[0] < 5 or abs(lengths[0] - lengths[1]) > 0.3:
         sys.exit("The film was not cut as shown")
@@ -528,7 +557,7 @@ def films(language, folder, dark):
     phone.tap(words["auto_save"])
     phone.find(words["video_saved"], seconds=300)
     phone.shoot("auto_saved")
-    lengths = film(wait_for_new(before, FILMS))
+    lengths = film(wait_for_new(before, uri=FILMS))
     print(f"{phone.name}: the corrected film has {lengths[0]} s of picture and {lengths[1]} s of sound")
     if any(abs(length - 6) > 0.3 for length in lengths):
         sys.exit("The corrected film is not as long as the original")

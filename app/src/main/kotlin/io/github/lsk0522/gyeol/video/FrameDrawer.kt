@@ -213,11 +213,11 @@ class FrameDrawer(resources: Resources, colorFiles: (String) -> ColorCube?) {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, target.buffer)
             GLES30.glViewport(0, 0, target.width, target.height)
             GLES30.glUseProgram(id)
-            val slot = if (isExternal) DECODER_SLOT else 0
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + slot)
+            // Some older drivers show nothing of a decoder's texture in any other slot.
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             val kind = if (isExternal) GLES11Ext.GL_TEXTURE_EXTERNAL_OES else GLES30.GL_TEXTURE_2D
             GLES30.glBindTexture(kind, texture)
-            GLES30.glUniform1i(GLES30.glGetUniformLocation(id, "frame"), slot)
+            GLES30.glUniform1i(GLES30.glGetUniformLocation(id, "frame"), 0)
             GLES30.glUniform1i(GLES30.glGetUniformLocation(id, "transfer"), transfer.ordinal)
             GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(id, "turn"), 1, false, turn, 0)
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
@@ -226,7 +226,6 @@ class FrameDrawer(resources: Resources, colorFiles: (String) -> ColorCube?) {
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
             GLES30.glDisableVertexAttribArray(0)
             GLES30.glBindTexture(kind, 0)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             checkGl("copy a frame")
         }
 
@@ -237,12 +236,6 @@ class FrameDrawer(resources: Resources, colorFiles: (String) -> ColorCube?) {
     }
 
     companion object {
-        /**
-         * Where textures of a decoder are bound, and nothing else. Some older drivers mix them up with the ordinary
-         * textures of the same slot.
-         */
-        const val DECODER_SLOT = 7
-
         /** For a texture that has its bottom row first already. */
         val BottomFirst = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
         private val TopFirst = floatArrayOf(1f, 0f, 0f, 0f, 0f, -1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 1f)

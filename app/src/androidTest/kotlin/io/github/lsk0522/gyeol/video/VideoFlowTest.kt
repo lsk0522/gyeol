@@ -12,8 +12,10 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -23,6 +25,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.lsk0522.gyeol.GyeolApp
 import io.github.lsk0522.gyeol.MainActivity
 import io.github.lsk0522.gyeol.R
+import io.github.lsk0522.gyeol.audit
 import io.github.lsk0522.gyeol.core.AppSettings
 import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.video.SECOND
@@ -34,6 +37,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -79,8 +83,14 @@ class VideoFlowTest {
         }
     }
 
+    /** What would keep someone from using a screen. All of it is told at the end. */
+    private val problems = mutableListOf<String>()
+
     @After
-    fun tidyUp() = added.forEach { app.contentResolver.delete(it, null, null) }
+    fun tidyUp() {
+        added.forEach { app.contentResolver.delete(it, null, null) }
+        if (problems.isNotEmpty()) fail(problems.joinToString("\n\n"))
+    }
 
     @Test
     fun aVideoIsCutChangedAndSaved() {
@@ -191,6 +201,7 @@ class VideoFlowTest {
         Thread.sleep(1500)
         shell("mkdir -p $SCREENS")
         shell("screencap -p $SCREENS/$name.png")
+        runCatching { rule.onAllNodes(isRoot()).onLast().audit(name) }.onFailure { problems += it.message.orEmpty() }
         return InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
     }
 

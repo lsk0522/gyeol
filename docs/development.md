@@ -42,7 +42,8 @@ AI 모델 두 개는 `app/src/main/assets/scene`에 들어 있고 LiteRT로 폰 
 - 자동 보정: `SceneFinder`가 장면이 바뀌는 곳을 찾고, 장면마다 가운데 프레임을 사진처럼 읽습니다. 밝기가 많이 달라지는 장면에는 키프레임을 넣습니다.
 - 저장은 `VideoSaver`와 포그라운드 서비스 `VideoSavingService`가 하며, 앱을 떠나도 계속됩니다.
 - 기기 테스트는 영상을 직접 만들어 씁니다(`TestVideo`). 번쩍임과 삐 소리가 같은 때에 나는 영상으로 소리 밀림을, 멈춘 장면으로 깜빡임을 잽니다. 안드로이드의 기본 AAC 인코더는 소리를 1600샘플(안드로이드 9까지는 2048샘플) 늦게 내보내는데 그 말을 해 주지 않아서, `EncoderFactory`가 그만큼 당깁니다.
-- 드라이버 문제: 에뮬레이터의 안드로이드 7에서는 여러 단계로 만든 `glTexStorage2D` 텍스처에 그릴 수 없습니다. `glTexImage2D`로 만들고 `glGenerateMipmap`을 부릅니다.
+- 드라이버 문제: 에뮬레이터의 안드로이드 7에서는 여러 단계로 만든 `glTexStorage2D` 텍스처에 그릴 수 없습니다. `glTexImage2D`로 만들고 `glGenerateMipmap`을 부릅니다. 디코더의 텍스처는 첫 번째 칸(`GL_TEXTURE0`)에서만 그려지고, 그린 뒤에는 보통 텍스처를 쓰는 프로그램을 한 번 골라야 다음 텍스처가 바르게 묶입니다.
+- 안드로이드 7의 `MediaMetadataRetriever`는 정확한 때를 달라고 해도 키프레임만 돌려줍니다. 그래서 안드로이드 8.1까지는 `FrameDecoder`가 직접 디코딩합니다.
 
 ## 화면 검사
 

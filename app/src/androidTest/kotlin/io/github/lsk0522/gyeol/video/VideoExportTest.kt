@@ -205,7 +205,7 @@ class VideoExportTest {
             val seen = times.map { level(it, isExact = true) }
             val wanted = times.map { (it / 500_000 * 25 + 40).toInt() }
             assertTrue("$seen instead of $wanted", seen.zip(wanted).all { (a, b) -> abs(a - b) <= 8 })
-            // A frame nearby is enough, but it must not always be the first one.
+            // A frame nearby is enough, but not the first one for all of them.
             val near = listOf(100_000L, 2_000_000L, 3_600_000L).map { level(it, isExact = false) }
             assertTrue("$near", near[1] > near[0] + 40 && near[2] > near[1])
         }

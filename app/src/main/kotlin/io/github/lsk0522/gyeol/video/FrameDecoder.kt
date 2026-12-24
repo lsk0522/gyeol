@@ -14,13 +14,14 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.inspector.MediaExtractorCompat
 import java.io.Closeable
 import java.io.IOException
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
  * Gets single frames out of a video with a decoder of its own.
  *
- * Android has a class for that, but the one of Android 7 gives a frame that stands for itself instead of the right one,
- * often always the first. Its way to read files has the same fault, so this does not use that either.
+ * Android has a class for that, but the one of Android 7 always gives a frame that stands for itself instead of the one
+ * asked for, in some videos the first for every time. Its way to read files does not always find a time either.
  */
 @OptIn(UnstableApi::class)
 class FrameDecoder(context: Context, uri: Uri) : Closeable {
@@ -34,6 +35,9 @@ class FrameDecoder(context: Context, uri: Uri) : Closeable {
     /** The time of the frame that came out last, while the ones after it can still follow. */
     private var last: Long? = null
     private var isFed = false
+
+    /** Whether frames that stand for themselves, which are found quickly, are far apart. */
+    private var isSparse = false
 
     init {
         var made: MediaCodec? = null
@@ -64,10 +68,11 @@ class FrameDecoder(context: Context, uri: Uri) : Closeable {
      * @param isExact otherwise a frame nearby will do, which is found much faster
      */
     fun frame(time: Long, width: Int, height: Int, isExact: Boolean): Bitmap? {
-        val goal = if (isExact) startNear(time) else {
+        if (!isExact && !isSparse) {
             seek(time, MediaExtractorCompat.SEEK_TO_CLOSEST_SYNC)
-            Long.MIN_VALUE
+            isSparse = abs(extractor.sampleTime - time) > NEARBY
         }
+        val goal = if (isExact || isSparse) startNear(time) else Long.MIN_VALUE
         val info = MediaCodec.BufferInfo()
         var idle = 0
         while (idle < MOST_IDLE) {
@@ -101,7 +106,7 @@ class FrameDecoder(context: Context, uri: Uri) : Closeable {
     /** Goes on from the last frame if that is shorter than beginning at the next frame that stands for itself. */
     private fun startNear(time: Long): Long {
         val last = last
-        if (last == null || time <= last || time - last > SECOND_APART) seek(time, MediaExtractorCompat.SEEK_TO_PREVIOUS_SYNC)
+        if (last == null || time <= last || time - last > WORTH_GOING_ON) seek(time, MediaExtractorCompat.SEEK_TO_PREVIOUS_SYNC)
         return time
     }
 
@@ -205,8 +210,17 @@ class FrameDecoder(context: Context, uri: Uri) : Closeable {
     private companion object {
         const val TIMEOUT = 10_000L
         const val MOST_IDLE = 300
-        const val SECOND_APART = 1_000_000L
+        const val WORTH_GOING_ON = 3_000_000L
+        const val NEARBY = 1_500_000L
     }
 }
 
-internal fun MediaFormat.number(key: String): Int? = if (containsKey(key)) getInteger(key) else null
+/** Null when nothing is said about [key]. Some put a frame rate in as a fraction. */
+internal fun MediaFormat.number(key: String): Int? = when {
+    !containsKey(key) -> null
+    else -> try {
+        getInteger(key)
+    } catch (_: ClassCastException) {
+        getFloat(key).roundToInt()
+    }
+}

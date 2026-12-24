@@ -126,7 +126,7 @@ class Preparer(private val finder: Finder?, private val filler: Filler?, val res
                     is Repair.Patch -> pixels.patch(repair)
                     is Repair.RedEye ->
                         pixels.calmRedEye(repair, edits.amount(Adjustment.RED_EYE_SIZE), edits.amount(Adjustment.RED_EYE_DARK))
-                    is Repair.Erase -> filling(photo, edits.repairs.take(place + 1), repair, pixels, findings)?.let {
+                    is Repair.Erase -> filling(photo, edits.repairs.take(place + 1), repair, pixels, findings, isKept = isCopy)?.let {
                         pixels.fill(it.hole, it.picture)
                         holes += it.hole
                     }
@@ -144,12 +144,12 @@ class Preparer(private val finder: Finder?, private val filler: Filler?, val res
         }
 
     private suspend fun filling(
-        photo: EditablePhoto, soFar: List<Repair>, erase: Repair.Erase, pixels: Pixels, findings: Findings,
+        photo: EditablePhoto, soFar: List<Repair>, erase: Repair.Erase, pixels: Pixels, findings: Findings, isKept: Boolean,
     ): Filling? {
         val kept = synchronized(fillings) { fillings.getOrPut(photo) { Fillings() } }
         kept[soFar]?.let { return it }
         val hole = pixels.hole(erase, erase.found?.let { findings.find(it) }) ?: return null
-        return Filling(hole, fill(pixels.around(hole), hole.isGone)).also { kept.put(soFar, it) }
+        return Filling(hole, fill(pixels.around(hole), hole.isGone)).also { if (isKept) kept.put(soFar, it) }
     }
 
     /** Makes something up for [hole], and once more for those places of it where a new thing appeared. */
@@ -211,16 +211,13 @@ class Preparer(private val finder: Finder?, private val filler: Filler?, val res
         faces to if (strength == 0 || faces == 0) 0 else spotsIn(BitmapPixels(photo.bitmap), findings, strength).size
     }
 
-    /** What every mask of [edits] means in [photo], which already has its repairs. */
-    suspend fun masks(photo: EditablePhoto, edits: Edits): Map<Mask, MaskMap> {
-        val areas = edits.masks.filter { it.changesSomething }.map { it.area }.distinct()
-        if (areas.isEmpty()) return emptyMap()
+    /** Tells [use] what each of [areas] means in [photo], which already has its repairs. */
+    suspend fun masks(photo: EditablePhoto, areas: Set<Mask>, use: (Mask, MaskMap) -> Unit) {
+        if (areas.isEmpty()) return
         val findings = findings(photo)
         for (part in areas.flatMap { it.parts }) if (part.shape.needsModel) findings.find(part.shape)
-        return withContext(Dispatchers.Default) {
-            val maker = MaskMaker(photo.picture, findings::known)
-            areas.mapNotNull { area -> maker.map(area)?.let { area to it } }.toMap()
-        }
+        val maker = MaskMaker(photo.picture, findings::known)
+        for (area in areas) withContext(Dispatchers.Default) { maker.map(area) }?.let { use(area, it) }
     }
 
     /** Where [mask] is in [photo] itself, for a small picture of it. */

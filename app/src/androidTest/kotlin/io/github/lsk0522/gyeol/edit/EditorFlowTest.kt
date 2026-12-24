@@ -28,6 +28,7 @@ import io.github.lsk0522.gyeol.core.AppSettings
 import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Presets
+import io.github.lsk0522.gyeol.core.edit.Shape
 import io.github.lsk0522.gyeol.library.LibraryPermissions
 import io.github.lsk0522.gyeol.library.shell
 import org.junit.After
@@ -187,7 +188,8 @@ class EditorFlowTest {
         fun edits() = app.drafts.drafts.value?.firstOrNull()?.edits ?: Edits()
         tap(R.string.group_mask)
         tap(R.string.mask_radial)
-        photo.performTouchInput { swipe(center, percentOffset(0.95f, 0.5f)) }
+        // Dragged a little to the right by its middle, which stays under it.
+        photo.performTouchInput { swipe(center, percentOffset(0.55f, 0.5f)) }
         screen("places_2_radial")
         // The same word is at the bottom, for the whole photo.
         tap(R.string.group_light)
@@ -198,6 +200,8 @@ class EditorFlowTest {
         val before = screen("places_1_opened")
         slide(R.string.adjust_exposure, -200f)
         rule.waitUntil(TIMEOUT) { edits().masks.singleOrNull()?.edits?.get(Adjustment.EXPOSURE) == -200 }
+        val radial = edits().masks.single().parts.single().shape as Shape.Radial
+        assertTrue("The mask is at ${radial.middle}", radial.middle.x in 0.51f..0.7f)
         val darker = screen("places_3_darker")
         assertTrue("From ${brightness(before)} to ${brightness(darker)}", brightness(darker) < brightness(before) * 0.7f)
         assertEquals(0, edits()[Adjustment.EXPOSURE])

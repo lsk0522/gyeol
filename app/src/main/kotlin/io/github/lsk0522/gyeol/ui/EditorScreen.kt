@@ -30,6 +30,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,6 +39,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -104,7 +106,9 @@ internal fun EditorScreen(
         GroupBar(state.group, state::open)
     }
     Box(Modifier.fillMaxSize()) {
-        EditorFrame(session, state, backTo, onBack, onOpen, preview, controls)
+        CompositionLocalProvider(LocalExplain provides state::explain) {
+            EditorFrame(session, state, backTo, onBack, onOpen, preview, controls)
+        }
         if (photo != null) EditorSheets(session, state)
     }
 }
@@ -122,7 +126,9 @@ private fun EditorFrame(
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
         TopBar(
-            start = { BackKey(onBack, backTo) },
+            start = {
+                BoxWithConstraints { BackKey(onBack, backTo, hasRoom = maxWidth > 100.dp) }
+            },
             end = { TextKey(stringResource(R.string.edit_save), { onOpen(EditorPage.SAVE) }, enabled = photo != null) },
         ) {
             StepKey(R.drawable.ic_arrow_u_up_left, R.string.edit_undo, session.history.canUndo, session::undo)
@@ -131,6 +137,7 @@ private fun EditorFrame(
                 session.commit()
                 state.open(SheetKind.HISTORY)
             }
+            StepKey(R.drawable.ic_magnifying_glass, R.string.find_tool, photo != null) { onOpen(EditorPage.FIND) }
         }
         BoxWithConstraints(Modifier.weight(1f)) {
             if (maxWidth > maxHeight) {
@@ -152,7 +159,7 @@ private fun EditorFrame(
 
 @Composable
 internal fun StepKey(@DrawableRes icon: Int, @StringRes name: Int, enabled: Boolean, onClick: () -> Unit) {
-    BareKey(onClick, Modifier.width(52.dp), enabled) {
+    BareKey(onClick, Modifier.width(48.dp), enabled) {
         Icon(icon, color = LocalColors.current.tint, description = stringResource(name))
     }
 }
@@ -254,10 +261,17 @@ internal fun Padded(content: @Composable ColumnScope.() -> Unit) =
 @Composable
 internal fun EditSlider(
     session: EditorSession, adjustment: Adjustment, name: String = stringResource(adjustment.label),
-) = AdjustSlider(
-    name, adjustment, session.edits[adjustment],
-    { session.change(session.edits.with(adjustment, it)) }, session::commit,
-)
+) {
+    val explain = LocalExplain.current
+    AdjustSlider(
+        name, adjustment, session.edits[adjustment],
+        { session.change(session.edits.with(adjustment, it)) }, session::commit,
+        onExplain = { explain(adjustment) },
+    )
+}
+
+/** Tells what a value does, for the one whose name is held. */
+internal val LocalExplain = staticCompositionLocalOf<(Adjustment) -> Unit> { {} }
 
 @Composable
 internal fun PanelContent(

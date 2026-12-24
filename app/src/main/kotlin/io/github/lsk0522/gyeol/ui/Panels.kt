@@ -124,7 +124,7 @@ internal enum class MixValue(@StringRes val label: Int, val of: (HueBand) -> Adj
 /** What lies over the editor. */
 internal enum class SheetKind {
     HISTORY, VERSIONS, MORE, NAME_VERSION, DELETE_VERSION,
-    NEW_PRESET, PASTE, NAME_PRESET, REPLACE_PRESET, DELETE_PRESET, DELETE_FILE,
+    NEW_PRESET, PASTE, NAME_PRESET, REPLACE_PRESET, DELETE_PRESET, DELETE_FILE, EXPLAIN,
 }
 
 /** Which tool is open, and what was chosen in it. */
@@ -160,7 +160,7 @@ internal class EditorState(group: ToolGroup = ToolGroup.LIGHT) {
     var sheet by mutableStateOf<SheetKind?>(null)
         private set
 
-    /** Which preset or version the sheet is about. */
+    /** Which preset, version or [Adjustment] the sheet is about. */
     var target by mutableIntStateOf(0)
         private set
 
@@ -179,6 +179,22 @@ internal class EditorState(group: ToolGroup = ToolGroup.LIGHT) {
         this.target = target
         picks = null
     }
+
+    /** Goes to where [adjustment] can be changed. */
+    fun open(adjustment: Adjustment) {
+        val group = ToolGroup.entries.find { group -> group.panels.any { adjustment in it.adjustments } } ?: return
+        this.group = group
+        open(group.panels.first { adjustment in it.adjustments })
+        HueBand.entries.find { adjustment in it.shift..it.brightness }?.let { band = it }
+        GradedZone.entries.find { adjustment in it.hue..it.brightness }?.let { zone = it }
+    }
+
+    fun open(group: ToolGroup, panel: Panel) {
+        this.group = group
+        open(panel)
+    }
+
+    fun explain(adjustment: Adjustment) = open(SheetKind.EXPLAIN, adjustment.ordinal)
 
     companion object {
         val Saver: Saver<EditorState, Any> = listSaver(

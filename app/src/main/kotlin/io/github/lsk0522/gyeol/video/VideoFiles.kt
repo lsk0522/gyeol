@@ -101,8 +101,6 @@ class VideoFiles(private val context: Context) {
     }
 }
 
-private fun MediaFormat.number(key: String): Int? = if (containsKey(key)) getInteger(key) else null
-
 private inline fun <T> MediaMetadataRetriever.useWith(context: Context, uri: Uri, work: (MediaMetadataRetriever) -> T): T =
     try {
         setDataSource(context, uri)
@@ -114,6 +112,17 @@ private inline fun <T> MediaMetadataRetriever.useWith(context: Context, uri: Uri
 /** Gets single frames out of one file. Not for more than one thread. */
 class FrameReader(context: Context, uri: String) : Closeable {
     private val retriever = MediaMetadataRetriever()
+
+    /** Only older versions of Android need it. */
+    private val lazyDecoder = lazy {
+        try {
+            FrameDecoder(context, uri.toUri())
+        } catch (e: IOException) {
+            Log.w("Gyeol", "No decoder for single frames", e)
+            null
+        }
+    }
+    private val decoder by lazyDecoder
 
     init {
         try {
@@ -135,7 +144,9 @@ class FrameReader(context: Context, uri: String) : Closeable {
         val width = (source.width * scale).roundToInt().coerceAtLeast(1)
         val height = (source.height * scale).roundToInt().coerceAtLeast(1)
         val found = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && scale < 1) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P && decoder != null) {
+                decoder?.frame(time, width, height, isExact)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && scale < 1) {
                 retriever.getScaledFrameAtTime(time, option, width, height)
             } else {
                 retriever.getFrameAtTime(time, option)
@@ -148,5 +159,8 @@ class FrameReader(context: Context, uri: String) : Closeable {
         return if (plain.width == width && plain.height == height) plain else plain.scale(width, height)
     }
 
-    override fun close() = retriever.release()
+    override fun close() {
+        retriever.release()
+        if (lazyDecoder.isInitialized()) decoder?.close()
+    }
 }

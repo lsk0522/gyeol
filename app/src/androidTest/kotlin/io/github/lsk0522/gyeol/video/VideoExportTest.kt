@@ -188,6 +188,30 @@ class VideoExportTest {
         assertEquals(0.25f, TestVideo.loudness(result).max(), 0.08f)
     }
 
+    /** Finding scenes, the timeline and the small pictures of the styles all depend on it. */
+    @Test
+    fun singleFramesAreTheOnesAskedFor() {
+        val file = File(folder, "in.mp4")
+        // Brighter with every half second, and turned like most films of phones.
+        TestVideo.write(file, 320, 240, frames = 120, turn = 90, sound = null) { (it / 15 * 25 + 40).let { level -> Color.rgb(level, level, level) } }
+        val source = open(file)
+        files.look(source.uri).use { reader ->
+            fun level(time: Long, isExact: Boolean, edge: Int = 160): Int {
+                val frame = requireNotNull(reader.frame(source, time, edge, isExact)) { "Nothing at $time" }
+                assertEquals("${frame.width} x ${frame.height}", 0.75, frame.width / frame.height.toDouble(), 0.02)
+                return Color.green(frame.getPixel(frame.width / 2, frame.height / 2))
+            }
+            val times = listOf(0L, 3_200_000L, 1_700_000L, 1_800_000L, 2_450_000L, 3_950_000L, 600_000L)
+            val seen = times.map { level(it, isExact = true) }
+            val wanted = times.map { (it / 500_000 * 25 + 40).toInt() }
+            assertTrue("$seen instead of $wanted", seen.zip(wanted).all { (a, b) -> abs(a - b) <= 8 })
+            // A frame nearby is enough, but it must not always be the first one.
+            val near = listOf(100_000L, 2_000_000L, 3_600_000L).map { level(it, isExact = false) }
+            assertTrue("$near", near[1] > near[0] + 40 && near[2] > near[1])
+        }
+        assertEquals(240 to 320, files.look(source.uri).use { it.frame(source, 0, Int.MAX_VALUE, true)!!.run { width to height } })
+    }
+
     private companion object {
         const val BEEP = 0.1
 

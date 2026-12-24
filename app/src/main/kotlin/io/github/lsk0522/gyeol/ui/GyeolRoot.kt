@@ -26,6 +26,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.retain.retainRetainedValuesStoreRegistry
@@ -42,8 +43,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.lsk0522.gyeol.Arrival
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.auto.AutoTools
+import io.github.lsk0522.gyeol.auto.BatchSession
 import io.github.lsk0522.gyeol.core.AppSettings
 import io.github.lsk0522.gyeol.core.BottomBar
 import io.github.lsk0522.gyeol.core.Destination
@@ -56,7 +59,12 @@ import io.github.lsk0522.gyeol.library.Thumbnails
 import io.github.lsk0522.gyeol.library.uri
 
 /** The pages inside the settings tab. */
-enum class SettingsPage { HOME, AUTO, BAR, THEME, SCENE_COLORS, ICON }
+enum class SettingsPage {
+    HOME, AUTO, SAVING, BAR, THEME, SCENE_COLORS, ICON, ABOUT, LICENSES;
+
+    /** Where back leads. */
+    val parent get() = if (this == LICENSES) ABOUT else HOME
+}
 
 private data class Place(val destination: Destination, val page: SettingsPage)
 
@@ -76,6 +84,8 @@ fun GyeolRoot(
     thumbnails: Thumbnails,
     tools: AutoTools,
     videos: VideoTools,
+    arrival: Arrival? = null,
+    onArrived: () -> Unit = {},
     update: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     var viewed by rememberSaveable(stateSaver = Viewed.Saver) { mutableStateOf<Viewed?>(null) }
@@ -103,6 +113,24 @@ fun GyeolRoot(
         correctedVideo = null
         saved.removeState(VIDEO_AUTO)
         retained.clearChild(VIDEO_AUTO)
+    }
+    // What was open is kept as a draft, so what another app sends can take its place.
+    LaunchedEffect(arrival) {
+        val uris = arrival?.uris ?: return@LaunchedEffect
+        tools.saver.hide()
+        viewed = null
+        batch = null
+        closeCorrected()
+        edited = null
+        videos.saver.hide()
+        closeEditedVideo()
+        closeCorrectedVideo()
+        when {
+            arrival.byHand -> edited = Edited(uris[0])
+            uris.size == 1 -> corrected = Corrected(uris[0])
+            else -> batch = Batch(uris.take(BatchSession.MOST), hasPlaces = false)
+        }
+        onArrived()
     }
     CompositionLocalProvider(
         LocalTouchVibration provides settings.touchVibration,
@@ -267,7 +295,7 @@ private fun Tabs(
     // A tab that is not in the bar was reached from the menu, so back returns there.
     val previous = if (current in bar.tabs) start else BottomBar.PINNED
     BackHandler(enabled = current != start || page != SettingsPage.HOME) {
-        if (page != SettingsPage.HOME) page = SettingsPage.HOME else open(previous)
+        if (page != SettingsPage.HOME) page = page.parent else open(previous)
     }
 
     Column(Modifier.fillMaxSize().background(LocalColors.current.page)) {
@@ -293,7 +321,9 @@ private fun Tabs(
                             open(Destination.SETTINGS)
                             page = SettingsPage.AUTO
                         }
-                        else -> PlaceholderScreen(place.destination)
+                        Destination.RECENT -> RecentScreen(
+                            tools.drafts, videos, onBack = { open(previous) }.takeIf { current !in bar.tabs }, onEdit, onEditVideo,
+                        )
                     }
                 }
             }
@@ -314,6 +344,9 @@ private fun SettingsPages(
     when (page) {
         SettingsPage.HOME -> SettingsScreen(settings, onOpen, update)
         SettingsPage.AUTO -> AutoSettingsScreen(settings.auto, back) { change -> update { it.copy(auto = change(it.auto)) } }
+        SettingsPage.SAVING -> SavingSettingsScreen(settings.saveOptions, back) { options ->
+            update { it.copy(saveOptions = options) }
+        }
         SettingsPage.BAR -> BarEditScreen(settings.bottomBar, back) { change ->
             update { it.copy(bottomBar = change(it.bottomBar)) }
         }
@@ -324,6 +357,8 @@ private fun SettingsPages(
             update { it.copy(sceneColors = change(it.sceneColors)) }
         }
         SettingsPage.ICON -> IconScreen(settings.icon, back) { choice -> update { it.copy(icon = choice) } }
+        SettingsPage.ABOUT -> AboutScreen(settings, back, onOpen)
+        SettingsPage.LICENSES -> LicensesScreen { onOpen(page.parent) }
     }
 }
 

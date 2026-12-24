@@ -85,11 +85,7 @@ private fun ExpertScreen(
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onEditVideo(EditedVideo(uri))
     }
-    val photos by drafts.drafts.collectAsStateWithLifecycle()
-    val films by videos.drafts.collectAsStateWithLifecycle()
-    // Photos and videos in one list, newest first.
-    val unfinished = (photos.orEmpty().filter { !it.isSaved } + films.orEmpty().filter { !it.isSaved })
-        .sortedByDescending { if (it is VideoDraft) it.editedAt else (it as Draft).editedAt }
+    val unfinished = allDrafts(drafts, videos).orEmpty().filter { !it.isSaved }
     Screen(stringResource(R.string.tab_expert)) {
         Group {
             FeatureRow(
@@ -102,50 +98,9 @@ private fun ExpertScreen(
         }
         if (unfinished.isNotEmpty()) {
             GroupTitle(stringResource(R.string.expert_continue))
-            Group {
-                unfinished.forEachIndexed { index, draft ->
-                    if (index > 0) Divider(start = RowSpace)
-                    when (draft) {
-                        is Draft -> {
-                            val made by drafts.picturesMade.collectAsStateWithLifecycle()
-                            val picture by produceState<Bitmap?>(null, draft, made) { value = drafts.picture(draft.uri) }
-                            DraftRow(picture, draft.editedAt, changedNames(draft.edits)) { onEdit(Edited(draft.uri, draft.takenAt)) }
-                        }
-                        is VideoDraft -> {
-                            val picture by produceState<Bitmap?>(null, draft) { value = videos.picture(draft.uri) }
-                            val count = draft.edits.clips.size
-                            DraftRow(picture, draft.editedAt, pluralStringResource(R.plurals.video_pieces, count, count)) {
-                                onEditVideo(EditedVideo(draft.uri, draft.takenAt))
-                            }
-                        }
-                    }
-                }
-            }
+            Drafts(unfinished, drafts, videos, onEdit, onEditVideo)
             GroupNote(stringResource(R.string.expert_continue_note))
         }
         Group(Modifier.padding(top = 20.dp)) { LinkRow(stringResource(R.string.panel_presets), onClick = onPresets) }
-    }
-}
-
-@Composable
-private fun DraftRow(picture: Bitmap?, editedAt: Long, detail: String, onClick: () -> Unit) {
-    val colors = LocalColors.current
-    val touch = rememberTouch()
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .touchable(touch, onClick = onClick)
-            .pressedRow(touch)
-            .heightIn(min = 72.dp)
-            .padding(horizontal = RowSpace, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Thumb(picture, Modifier.size(52.dp).clip(RoundedCornerShape(6.dp)))
-        Column(Modifier.weight(1f)) {
-            Text(whenEdited(editedAt), maxLines = 1)
-            Text(detail, size = 14.sp, color = colors.muted, maxLines = 1)
-        }
-        LinkArrow()
     }
 }

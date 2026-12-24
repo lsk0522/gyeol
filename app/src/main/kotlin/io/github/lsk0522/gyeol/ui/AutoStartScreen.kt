@@ -92,6 +92,16 @@ internal fun AutoSettingsScreen(settings: AutoSettings, onBack: () -> Unit, upda
                 }
             }
         }
+        Group(Modifier.padding(top = 22.dp)) {
+            // Android asks for what is missing before the first photo comes.
+            val request = rememberSaveRequest(keepsLocation = true, notifies = true) {
+                update { it.copy(correctsNew = true) }
+            }
+            SwitchRow(stringResource(R.string.auto_new), settings.correctsNew) { on ->
+                if (on) request.start() else update { it.copy(correctsNew = false) }
+            }
+        }
+        GroupNote(stringResource(R.string.auto_new_detail))
         Spacer(Modifier.fillMaxWidth().height(22.dp))
         Group {
             SwitchRow(stringResource(R.string.auto_learn), settings.learns) { on -> update { it.copy(learns = on) } }

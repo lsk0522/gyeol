@@ -103,6 +103,7 @@ internal fun VideoEditorPages(
                 )
                 EditorPage.GUIDES -> GuideScreen(session, toEditor)
                 EditorPage.TOOLS -> ToolPickerScreen(settings.tools, toEditor, onTools)
+                EditorPage.FIND -> FinderScreen(session, state, settings.tools, toEditor, onTools, ToolGroup.OfVideos)
                 EditorPage.SAVE -> VideoSaveScreen(session, settings.exportOptions, toEditor) { options ->
                     update { it.copy(exportOptions = options) }
                 }

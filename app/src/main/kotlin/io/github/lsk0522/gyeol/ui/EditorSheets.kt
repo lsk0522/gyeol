@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.lsk0522.gyeol.R
+import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Part
 import io.github.lsk0522.gyeol.core.edit.Preset
@@ -83,6 +84,7 @@ internal fun EditorSheets(session: EditorSession, state: EditorState) {
                 }
             }
             SheetKind.DELETE_FILE -> DeleteFilePage(session, close)
+            SheetKind.EXPLAIN -> Adjustment.entries.getOrNull(state.target)?.let { ExplainPage(it, session, close) }
         }
     }
 }

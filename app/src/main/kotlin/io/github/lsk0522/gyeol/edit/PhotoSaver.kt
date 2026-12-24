@@ -51,8 +51,14 @@ enum class SaveProblem {
 
 class SaveException(val problem: SaveProblem, cause: Throwable? = null) : Exception(problem.name, cause)
 
-/** Writes edited photos as new files. The original is only ever read. */
-class PhotoSaver(private val context: Context, private val engine: PhotoEngine) {
+/**
+ * Writes edited photos as new files. The original is only ever read.
+ *
+ * @param makeRoom gives back memory that can be done without, for a photo that did not fit
+ */
+class PhotoSaver(
+    private val context: Context, private val engine: PhotoEngine, private val makeRoom: () -> Unit = {},
+) {
     private val resolver = context.contentResolver
     private val oneAtATime = Mutex()
 
@@ -102,7 +108,18 @@ class PhotoSaver(private val context: Context, private val engine: PhotoEngine) 
 
     private suspend fun write(
         uri: Uri, edits: Edits, options: SaveOptions, directory: File, onProgress: (Float) -> Unit,
-    ): File = oneAtATime.withLock { withContext(Dispatchers.IO) { writeNow(uri, edits, options, directory, onProgress) } }
+    ): File = oneAtATime.withLock {
+        withContext(Dispatchers.IO) {
+            try {
+                writeNow(uri, edits, options, directory, onProgress)
+            } catch (e: SaveException) {
+                if (e.problem != SaveProblem.TOO_LARGE) throw e
+                Log.w("Gyeol", "Making room for $uri", e)
+                makeRoom()
+                writeNow(uri, edits, options, directory, onProgress)
+            }
+        }
+    }
 
     private suspend fun writeNow(
         uri: Uri, edits: Edits, options: SaveOptions, directory: File, onProgress: (Float) -> Unit,

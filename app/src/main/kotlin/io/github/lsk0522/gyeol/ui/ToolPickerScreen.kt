@@ -88,7 +88,7 @@ private fun ToolRow(tool: Adjustment, place: String, on: Boolean, onChange: () -
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(tool.fullName(), maxLines = 1)
+            Text(tool.fullName(), maxLines = 2)
             Text(place, size = 14.sp, color = LocalColors.current.muted, maxLines = 1)
         }
         CheckMark(on)

@@ -116,6 +116,6 @@ class VideoDrafts(private val directory: File, scope: CoroutineScope) {
     private companion object {
         const val TEXT = "txt"
         const val PICTURE = "jpg"
-        const val LIMIT = 30
+        const val LIMIT = 50
     }
 }

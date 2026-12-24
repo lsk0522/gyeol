@@ -1,13 +1,19 @@
 package io.github.lsk0522.gyeol
 
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import io.github.lsk0522.gyeol.core.edit.Adjustment
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Without a graphics chip the preview stays as it was opened, but everything around it is real. */
@@ -44,6 +50,10 @@ class EditorScreenshotTest(name: String, qualifiers: String, fontScale: Float) :
         tap(R.string.tab_expert)
         awaitPhotos()
         shoot("expert")
+        tap(R.string.tab_menu)
+        tap(R.string.tab_recent)
+        awaitPhotos()
+        shoot("recent")
     }
 
     @Test
@@ -93,6 +103,24 @@ class EditorScreenshotTest(name: String, qualifiers: String, fontScale: Float) :
         tap(R.string.tab_menu)
         tap(R.string.tab_filter)
         shoot("filter_start")
+    }
+
+    @Test
+    fun findingScreens() {
+        openEditor()
+        slide(R.string.adjust_contrast, 12f)
+        rule.onNode(hasContentDescription(string(R.string.find_tool))).performClick()
+        shoot("editor_find")
+        tap(R.string.find_hazy)
+        shoot("editor_found")
+        rule.onNode(hasContentDescription(string(R.string.find_keep, string(R.string.adjust_dehaze)))).performClick()
+        assertTrue(Adjustment.DEHAZE in settings.tools.all)
+        tap(R.string.find_apply, "${string(R.string.adjust_dehaze)} +30")
+        val dehaze = rule.onNode(hasContentDescription(string(R.string.adjust_dehaze)))
+        dehaze.assert(hasStateDescription("+30"))
+        dehaze.performTouchInput { longClick(percentOffset(0.05f, if (height > 60 * density) 0.2f else 0.5f)) }
+        rule.onNode(hasText(string(R.string.help_dehaze))).assertIsDisplayed()
+        shoot("editor_explain")
     }
 
     @Test

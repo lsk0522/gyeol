@@ -16,6 +16,7 @@ data class AutoSettings(
     val style: Style? = null,
     val learns: Boolean = true,
     val taste: Taste = Taste(),
+    val correctsNew: Boolean = false,
 ) {
     /** What to go by when nothing was chosen. A taste that is no longer kept up is not used either. */
     val currentTaste: Taste get() = if (learns) taste else Taste()

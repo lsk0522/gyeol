@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -88,7 +89,9 @@ internal fun VideoEditorScreen(
                 // Each panel starts at its top.
                 key(state.panel) {
                     if (video != null) VideoPanelContent(session, video, state.panel, onAdd)
-                    if (photo != null) PanelContent(session, photo, state, tools, onOpen)
+                    if (photo != null) CompositionLocalProvider(LocalExplain provides state::explain) {
+                        PanelContent(session, photo, state, tools, onOpen)
+                    }
                     if (video != null && state.group in ColorGroups && video.clips.size > 1) EverywhereKey(session, video)
                 }
             }
@@ -108,11 +111,14 @@ internal fun VideoEditorScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         ) {
             TopBar(
-                start = { BackKey(onBack, backTo) },
+                start = {
+                    BoxWithConstraints { BackKey(onBack, backTo, hasRoom = maxWidth > 100.dp) }
+                },
                 end = { TextKey(stringResource(R.string.edit_save), { onOpen(EditorPage.SAVE) }, enabled = video != null) },
             ) {
                 StepKey(R.drawable.ic_arrow_u_up_left, R.string.edit_undo, session.steps?.canUndo == true, session::undo)
                 StepKey(R.drawable.ic_arrow_u_up_right, R.string.edit_redo, session.steps?.canRedo == true, session::redo)
+                StepKey(R.drawable.ic_magnifying_glass, R.string.find_tool, photo != null) { onOpen(EditorPage.FIND) }
             }
             BoxWithConstraints(Modifier.weight(1f)) {
                 if (maxWidth > maxHeight) {

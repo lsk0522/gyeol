@@ -123,7 +123,8 @@ class Phone:
             if self.has(pattern):
                 return
             width, middle = self.screen[0], str((top + bottom) // 2)
-            adb("input", "swipe", str(width * 8 // 10), middle, str(width * 2 // 10), middle, "300")
+            # Not from the right end, where "Reset" is.
+            adb("input", "swipe", str(width * 6 // 10), middle, str(width // 10), middle, "300")
         self.find(pattern, 5)
 
     def told(self, name):

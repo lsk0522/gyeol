@@ -222,7 +222,9 @@ class EditorFlowTest {
         rule.waitUntil(TIMEOUT) { edits().repairs.isEmpty() }
 
         tap(R.string.group_effect)
-        tap(R.string.panel_lens_blur)
+        // At the end of a row that a narrow screen does not show all of.
+        rule.onNode(hasText(text(R.string.panel_lens_blur)) and hasClickAction()).performScrollTo().performClick()
+        awaitDescription(R.string.blur_amount)
         slide(R.string.blur_amount, 60f)
         screen("places_7_blurred")
         assertEquals(60, edits()[Adjustment.LENS_BLUR])

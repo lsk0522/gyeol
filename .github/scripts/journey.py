@@ -126,7 +126,7 @@ class Phone:
             if self.has(pattern):
                 return
             width, middle = self.screen[0], str((top + bottom) // 2)
-            # Not from the very right, where there is a key that stays where it is.
+            # Not from the right end, where "Reset" is.
             adb("input", "swipe", str(width * 6 // 10), middle, str(width // 10), middle, "300")
         self.find(pattern, 5)
 

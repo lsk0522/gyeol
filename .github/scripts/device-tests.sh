@@ -17,10 +17,12 @@ report_standstill() {
   pkill -f connectedDebugAndroidTest
 }
 
-# On the old Android, sending a large APK sometimes never ends. Nothing has been tested then, so it is sent again.
+# On the old Android, sending a large APK sometimes never ends, on some machines every other time. Nothing has been
+# tested then, so it is sent again. It takes about ten seconds when it works.
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -lt 26 ]; then patience=90 tries=12; else patience=200 tries=3; fi
 unsent="$(mktemp -u)"
 report_unsent() {
-  sleep 200 || return
+  sleep "$patience" || return
   adb logcat -d -s TestRunner:I | grep -q 'started' && return
   echo "The app did not arrive on the device. What it is doing:"
   adb shell 'ps | grep -E "dex2oat|installd|adbd"; ls -l /data/local/tmp /data/app/vmdl*' | cut -c1-200
@@ -29,20 +31,7 @@ report_unsent() {
   adb reconnect
 }
 
-# The first large file after a start is the one that gets stuck, and what follows on a new connection arrives. So the
-# app is sent once before Gradle does it, which would wait for its own attempt without end.
-send_ahead() {
-  for sending in 1 2 3 4 5 6; do
-    timeout 60 adb install -r -t app/build/outputs/apk/debug/app-debug.apk && return
-    echo "Sending the app ahead got stuck, attempt $sending"
-    adb reconnect
-    sleep 2
-    adb wait-for-device
-  done
-}
-
-for try in 1 2 3; do
-  send_ahead
+for try in $(seq "$tries"); do
   rm -f "$unsent"
   report_standstill &
   watcher=$!
@@ -54,6 +43,7 @@ for try in 1 2 3; do
   pkill -P $watcher
   [ -e "$unsent" ] || break
   echo "Attempt $try ended before any test began"
+  adb wait-for-device
 done
 mkdir -p app/build/outputs/device
 adb pull /data/local/tmp/gyeol-screens app/build/outputs/device/ || true

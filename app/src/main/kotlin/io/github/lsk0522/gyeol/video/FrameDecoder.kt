@@ -9,6 +9,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.net.Uri
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.graphics.createBitmap
 import androidx.media3.common.util.UnstableApi
@@ -37,6 +38,9 @@ class FrameDecoder(context: Context, uri: Uri) : Closeable {
     /** The time of the frame that came out last, while the ones after it can still follow. */
     private var last: Long? = null
     private var isFed = false
+
+    /** Whether the decoder has got anything. Emptied before that, a newer one forgets how the video is packed. */
+    private var hasBegun = false
 
     /** Whether frames that stand for themselves, which are found quickly, are far apart. */
     private var isSparse = false
@@ -92,6 +96,7 @@ class FrameDecoder(context: Context, uri: Uri) : Closeable {
                 val bitmap = codec.getOutputImage(output)?.use { it.toBitmap(codec.getOutputFormat(output), width, height) }
                 codec.releaseOutputBuffer(output, false)
                 if (isEnd) last = null
+                if (bitmap == null) Log.w("Gyeol", "The frame at $time cannot be read as ${codec.outputFormat}")
                 return bitmap?.turned()
             }
             codec.releaseOutputBuffer(output, false)
@@ -101,6 +106,7 @@ class FrameDecoder(context: Context, uri: Uri) : Closeable {
                 return if (end < time) frame(end, width, height, isExact = true) else null
             }
         }
+        Log.w("Gyeol", "The decoder does not get to $time, only to $last")
         last = null
         return null
     }
@@ -114,7 +120,7 @@ class FrameDecoder(context: Context, uri: Uri) : Closeable {
 
     private fun seek(time: Long, mode: Int) {
         extractor.seekTo(time, mode)
-        codec.flush()
+        if (hasBegun) codec.flush()
         isFed = false
         last = null
     }
@@ -129,6 +135,7 @@ class FrameDecoder(context: Context, uri: Uri) : Closeable {
                 input, 0, size.coerceAtLeast(0), extractor.sampleTime.coerceAtLeast(0),
                 if (isFed) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0,
             )
+            hasBegun = true
             extractor.advance()
         }
     }

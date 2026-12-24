@@ -207,7 +207,10 @@ class VideoExportTest {
             assertTrue("$seen instead of $wanted", seen.zip(wanted).all { (a, b) -> abs(a - b) <= 8 })
             // Where Android's own way gives up, this has to do as well.
             val own = FrameDecoder(context, Uri.fromFile(file)).use { decoder ->
-                times.map { time -> decoder.frame(time, 120, 160, isExact = true)!!.run { Color.green(getPixel(width / 2, height / 2)) } }
+                times.map { time ->
+                    val frame = requireNotNull(decoder.frame(time, 120, 160, isExact = true)) { "The decoder has nothing at $time" }
+                    Color.green(frame.getPixel(frame.width / 2, frame.height / 2))
+                }
             }
             assertTrue("$own instead of $wanted", own.zip(wanted).all { (a, b) -> abs(a - b) <= 8 })
             // A frame nearby is enough, but not the first one for all of them.

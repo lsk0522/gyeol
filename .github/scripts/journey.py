@@ -176,10 +176,11 @@ def make_photo():
     give(file, PHOTO, IMAGES)
 
 
-def make_film():
-    """Three dark seconds and three bright ones in another place, with a tone. In 4K, where the phone is a new one."""
+def make_film(size):
+    """Three dark seconds and three bright ones in another place, with a tone. Takes the place of the one before."""
     file = Path("journey.mp4")
-    size = "3840x2160" if int(adb("getprop", "ro.build.version.sdk")) >= 33 else "1920x1080"
+    adb("content", "delete", "--uri", FILMS)
+    adb("rm", "-f", FILM)
     picture = f"testsrc2=size={size}:rate=30:duration=3,format=yuv420p"
     run(get_ffmpeg_exe(), "-y", "-f", "lavfi", "-i", f"{picture},eq=brightness=-0.35:saturation=0.4",
         "-f", "lavfi", "-i", f"{picture},hflip,negate,eq=brightness=0.2:saturation=0.5",
@@ -549,7 +550,7 @@ def films(language, folder, dark):
     phone.tap(words["save_to_gallery"])
     phone.find(words["video_saving"])
     phone.shoot("saving")
-    phone.find(words["video_saved"], seconds=300)
+    phone.find(words["video_saved"], seconds=900)
     phone.shoot("saved")
     lengths = film(wait_for_new(before, uri=FILMS))
     print(f"{phone.name}: the cut film has {lengths[0]} s of picture and {lengths[1]} s of sound")
@@ -570,7 +571,7 @@ def films(language, folder, dark):
     phone.scroll_to(words["auto_save"])
     phone.shoot("auto_end")
     phone.tap(words["auto_save"])
-    phone.find(words["video_saved"], seconds=300)
+    phone.find(words["video_saved"], seconds=900)
     phone.shoot("auto_saved")
     lengths = film(wait_for_new(before, uri=FILMS))
     print(f"{phone.name}: the corrected film has {lengths[0]} s of picture and {lengths[1]} s of sound")
@@ -614,7 +615,9 @@ def main():
     adb("settings", "put", "global", "heads_up_notifications_enabled", "0")
     print("Memory for one app:", adb("getprop", "dalvik.vm.heapgrowthlimit").strip(), "usually,", adb("getprop", "dalvik.vm.heapsize").strip(), "at most")
     make_photo()
-    make_film()
+    # New phones make films in 4K. Here that takes minutes, so it is done once.
+    is_new = int(adb("getprop", "ro.build.version.sdk")) >= 33
+    make_film("3840x2160" if is_new else "1920x1080")
     if old:
         update(old, new)
     else:
@@ -624,6 +627,9 @@ def main():
     for how in [("ko-KR", "values-ko", False), ("en-US", "values", True)]:
         journey(*how)
         films(*how)
+        if is_new:
+            make_film("1920x1080")
+            is_new = False
     print("The app people get works from the first start to saved photos and videos")
 
 

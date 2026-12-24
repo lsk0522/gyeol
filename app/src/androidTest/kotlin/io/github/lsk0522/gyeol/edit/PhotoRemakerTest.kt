@@ -3,6 +3,10 @@ package io.github.lsk0522.gyeol.edit
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.opengl.GLES30
@@ -83,15 +87,47 @@ class PhotoRemakerTest {
         val video = MediaMetadataRetriever().apply { setDataSource(context, saved) }
         val length = checkNotNull(video.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)).toInt()
         assertTrue("It takes $length ms", length in 1900..2100)
-        fun width(at: Long): Float {
-            val frame = checkNotNull(video.getFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST))
-            assertEquals(640 to 480, frame.width to frame.height)
-            return (0 until frame.width).count { Color.green(frame.getPixel(it, frame.height / 2)) < 105 }.toFloat()
-        }
-        val start = width(0)
-        val end = width(1_900_000)
         video.release()
-        assertTrue("From $start to $end", abs(start - 160) < 8 && end / start in 1.3f..1.6f)
+        val widths = darkWidths(saved)
+        assertEquals(motion.frames, widths.size)
+        assertTrue("From ${widths.first()} to ${widths.last()}", abs(widths.first() - 160) < 8 && 1f * widths.last() / widths.first() in 1.3f..1.6f)
+        for (i in 1 until widths.size) assertTrue("${widths[i - 1]}, then ${widths[i]}", widths[i] - widths[i - 1] in -2..6)
+    }
+
+    /** How many dark pixels are in the middle row of every picture. Android 7 cannot be asked for the picture at a time. */
+    private fun darkWidths(video: Uri): List<Int> {
+        val extractor = MediaExtractor().apply { setDataSource(context, video, null) }
+        val format = extractor.getTrackFormat(0)
+        assertEquals(640 to 480, format.getInteger(MediaFormat.KEY_WIDTH) to format.getInteger(MediaFormat.KEY_HEIGHT))
+        extractor.selectTrack(0)
+        val decoder = MediaCodec.createDecoderByType(checkNotNull(format.getString(MediaFormat.KEY_MIME)))
+        format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
+        decoder.configure(format, null, null, 0)
+        decoder.start()
+        val widths = ArrayList<Int>()
+        val info = MediaCodec.BufferInfo()
+        var isRead = false
+        while (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM == 0) {
+            val input = if (isRead) -1 else decoder.dequeueInputBuffer(10_000)
+            if (input >= 0) {
+                val size = extractor.readSampleData(checkNotNull(decoder.getInputBuffer(input)), 0)
+                isRead = size < 0
+                decoder.queueInputBuffer(
+                    input, 0, maxOf(size, 0), maxOf(extractor.sampleTime, 0), if (isRead) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0,
+                )
+                extractor.advance()
+            }
+            val output = decoder.dequeueOutputBuffer(info, 10_000)
+            if (output < 0) continue
+            if (info.size > 0) checkNotNull(decoder.getOutputImage(output)).use { image ->
+                val light = image.planes[0]
+                widths += (0 until 640).count { light.buffer.get(240 * light.rowStride + it * light.pixelStride).toInt() and 0xFF < 105 }
+            }
+            decoder.releaseOutputBuffer(output, false)
+        }
+        decoder.release()
+        extractor.release()
+        return widths
     }
 
     @Test
@@ -106,23 +142,22 @@ class PhotoRemakerTest {
         }
         val depth = Cover(width, 200, FloatArray(width * 200) { if (it % width in 60..110) 1f else 0f })
         fun places(tilt: Float): Pair<Float, Float> = GlContext().use {
-            MotionDrawer(context.resources, photo, depth).draw(Motion.View(0.5f, 0.5f, 1f, tilt), 1, 1)
             val target = IntArray(1)
             GLES30.glGenFramebuffers(1, target, 0)
             val texture = IntArray(1)
-            // After the drawer has its own, on a slot that it does not use.
+            // On a slot that the drawer does not use.
             val drawer = MotionDrawer(context.resources, photo, depth)
             GLES30.glActiveTexture(GLES30.GL_TEXTURE5)
             GLES30.glGenTextures(1, texture, 0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture[0])
-            GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, width, 1)
+            GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, width, 200)
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, target[0])
             GLES30.glFramebufferTexture2D(
                 GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, texture[0], 0,
             )
-            drawer.draw(Motion.View(0.5f, 0.5f, 1f, tilt), width, 1)
+            drawer.draw(Motion.View(0.5f, 0.5f, 1f, tilt), width, 200)
             val pixels = ByteBuffer.allocateDirect(width * 4)
-            GLES30.glReadPixels(0, 0, width, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
+            GLES30.glReadPixels(0, 100, width, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
             fun middle(isRed: Boolean) = (0 until width).filter { x ->
                 val red = pixels.get(x * 4).toInt() and 0xFF
                 val blue = pixels.get(x * 4 + 2).toInt() and 0xFF

@@ -72,11 +72,12 @@ class RestorerTest {
 
     @Test
     fun sharpensSoftEdges() = runBlocking {
-        fun soft(x: Int): Int = (70 + 100 / (1 + Math.exp(-(x % 160 - 80) / 1.6))).toInt()
+        // Light and dark stripes without a single sharp edge, as in a photo that is out of focus.
+        fun soft(x: Int): Int = (70 + 100 / (1 + Math.exp(-(80 - abs(x % 320 - 160)) / 1.6))).toInt()
         val photo = photo { x, _ -> Color.rgb(soft(x), soft(x), soft(x)) }
         val sharp = restorer.restored(photo, Edits().with(Adjustment.AI_SHARPEN, 100)).bitmap
         assertFalse("The model does not run here", restorer.isBroken.value)
-        // Around the soft edge at 240. The one at 320 is as hard as can be.
+        // Around the edge at 240.
         fun Bitmap.steepest() = (220 until 260).maxOf { abs(Color.green(getPixel(it + 1, HEIGHT / 2)) - Color.green(getPixel(it, HEIGHT / 2))) }
         assertTrue("${photo.bitmap.steepest()} became ${sharp.steepest()}", sharp.steepest() > photo.bitmap.steepest() * 1.3f)
     }

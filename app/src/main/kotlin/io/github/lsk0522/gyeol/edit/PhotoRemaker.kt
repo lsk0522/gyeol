@@ -7,17 +7,12 @@ import android.graphics.Canvas
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.Log
-import androidx.core.graphics.createBitmap
-import io.github.lsk0522.gyeol.ai.Filler
 import io.github.lsk0522.gyeol.core.auto.Face
 import io.github.lsk0522.gyeol.core.auto.FaceMarks
-import io.github.lsk0522.gyeol.core.edit.Cover
 import io.github.lsk0522.gyeol.core.edit.Crop
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.MarginShape
 import io.github.lsk0522.gyeol.core.edit.Margins
-import io.github.lsk0522.gyeol.core.edit.Motion
-import io.github.lsk0522.gyeol.core.edit.MotionKind
 import io.github.lsk0522.gyeol.core.edit.Picture
 import io.github.lsk0522.gyeol.core.edit.PixelBox
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
@@ -27,9 +22,7 @@ import io.github.lsk0522.gyeol.core.edit.sameFace
 import io.github.lsk0522.gyeol.core.edit.withEyesFrom
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import io.github.lsk0522.gyeol.library.openToEdit
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
@@ -160,25 +153,6 @@ class PhotoRemaker(
 
     /** Everything about light and colour. Where something is differs in the other photos. */
     private fun Edits.forDonors() = with(Crop()).withMasks(emptyList()).withoutRepairs()
-
-    // Motion
-
-    /** How near everything in [photo] is, or null when nobody can say. */
-    suspend fun depth(photo: EditablePhoto): Cover? = preparer.findings(photo).depth()
-
-    suspend fun saveMotion(uri: Uri, edits: Edits, motion: Motion, onProgress: (Float) -> Unit): Uri {
-        // A little larger than the video, because it goes nearer.
-        val photo = shown(uri, edits, 2560) ?: throw SaveException(SaveProblem.UNREADABLE)
-        onProgress(0.1f)
-        val depth = if (motion.kind == MotionKind.DEEP) depth(photo) else null
-        return saver.saveVideo(uri, "motion") { file ->
-            val work = currentCoroutineContext()
-            writeMotion(context.resources, photo.bitmap, depth, motion, file) {
-                work.ensureActive()
-                onProgress(0.15f + 0.85f * it)
-            }
-        }
-    }
 
     companion object {
         const val PREVIEW = 1280

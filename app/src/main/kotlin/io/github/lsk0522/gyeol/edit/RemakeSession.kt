@@ -9,11 +9,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.lsk0522.gyeol.core.auto.Face
-import io.github.lsk0522.gyeol.core.edit.Cover
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.MarginShape
-import io.github.lsk0522.gyeol.core.edit.Motion
-import io.github.lsk0522.gyeol.core.edit.MotionKind
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -190,35 +187,4 @@ class EyesSession(remaker: PhotoRemaker, uri: Uri, edits: Edits, private val tak
     }
 
     fun save(onDone: (Uri) -> Unit) = save(onDone) { tell -> remaker.saveEyes(uri, edits, choices.values, tell) }
-}
-
-/** A short video that moves over the photo. */
-class MotionSession(remaker: PhotoRemaker, uri: Uri, edits: Edits) : RemakeSession(remaker, uri, edits) {
-    var motion by mutableStateOf(Motion())
-        private set
-    var depth by mutableStateOf<Cover?>(null)
-        private set
-
-    /** Whether the model could not say how near anything is. */
-    var hasNoDepth by mutableStateOf(false)
-        private set
-    var isSaved by mutableStateOf(false)
-        private set
-
-    override suspend fun begin() = Unit
-
-    fun choose(motion: Motion) {
-        val needsDepth = motion.kind == MotionKind.DEEP && depth == null
-        this.motion = motion
-        isSaved = false
-        if (needsDepth) work {
-            depth = photo?.let { remaker.depth(it) }
-            hasNoDepth = depth == null
-        }
-    }
-
-    fun save() {
-        isSaved = false
-        save({ isSaved = true }) { tell -> remaker.saveMotion(uri, edits, motion, tell) }
-    }
 }

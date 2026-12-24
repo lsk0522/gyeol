@@ -248,12 +248,6 @@ class EditorScreenshotTest(name: String, qualifiers: String, fontScale: Float) :
         awaitPhotos()
         shoot("margins")
         back()
-        tap(R.string.group_effect)
-        tap(R.string.panel_motion)
-        tap(R.string.motion_open)
-        awaitPhotos()
-        shoot("motion")
-        back()
     }
 
     @Test

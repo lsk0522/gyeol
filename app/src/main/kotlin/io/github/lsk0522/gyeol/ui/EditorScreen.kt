@@ -326,7 +326,6 @@ internal fun PanelContent(
         Panel.PEOPLE -> PeoplePanel(session, state)
         Panel.EYES -> OpenPage(R.string.eyes_open, R.string.eyes_about) { state.withAi(ai) { onOpen(EditorPage.EYES) } }
         Panel.MARGINS -> OpenPage(R.string.margins_open, R.string.margins_about) { state.withAi(ai) { onOpen(EditorPage.MARGINS) } }
-        Panel.MOTION -> OpenPage(R.string.motion_open, R.string.motion_about) { onOpen(EditorPage.MOTION) }
         Panel.LIGHT, Panel.TEXTURE, Panel.VIGNETTE, Panel.GRAIN, Panel.SHARPEN, Panel.NOISE,
         -> Padded { panel.adjustments.forEach { EditSlider(session, it) } }
         // The video editor has these itself.

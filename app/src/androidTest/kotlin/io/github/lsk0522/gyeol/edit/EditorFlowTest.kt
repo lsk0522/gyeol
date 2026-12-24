@@ -191,11 +191,15 @@ class EditorFlowTest {
         screen("places_2_radial")
         // The same word is at the bottom, for the whole photo.
         tap(R.string.group_light)
+        // Around the middle of the mask.
+        val middle = photo.fetchSemanticsNode().boundsInWindow.center
+        fun brightness(screen: Bitmap) =
+            Bitmap.createBitmap(screen, middle.x.toInt() - 10, middle.y.toInt() - 10, 20, 20).pixels().map { it shr 8 and 0xFF }.average()
         val before = screen("places_1_opened")
         slide(R.string.adjust_exposure, -200f)
         rule.waitUntil(TIMEOUT) { edits().masks.singleOrNull()?.edits?.get(Adjustment.EXPOSURE) == -200 }
         val darker = screen("places_3_darker")
-        assertTrue("From ${brightness(before)} to ${brightness(darker)}", brightness(darker) < brightness(before) - 10)
+        assertTrue("From ${brightness(before)} to ${brightness(darker)}", brightness(darker) < brightness(before) * 0.7f)
         assertEquals(0, edits()[Adjustment.EXPOSURE])
 
         tap(R.string.panel_area)

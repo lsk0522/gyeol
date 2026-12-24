@@ -147,3 +147,42 @@ private fun Picture.between(x: Float, y: Float): Int {
     }
     return result
 }
+
+/** This picture with [other] put in where [cover] says so, in the colours of what is around there. */
+private fun Picture.withPlaced(other: Picture, cover: Cover): Picture {
+    val shift = differences(other, cover)
+    val result = IntArray(pixels.size) { i ->
+        val part = cover.values[i]
+        if (part <= 0f) return@IntArray pixels[i]
+        var pixel = pixels[i] and (0xFF shl 24)
+        for (channel in 0..2) {
+            val bits = 16 - 8 * channel
+            val mine = pixels[i] shr bits and 0xFF
+            val theirs = (other.pixels[i] shr bits and 0xFF) + shift[channel].values[i]
+            pixel = pixel or ((mine + (theirs - mine) * part + 0.5f).toInt().coerceIn(0, 255) shl bits)
+        }
+        pixel
+    }
+    return Picture(width, height, result)
+}
+
+/**
+ * How much this differs from [other] around the paint, carried on smoothly into the painted places.
+ *
+ * Added to [other], it keeps its texture but gets the colours of this one (as in Perez, Gangnet and Blake, "Poisson
+ * Image Editing").
+ */
+private fun Picture.differences(other: Picture, cover: Cover): List<Cover> {
+    val shrink = minOf(1f, HEALING_EDGE / maxOf(width, height))
+    val smallWidth = (width * shrink).roundToInt().coerceAtLeast(1)
+    val smallHeight = (height * shrink).roundToInt().coerceAtLeast(1)
+    val known = cover.map { if (it < 0.02f) 1f else 0f }
+    val weights = known.resized(smallWidth, smallHeight)
+    return (0..2).map { channel ->
+        val bits = 16 - 8 * channel
+        val apart = Cover(width, height, FloatArray(pixels.size) {
+            known.values[it] * ((pixels[it] shr bits and 0xFF) - (other.pixels[it] shr bits and 0xFF))
+        })
+        carriedOn(apart.resized(smallWidth, smallHeight), weights).resized(width, height)
+    }
+}

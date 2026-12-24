@@ -20,7 +20,7 @@ import io.github.lsk0522.gyeol.edit.EditorSession
 /** Paints over the spots that dust on the sensor leaves in the sky. */
 @Composable
 internal fun DustPanel(session: EditorSession, state: EditorState) {
-    val strength = session.history.settled[Adjustment.DUST]
+    val strength = session.settled[Adjustment.DUST]
     val count by produceState<Int?>(null, session.photo, strength) {
         value = null
         if (strength > 0) value = session.places.countDust()

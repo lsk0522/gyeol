@@ -56,6 +56,7 @@ import io.github.lsk0522.gyeol.edit.GlException
 import io.github.lsk0522.gyeol.edit.MarginSession
 import io.github.lsk0522.gyeol.edit.MotionDrawer
 import io.github.lsk0522.gyeol.edit.MotionSession
+import io.github.lsk0522.gyeol.edit.PhotoSession
 import io.github.lsk0522.gyeol.edit.RemakeSession
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
@@ -164,7 +165,7 @@ private val MarginShape.label: Int
 
 /** Opens closed eyes with those from another photo of the same moment. */
 @Composable
-internal fun EyesScreen(editor: EditorSession, onBack: () -> Unit, onMade: (Uri) -> Unit) {
+internal fun EyesScreen(editor: PhotoSession, onBack: () -> Unit, onMade: (Uri) -> Unit) {
     val remaker = editor.tools.remaker ?: return
     val session = retain(editor, editor.edits) { EyesSession(remaker, editor.uri, editor.edits, editor.takenAt) }
     val picker = rememberLauncherForActivityResult(PickMultipleVisualMedia(maxItems = 8)) { if (it.isNotEmpty()) session.add(it) }

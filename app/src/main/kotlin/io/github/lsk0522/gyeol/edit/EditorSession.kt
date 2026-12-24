@@ -6,7 +6,6 @@ import android.content.res.Resources
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
-import android.util.LruCache
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,18 +16,14 @@ import io.github.lsk0522.gyeol.core.edit.EditHistory
 import io.github.lsk0522.gyeol.core.edit.LensData
 import io.github.lsk0522.gyeol.core.edit.withLens
 import io.github.lsk0522.gyeol.core.edit.Edits
-import io.github.lsk0522.gyeol.core.edit.Part
 import io.github.lsk0522.gyeol.core.edit.Picture
-import io.github.lsk0522.gyeol.core.edit.RestoredValues
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
 import io.github.lsk0522.gyeol.core.edit.Upright
 import io.github.lsk0522.gyeol.core.edit.Version
-import io.github.lsk0522.gyeol.core.edit.taking
 import io.github.lsk0522.gyeol.core.edit.uprighted
 import io.github.lsk0522.gyeol.core.edit.withoutAberration
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import io.github.lsk0522.gyeol.library.openToEdit
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -76,51 +71,46 @@ sealed interface SaveState {
  * @param maxEdge how many pixels of the photo are worth showing on this phone
  */
 @Stable
-class EditorSession(
-    val tools: EditorTools,
-    val uri: Uri,
+class PhotoSession(
+    override val tools: EditorTools,
+    override val uri: Uri,
     val takenAt: Long?,
     start: Edits?,
     maxEdge: Int,
-) : RetainObserver, EditTarget {
+) : EditorSession, RetainObserver {
     private val scope: CoroutineScope = MainScope()
 
-    /** What masks and repairs have to find out about the photo. */
-    val places = PlaceWork(this, scope)
+    override val places = PlaceWork(this, scope)
 
     var history by mutableStateOf(EditHistory())
         private set
     override val edits: Edits get() = history.current
+    override val settled: Edits get() = history.settled
 
     /** Newest first. */
     var versions by mutableStateOf<List<Version>>(emptyList())
         private set
 
-    /** Null while it is being opened. */
-    var photo by mutableStateOf<EditablePhoto?>(null)
+    override var photo by mutableStateOf<EditablePhoto?>(null)
         private set
-    var preview by mutableStateOf<PhotoPreview?>(null)
+    override var preview by mutableStateOf<PhotoPreview?>(null)
         private set
 
-    /** Whether the file could not be opened. */
-    var isUnreadable by mutableStateOf(false)
+    override var isUnreadable by mutableStateOf(false)
         private set
 
     var saveState by mutableStateOf<SaveState>(SaveState.Idle)
         private set
     private var saving: Job? = null
 
-    /** Whether the photo is being measured, for a change that goes by what is in it. */
-    var isMeasuring by mutableStateOf(false)
+    override var isMeasuring by mutableStateOf(false)
         private set
 
-    /** Whether the last try to set the photo upright found nothing to go by. */
-    var hasNoLines by mutableStateOf(false)
+    override var hasNoLines by mutableStateOf(false)
         private set
     private var measuring: Job? = null
 
-    private val pictures = LruCache<Edits, Bitmap>(PICTURES)
-    private var small: EditablePhoto? = null
+    private val pictures = SmallPictures(tools.engine, tools.preparer)
 
     init {
         scope.launch {
@@ -172,13 +162,6 @@ class EditorSession(
         tools.histories.put(uri, history)
     }
 
-    /** Takes [parts] of the edits of another photo. */
-    fun take(other: Edits, parts: Set<Part>) {
-        val photo = photo ?: return
-        val next = edits.taking(other, parts)
-        apply(if (Part.FRAME in parts) next.with(next.crop.fittedTo(photo.width, photo.height)) else next)
-    }
-
     fun keepVersion(name: String) = putVersions(listOf(Version(name, edits, System.currentTimeMillis())) + versions)
 
     fun rename(version: Version, name: String) = putVersions(versions.map { if (it == version) it.copy(name = name) else it })
@@ -190,14 +173,13 @@ class EditorSession(
         tools.histories.put(uri, all)
     }
 
-    /** Sets lines that lean upright, going by what is in the photo. */
-    fun setUpright(mode: Upright) {
+    override fun setUpright(mode: Upright) {
         hasNoLines = false
         val photo = photo ?: return
         measure({ it.uprighted(mode, photo.picture, photo.width, photo.height) }) { hasNoLines = true }
     }
 
-    fun removeAberration(isOn: Boolean) {
+    override fun removeAberration(isOn: Boolean) {
         val bitmap = photo?.bitmap ?: return
         if (!isOn) return apply(edits.with(Adjustment.ABERRATION, 0))
         measure({ edits ->
@@ -293,33 +275,9 @@ class EditorSession(
     suspend fun hasLocation(): Boolean = tools.saver.hasLocation(uri)
 
     /** The edited photo with its longer side near [edge] pixels, or null when it cannot be made. */
-    suspend fun smallResult(edge: Int): Bitmap? = photo?.let { smallResult(it, edits, edge) }
+    suspend fun smallResult(edge: Int): Bitmap? = photo?.let { pictures.result(it, edits, edge) }
 
-    /** A little picture of the photo with [edits], to choose by. Null when it cannot be made. */
-    suspend fun picture(edits: Edits): Bitmap? {
-        val photo = photo ?: return null
-        // Without a graphics chip there is still the photo itself.
-        return pictures[edits] ?: smallResult(photo, edits, PICTURE_EDGE)?.also { pictures.put(edits, it) } ?: small?.bitmap
-    }
-
-    private suspend fun smallResult(photo: EditablePhoto, edits: Edits, edge: Int): Bitmap? = try {
-        val (width, height) = edits.crop.resultSize(photo.width, photo.height)
-        val scale = minOf(edge.toFloat() / maxOf(width, height), photo.bitmap.width.toFloat() / photo.width)
-        val smallWidth = (photo.width * scale).roundToInt().coerceAtLeast(1)
-        val smallHeight = (photo.height * scale).roundToInt().coerceAtLeast(1)
-        // A little picture is not worth starting the slow models.
-        val known = if (tools.preparer.restorer?.knows(photo, edits) == false) edits.reset(RestoredValues) else edits
-        val repaired = tools.preparer.repaired(photo, known)
-        // Many pictures of the same size are asked for in a row.
-        val source = small?.takeIf { it.source === repaired && it.bitmap.width == smallWidth && it.bitmap.height == smallHeight }
-            ?: withContext(Dispatchers.Default) {
-                repaired.shrunk(smallWidth, smallHeight)
-            }.also { small = it }
-        tools.engine.render(source, edits.withoutRepairs(), scale)
-    } catch (e: GlException) {
-        Log.w("Gyeol", "Could not make a small picture", e)
-        null
-    }
+    override suspend fun picture(edits: Edits): Bitmap? = photo?.let { pictures.of(it, edits) }
 
     override fun onRetained() = Unit
     override fun onEnteredComposition() = Unit
@@ -330,7 +288,7 @@ class EditorSession(
         commit()
         val photo = photo
         val edits = edits
-        if (photo != null) tools.drafts.putPicture(uri) { smallResult(photo, edits, LIST_EDGE) }
+        if (photo != null) tools.drafts.putPicture(uri) { pictures.result(photo, edits, LIST_EDGE) }
         close()
     }
 
@@ -341,7 +299,5 @@ class EditorSession(
 
     private companion object {
         const val LIST_EDGE = 256
-        const val PICTURE_EDGE = 300
-        const val PICTURES = 48
     }
 }

@@ -4,11 +4,12 @@ set -euo pipefail
 app=io.github.lsk0522.gyeol
 
 adb uninstall "$app" >/dev/null 2>&1 || true
-# Sending a large APK to an old emulator sometimes never ends.
+# On the old Android, sending a large file sometimes never ends. Then the connection has to start over.
 for try in 1 2 3; do
   timeout 120 adb install --no-streaming app/build/outputs/apk/release/app-release.apk && break
   [ $try = 3 ] && exit 1
-  adb reconnect; adb wait-for-device
+  adb reconnect
+  adb wait-for-device
 done
 # Android refuses to empty its log while anything is still reading it.
 for wait in 1 2 4 0; do adb logcat -c && break; [ $wait = 0 ] && exit 1; sleep $wait; done

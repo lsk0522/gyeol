@@ -391,7 +391,7 @@ class PhotoSaver(
     }
 }
 
-private fun Context.isAllowed(permission: String) =
+internal fun Context.isAllowed(permission: String) =
     ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
 /** The file name of a photo or video, or null when it cannot be read any more. */

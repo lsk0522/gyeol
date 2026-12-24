@@ -40,7 +40,7 @@ class SavingService : Service() {
                 .setName(getString(R.string.batch_channel))
                 .build(),
         )
-        show(notification(saver.progress.value))
+        showSaving(NOTIFICATION, notification(saver.progress.value))
         lastStart = startId
         if (!isWatching) {
             isWatching = true
@@ -64,16 +64,6 @@ class SavingService : Service() {
         isWatching = false
         // Does nothing when more photos came in the meantime. Those are then watched from the start.
         stopSelf(lastStart)
-    }
-
-    /** Which kind of work this is has to match the manifest. */
-    private fun show(notification: Notification) = when {
-        // ServiceCompat does not know this kind yet and would leave it out, which Android does not accept.
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM ->
-            startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
-            startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        else -> startForeground(NOTIFICATION, notification)
     }
 
     private fun notification(progress: BatchProgress?): Notification {
@@ -125,4 +115,14 @@ class SavingService : Service() {
             }
         }
     }
+}
+
+/** Keeps the app going while files are saved. Which kind of work this is has to match the manifest. */
+internal fun Service.showSaving(id: Int, notification: Notification) = when {
+    // ServiceCompat does not know this kind yet and would leave it out, which Android does not accept.
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM ->
+        startForeground(id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+        startForeground(id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+    else -> startForeground(id, notification)
 }

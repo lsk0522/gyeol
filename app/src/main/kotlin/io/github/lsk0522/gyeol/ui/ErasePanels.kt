@@ -162,7 +162,7 @@ internal fun BlemishPanel(session: EditorSession, state: EditorState) = Padded {
 /** What was found on the faces. */
 @Composable
 internal fun SpotCount(session: EditorSession) {
-    val strength = session.history.settled[Adjustment.BLEMISHES]
+    val strength = session.settled[Adjustment.BLEMISHES]
     val count by produceState<Pair<Int, Int>?>(null, session.photo, strength) {
         value = if (strength == 0) null else session.places.countSpots()
     }

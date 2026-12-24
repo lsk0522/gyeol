@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
                 val arrival by app.arrival.collectAsStateWithLifecycle()
                 GyeolTheme(dark) {
                     GyeolRoot(
-                        current, app.library, app.thumbnails, app.autoTools,
+                        current, app.library, app.thumbnails, app.autoTools, app.videoTools,
                         arrival, onArrived = { app.arrival.value = null }, store::update,
                     )
                 }
@@ -49,9 +49,12 @@ class MainActivity : ComponentActivity() {
         follow(intent)
     }
 
-    /** The notification leads to the photos being saved. Other apps can send photos. */
+    /** The notifications lead to what is being saved. Other apps can send photos. */
     private fun follow(intent: Intent) {
-        if (intent.action == SHOW_SAVING) app.batchSaver.show()
+        when (intent.action) {
+            SHOW_SAVING -> app.batchSaver.show()
+            SHOW_VIDEO_SAVING -> app.videoSaver.show()
+        }
         Arrival.from(intent, packageName)?.let { app.arrival.value = it }
     }
 
@@ -99,6 +102,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        const val SHOW_VIDEO_SAVING = "io.github.lsk0522.gyeol.SHOW_VIDEO_SAVING"
         const val SHOW_SAVING = "io.github.lsk0522.gyeol.SHOW_SAVING"
     }
 }

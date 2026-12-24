@@ -3,6 +3,7 @@ package io.github.lsk0522.gyeol.core
 import io.github.lsk0522.gyeol.core.auto.AutoSettings
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
 import io.github.lsk0522.gyeol.core.edit.ToolList
+import io.github.lsk0522.gyeol.core.video.ExportOptions
 
 data class AppSettings(
     val bottomBar: BottomBar = BottomBar.Default,
@@ -17,6 +18,8 @@ data class AppSettings(
     val welcomed: Boolean = false,
     /** How photos were saved the last time. */
     val saveOptions: SaveOptions = SaveOptions(),
+    /** How videos were saved the last time. */
+    val exportOptions: ExportOptions = ExportOptions(),
     val auto: AutoSettings = AutoSettings(),
     /** The user's own choice of sliders in the editor. */
     val tools: ToolList = ToolList(),

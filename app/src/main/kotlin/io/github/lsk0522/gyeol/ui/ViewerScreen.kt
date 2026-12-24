@@ -96,7 +96,7 @@ data class Viewed(val uri: Uri, val kind: MediaKind, val takenAt: Long? = null) 
     }
 }
 
-/** One photo or video on the whole screen. Videos cannot be corrected yet, so their buttons are dimmed. */
+/** One photo or video on the whole screen. */
 @Composable
 fun ViewerScreen(viewed: Viewed, onBack: () -> Unit, onAuto: () -> Unit, onEdit: () -> Unit) {
     BackHandler(onBack = onBack)
@@ -120,17 +120,11 @@ fun ViewerScreen(viewed: Viewed, onBack: () -> Unit, onAuto: () -> Unit, onEdit:
         Row(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = SideSpace)) {
             TextKey(
                 stringResource(R.string.viewer_auto), onAuto, Modifier.weight(1f),
-                R.drawable.ic_magic_wand, enabled = viewed.kind == MediaKind.PHOTO,
+                R.drawable.ic_magic_wand,
             )
             TextKey(
                 stringResource(R.string.viewer_manual), onEdit, Modifier.weight(1f),
-                R.drawable.ic_sliders_horizontal, enabled = viewed.kind == MediaKind.PHOTO,
-            )
-        }
-        if (viewed.kind == MediaKind.VIDEO) {
-            Text(
-                stringResource(R.string.viewer_soon), Modifier.padding(bottom = 10.dp),
-                size = 14.sp, color = LocalColors.current.muted,
+                R.drawable.ic_sliders_horizontal,
             )
         }
     }
@@ -273,7 +267,7 @@ private fun Video(uri: Uri) {
 }
 
 /** Such as "0:12". */
-private fun clock(millis: Int): String = DateUtils.formatElapsedTime(millis / 1000L).removePrefix("0")
+internal fun clock(millis: Int): String = DateUtils.formatElapsedTime(millis / 1000L).removePrefix("0")
 
 @Composable
 private fun SeekBar(position: Int, length: Int, onSeek: (Int) -> Unit, modifier: Modifier) {

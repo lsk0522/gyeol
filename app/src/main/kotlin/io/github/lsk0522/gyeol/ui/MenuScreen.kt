@@ -38,8 +38,6 @@ import io.github.lsk0522.gyeol.core.edit.Adjustment
 private class Tool(@StringRes val label: Int, @DrawableRes val icon: Int)
 
 private val UpcomingTools = listOf(
-    Tool(R.string.tool_trim, R.drawable.ic_scissors),
-    Tool(R.string.tool_speed, R.drawable.ic_speedometer),
     Tool(R.string.tool_stabilize, R.drawable.ic_vibrate),
 )
 

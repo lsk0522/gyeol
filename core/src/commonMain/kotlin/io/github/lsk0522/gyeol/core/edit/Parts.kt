@@ -60,6 +60,15 @@ fun Edits.taking(other: Edits, parts: Set<Part>): Edits {
         .withRepairs(from(Part.PLACES).repairs)
 }
 
+/** What needs a model or a map of its own for each picture. Working that out for every frame of a video would take too long. */
+val OnlyForPhotos: Set<Adjustment> = Adjustment.entries.filterTo(HashSet()) {
+    it.part == Part.PLACES || it in Adjustment.AI_NOISE..Adjustment.ENLARGE || it in Adjustment.HDR..Adjustment.HDR_PEAK ||
+        it in Adjustment.LENS_PROFILE..Adjustment.LENS_SHADE_FAR
+}
+
+/** These edits without what only works on photos. A preset that was made on a photo can hold some of it. */
+fun Edits.forVideo(): Edits = reset(OnlyForPhotos).withMasks(emptyList()).withRepairs(emptyList())
+
 /** One difference between two steps, for the history. */
 sealed interface Change {
     data class Value(val adjustment: Adjustment, val from: Int, val to: Int) : Change

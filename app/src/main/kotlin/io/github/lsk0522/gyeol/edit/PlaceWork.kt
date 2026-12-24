@@ -145,7 +145,7 @@ class PlaceWork(private val session: EditorSession, private val scope: Coroutine
         val (focus, range) = session.photo?.let { preparer.focus(it) } ?: return@launch
         val next = session.edits.with(Adjustment.LENS_BLUR_FOCUS to focus, Adjustment.LENS_BLUR_RANGE to range)
         // The finger may still be on the slider that this began with.
-        if (session.edits == session.history.settled) session.apply(next) else session.change(next)
+        if (session.edits == session.settled) session.apply(next) else session.change(next)
     }
 
     /** Makes the place at [point] the sharpest one. */

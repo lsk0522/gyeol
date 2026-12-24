@@ -30,6 +30,13 @@ import io.github.lsk0522.gyeol.edit.PresetStore
 import io.github.lsk0522.gyeol.library.LibraryStore
 import io.github.lsk0522.gyeol.library.Thumbnails
 import io.github.lsk0522.gyeol.settings.SettingsStore
+import io.github.lsk0522.gyeol.video.Filmstrips
+import io.github.lsk0522.gyeol.video.VideoDrafts
+import io.github.lsk0522.gyeol.video.VideoExporter
+import io.github.lsk0522.gyeol.video.VideoFiles
+import io.github.lsk0522.gyeol.video.VideoSaver
+import io.github.lsk0522.gyeol.video.VideoSavingService
+import io.github.lsk0522.gyeol.video.VideoTools
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +85,20 @@ class GyeolApp : Application() {
         )
     }
     val autoTools by lazy { AutoTools(editorTools, PhotoReader(contentResolver, SceneModels(models.value, assets)), batchSaver) }
+
+    private val videoFiles by lazy { VideoFiles(this) }
+    private val videoDrafts by lazy { VideoDrafts(File(filesDir, "videos"), scope) }
+    private val videoExporter by lazy { VideoExporter(this, colorFiles::cube, videoFiles) }
+    val videoSaver by lazy {
+        VideoSaver(
+            this, scope, videoExporter::write,
+            onStart = { VideoSavingService.start(this) },
+            onSaved = { job -> videoDrafts.markSaved(job.draft, job.edits) },
+        )
+    }
+    val videoTools by lazy {
+        VideoTools(videoFiles, Filmstrips(this, videoFiles), videoDrafts, videoSaver, videoExporter::hasPlace)
+    }
 
     val newPhotos by lazy { NewPhotos(this, autoTools, settingsStore.settings) }
 

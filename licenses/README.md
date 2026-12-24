@@ -25,6 +25,6 @@ The build also downloads the sources of these, checks them and builds them into 
 | [Brotli](https://github.com/google/brotli), the decoder | [MIT](brotli-MIT.txt) |
 | LLVM OpenMP, from the Android NDK | [Apache License 2.0](apache-2.0.txt) with LLVM exceptions |
 
-Libraries downloaded by the build are listed in [`gradle/libs.versions.toml`](../gradle/libs.versions.toml). AndroidX, Jetpack Compose, Kotlin, LiteRT and Roborazzi use the Apache License 2.0. Robolectric (MIT) and JUnit 4 (EPL 1.0) are used only for tests.
+Libraries downloaded by the build are listed in [`gradle/libs.versions.toml`](../gradle/libs.versions.toml). AndroidX, Jetpack Compose, Media3 (with Guava, Error Prone, J2ObjC and JSpecify), Kotlin, LiteRT and Roborazzi use the Apache License 2.0. Robolectric (MIT) and JUnit 4 (EPL 1.0) are used only for tests.
 
 The app shows the same list under Settings > About, from [`Credits.kt`](../app/src/main/kotlin/io/github/lsk0522/gyeol/ui/Credits.kt). Add new files to both.

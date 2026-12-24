@@ -204,7 +204,7 @@ internal fun MonoPanel(session: EditorSession) = Padded {
 @Composable
 internal fun ProfilePanel(session: EditorSession, state: EditorState) {
     val chosen = session.edits.profile
-    val plain = session.history.settled
+    val plain = session.settled
     val files = LocalColorFiles.current
     val scope = rememberCoroutineScope()
     val resolver = LocalContext.current.contentResolver

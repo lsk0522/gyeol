@@ -1,5 +1,6 @@
 package io.github.lsk0522.gyeol.ui
 
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
@@ -156,7 +157,7 @@ internal fun AutoScreen(
                     }
                 }
             }
-            Reasons(explains && plan != null, plan, session, settings.sceneColors) { explains = false }
+            Reasons(explains && plan != null, plan, session.choice, settings.sceneColors, session::choose) { explains = false }
         }
     }
 }
@@ -226,7 +227,8 @@ private fun Controls(session: AutoSession, settings: AppSettings, end: AutoEnd, 
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Style.entries.forEach { style ->
-                Sample(session, style, on = style == plan?.style, enabled = plan != null && !isBusy, Modifier.weight(1f)) {
+                val on = style == plan?.style
+                Sample(session.samples[style], style, on, enabled = plan != null && !isBusy, Modifier.weight(1f)) {
                     session.choose(session.choice.copy(style = style))
                 }
             }
@@ -258,14 +260,14 @@ private fun Controls(session: AutoSession, settings: AppSettings, end: AutoEnd, 
 }
 
 @Composable
-private fun Line() {
+internal fun Line() {
     val line = LocalColors.current.line
     Spacer(Modifier.fillMaxWidth().drawBehind { drawRect(line, size = Size(size.width, hairline())) })
 }
 
 /** What the app saw, in two lines. */
 @Composable
-private fun Findings(plan: Plan?, onExplain: () -> Unit) {
+internal fun Findings(plan: Plan?, onExplain: () -> Unit) {
     val colors = LocalColors.current
     Row(
         Modifier.fillMaxWidth().padding(start = SideSpace, end = SideSpace, top = 8.dp, bottom = 8.dp),
@@ -286,8 +288,8 @@ private fun Findings(plan: Plan?, onExplain: () -> Unit) {
 
 /** A style with the photo as it would look. */
 @Composable
-private fun Sample(
-    session: AutoSession, style: Style, on: Boolean, enabled: Boolean, modifier: Modifier, onSelect: () -> Unit,
+internal fun Sample(
+    picture: Bitmap?, style: Style, on: Boolean, enabled: Boolean, modifier: Modifier, onSelect: () -> Unit,
 ) {
     val colors = LocalColors.current
     val touch = rememberTouch()
@@ -307,7 +309,7 @@ private fun Sample(
                 .background(colors.field)
                 .pressShade(touch),
         ) {
-            session.samples[style]?.let {
+            picture?.let {
                 Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
         }
@@ -386,7 +388,7 @@ private fun Saving(session: AutoSession, settings: AppSettings, end: AutoEnd.Sav
 
 /** What a photo can be of, each with the colour of its scene. */
 @Composable
-private fun Subjects(selected: Subject?, sceneColors: SceneColors, onSelect: (Subject) -> Unit) {
+internal fun Subjects(selected: Subject?, sceneColors: SceneColors, onSelect: (Subject) -> Unit) {
     val colors = LocalColors.current
     Subject.entries.forEach { subject ->
         val on = subject == selected
@@ -415,8 +417,9 @@ private fun Subjects(selected: Subject?, sceneColors: SceneColors, onSelect: (Su
 
 /** Slides up from below and says what the app saw and did, and lets the user set it right. */
 @Composable
-private fun Reasons(
-    isOpen: Boolean, plan: Plan?, session: AutoSession, sceneColors: SceneColors, onClose: () -> Unit,
+internal fun Reasons(
+    isOpen: Boolean, plan: Plan?, choice: Choice, sceneColors: SceneColors, onChoose: (Choice) -> Unit, isVideo: Boolean = false,
+    onClose: () -> Unit,
 ) {
     val colors = LocalColors.current
     Sheet(isOpen, onClose, if (colors.isDark) colors.cell else colors.background) {
@@ -428,19 +431,20 @@ private fun Reasons(
                     TextKey(stringResource(R.string.auto_why_done), onClose)
                 }
             },
-        ) { if (plan != null) ReasonsContent(plan, session, sceneColors) }
+        ) { if (plan != null) ReasonsContent(plan, choice, sceneColors, isVideo, onChoose) }
     }
 }
 
 @Composable
-private fun ReasonsContent(plan: Plan, session: AutoSession, sceneColors: SceneColors) {
+private fun ReasonsContent(
+    plan: Plan, choice: Choice, sceneColors: SceneColors, isVideo: Boolean, onChoose: (Choice) -> Unit,
+) {
     val colors = LocalColors.current
-    val choice = session.choice
     SheetTitle(R.string.auto_scene)
     FlowRow(
         Modifier.selectableGroup().padding(bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) { Subjects(plan.reading.subject, sceneColors) { session.choose(choice.copy(subject = it)) } }
+    ) { Subjects(plan.reading.subject, sceneColors) { onChoose(choice.copy(subject = it)) } }
 
     SheetTitle(R.string.auto_found)
     if (plan.reading.findings.isEmpty()) {
@@ -467,12 +471,13 @@ private fun ReasonsContent(plan: Plan, session: AutoSession, sceneColors: SceneC
     if (choice.keep.light || plan.reading.findings.any { it.problem in LightProblems }) {
         Question(
             R.string.auto_wrong_light, if (choice.keep.light) R.string.auto_fix_light else R.string.auto_keep_light,
-        ) { session.choose(choice.copy(keep = choice.keep.copy(light = !choice.keep.light))) }
+        ) { onChoose(choice.copy(keep = choice.keep.copy(light = !choice.keep.light))) }
     }
-    if (plan.reading.has(Problem.TILTED)) {
+    // The camera moves in a video, so it is never turned.
+    if (!isVideo && plan.reading.has(Problem.TILTED)) {
         Question(
             R.string.auto_wrong_tilt, if (choice.keep.tilt) R.string.auto_fix_tilt else R.string.auto_keep_tilt,
-        ) { session.choose(choice.copy(keep = choice.keep.copy(tilt = !choice.keep.tilt))) }
+        ) { onChoose(choice.copy(keep = choice.keep.copy(tilt = !choice.keep.tilt))) }
     }
 }
 

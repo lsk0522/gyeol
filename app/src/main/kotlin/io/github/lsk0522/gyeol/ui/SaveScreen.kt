@@ -52,7 +52,7 @@ import io.github.lsk0522.gyeol.core.edit.SaveFormat
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
 import io.github.lsk0522.gyeol.core.edit.SaveQuality
 import io.github.lsk0522.gyeol.core.edit.SaveSize
-import io.github.lsk0522.gyeol.edit.EditorSession
+import io.github.lsk0522.gyeol.edit.PhotoSession
 import io.github.lsk0522.gyeol.edit.PhotoSaver
 import io.github.lsk0522.gyeol.edit.SaveProblem
 import io.github.lsk0522.gyeol.edit.SaveState
@@ -69,7 +69,7 @@ private const val NARROW = 360
 /** How the edited photo is saved or handed on. */
 @Composable
 fun SaveScreen(
-    session: EditorSession,
+    session: PhotoSession,
     options: SaveOptions,
     onOptions: (SaveOptions) -> Unit,
     onFinish: () -> Unit,
@@ -181,7 +181,7 @@ internal fun SaveChoices(options: SaveOptions, enabled: Boolean = true, onOption
 }
 
 /** Photos from the gallery can have a place that Android only gives after asking. Picked files never do. */
-private fun EditorSession.asksForLocation(context: Context) =
+private fun PhotoSession.asksForLocation(context: Context) =
     takenAt != null && PhotoSaver.permissionForLocation(context) != null
 
 private val SaveQuality.label: Int
@@ -208,7 +208,7 @@ internal val SaveProblem?.message: Int
 
 /** What will be saved, with its size. */
 @Composable
-private fun Result(session: EditorSession, options: SaveOptions) {
+private fun Result(session: PhotoSession, options: SaveOptions) {
     val context = LocalContext.current
     val photo = session.photo
     val edits = session.edits
@@ -296,7 +296,7 @@ internal fun Progress(part: Float, @StringRes words: Int = R.string.save_working
     }
 }
 
-private fun Context.share(uri: Uri, mimeType: String) {
+internal fun Context.share(uri: Uri, mimeType: String) {
     val send = Intent(Intent.ACTION_SEND)
         .setType(mimeType)
         .putExtra(Intent.EXTRA_STREAM, uri)

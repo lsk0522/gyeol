@@ -21,7 +21,7 @@ android {
         targetSdk = 36
         // CI passes its run number so each build installs over the one before it.
         versionCode = providers.environmentVariable("GYEOL_VERSION_CODE").orNull?.toInt() ?: 1
-        versionName = "0.8.0"
+        versionName = "0.9.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Phones with a 32 bit Intel processor are gone. The emulators have a 64 bit one.
         ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64") }
@@ -109,6 +109,10 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.ui)
     implementation(libs.litert)
+    implementation(libs.media3.effect)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.inspector)
+    implementation(libs.media3.transformer)
     debugImplementation(libs.compose.ui.test.manifest)
 
     testImplementation(platform(libs.compose.bom))

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.edit.Adjustment
+import io.github.lsk0522.gyeol.core.edit.OnlyForPhotos
 import io.github.lsk0522.gyeol.core.edit.ToolList
 import io.github.lsk0522.gyeol.core.edit.Wish
 import io.github.lsk0522.gyeol.core.edit.exampleWith
@@ -43,11 +44,15 @@ import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Finds a tool by its name or by what is wrong with the photo, and does the usual thing about it right away. */
+/**
+ * Finds a tool by its name or by what is wrong with the photo, and does the usual thing about it right away.
+ *
+ * @param groups the tools that there are
+ */
 @Composable
 internal fun FinderScreen(
     session: EditorSession, state: EditorState, tools: ToolList, onBack: () -> Unit,
-    onTools: ((ToolList) -> ToolList) -> Unit,
+    onTools: ((ToolList) -> ToolList) -> Unit, groups: List<ToolGroup> = ToolGroup.OfPhotos,
 ) {
     BackHandler(onBack = onBack)
     val search = rememberTextFieldState()
@@ -82,7 +87,7 @@ internal fun FinderScreen(
                     Modifier.padding(top = 18.dp),
                 )
             }
-            val found = find(query, wish)
+            val found = find(query, wish, groups, session.isVideo)
             if (found.isNotEmpty()) {
                 GroupTitle(stringResource(R.string.find_results))
                 Group {
@@ -146,21 +151,25 @@ private val Panel.words: List<String>
         Panel.CLONE -> listOf("도장", "stamp", "copyaplace")
         Panel.BLEMISH -> listOf("여드름", "뾰루지", "피부", "acne", "pimple", "skin")
         Panel.RED_EYE -> listOf("빨간눈", "눈이빨", "눈동자", "redeyes", "redpupil")
+        Panel.TRIM -> listOf("컷", "길이", "cut", "length", "shorten")
+        Panel.SPEED -> listOf("빠르게", "느리게", "슬로", "배속", "slow", "fast")
+        Panel.ORDER -> listOf("합치", "이어", "붙이", "join", "merge", "add")
+        Panel.SOUND -> listOf("음량", "음소거", "바람", "볼륨", "volume", "mute", "wind", "audio")
         else -> emptyList()
     }
 
 /** What fits to [query], what the [wish] is about first. */
 @Composable
-private fun find(query: String, wish: Wish?): List<Found> {
+private fun find(query: String, wish: Wish?, groups: List<ToolGroup>, isVideo: Boolean): List<Found> {
     val squeezed = query.lowercase().filterNot { it.isWhitespace() }
-    val places = ToolGroup.entries.flatMap { group -> group.panels.map { Found.Place(group, it) } }
+    val places = groups.flatMap { group -> group.panelsFor(isVideo).map { Found.Place(group, it) } }
         .filter { (group, panel) ->
             // "Basic" is what two of them are called.
             panel != Panel.LIGHT && panel != Panel.COLOR && stringResource(panel.label).contains(query, ignoreCase = true) ||
                 panel.words.any { it in squeezed || squeezed.length > 1 && it.startsWith(squeezed) } ||
                 stringResource(group.label).equals(query, ignoreCase = true)
         }
-    val values = ToolList.Choices.filter { it.fullName().contains(query, ignoreCase = true) }
+    val values = ToolList.Choices.filter { !(isVideo && it in OnlyForPhotos) && it.fullName().contains(query, ignoreCase = true) }
     return (wish?.tools.orEmpty().map(Found::Value) + places + values.map(Found::Value)).distinct().take(MOST_FOUND)
 }
 

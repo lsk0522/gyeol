@@ -80,6 +80,12 @@ internal enum class Panel(@StringRes val label: Int, val adjustments: List<Adjus
     DUST(R.string.panel_dust, listOf(Adjustment.DUST)),
     PEOPLE(R.string.panel_people),
     EYES(R.string.panel_eyes),
+
+    // Only for videos.
+    TRIM(R.string.panel_trim),
+    SPEED(R.string.panel_speed),
+    ORDER(R.string.panel_order),
+    SOUND(R.string.panel_sound),
     ;
 
     /** What a panel for masks changes, inside of the mask only. */
@@ -153,6 +159,22 @@ internal enum class ToolGroup(
         Panel.ERASE_OBJECT, Panel.HEAL, Panel.CLONE, Panel.BLEMISH, Panel.RED_EYE, Panel.DUST,
         Panel.PEOPLE, Panel.EYES,
     ),
+    TIME(R.string.group_time, R.drawable.ic_timer, R.drawable.ic_timer_fill, Panel.TRIM, Panel.SPEED, Panel.ORDER),
+    SOUND(R.string.group_sound, R.drawable.ic_speaker_high, R.drawable.ic_speaker_high_fill, Panel.SOUND),
+    ;
+
+    /** The panels that there are for a photo or for a video. */
+    fun panelsFor(isVideo: Boolean): List<Panel> = if (isVideo) panels.filter { it !in PhotoPanels } else panels.toList()
+
+    companion object {
+        private val PhotoPanels = setOf(Panel.HDR, Panel.RESTORE, Panel.BLUR, Panel.MOTION, Panel.MARGINS)
+
+        /** The tools for a photo, in their order. */
+        val OfPhotos = entries - TIME - SOUND
+
+        /** The tools for a video. */
+        val OfVideos = listOf(COLLECTION, TIME, LIGHT, COLOR, EFFECT, DETAIL, CROP, SOUND)
+    }
 }
 
 /** What touching the photo picks. */

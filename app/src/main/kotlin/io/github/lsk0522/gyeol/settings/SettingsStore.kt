@@ -24,6 +24,11 @@ import io.github.lsk0522.gyeol.core.edit.SaveQuality
 import io.github.lsk0522.gyeol.core.edit.SaveSize
 import io.github.lsk0522.gyeol.core.edit.Watermark
 import io.github.lsk0522.gyeol.core.edit.ToolList
+import io.github.lsk0522.gyeol.core.video.ExportOptions
+import io.github.lsk0522.gyeol.core.video.VideoFormat
+import io.github.lsk0522.gyeol.core.video.VideoQuality
+import io.github.lsk0522.gyeol.core.video.VideoRate
+import io.github.lsk0522.gyeol.core.video.VideoSize
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -97,6 +102,15 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
                     watermark = Watermark.decode(saved[SAVE_WATERMARK].orEmpty()),
                 )
             },
+            exportOptions = ExportOptions().let { default ->
+                ExportOptions(
+                    size = VideoSize.entries.find { it.id == saved[VIDEO_SIZE] } ?: default.size,
+                    rate = VideoRate.entries.find { it.id == saved[VIDEO_RATE] } ?: default.rate,
+                    quality = VideoQuality.entries.find { it.id == saved[VIDEO_QUALITY] } ?: default.quality,
+                    format = VideoFormat.entries.find { it.id == saved[VIDEO_FORMAT] } ?: default.format,
+                    keepLocation = saved[VIDEO_LOCATION] ?: default.keepLocation,
+                )
+            },
             auto = AutoSettings(
                 usesAi = saved[AUTO_AI] ?: true,
                 appliesAtOnce = saved[AUTO_AT_ONCE] ?: false,
@@ -125,6 +139,11 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
             prefs[SAVE_HDR] = settings.saveOptions.keepsHdr
             prefs[SAVE_DETAILS] = settings.saveOptions.keepsDetails
             prefs[SAVE_WATERMARK] = settings.saveOptions.watermark.encode()
+            prefs[VIDEO_SIZE] = settings.exportOptions.size.id
+            prefs[VIDEO_RATE] = settings.exportOptions.rate.id
+            prefs[VIDEO_QUALITY] = settings.exportOptions.quality.id
+            prefs[VIDEO_FORMAT] = settings.exportOptions.format.id
+            prefs[VIDEO_LOCATION] = settings.exportOptions.keepLocation
             prefs[AUTO_AI] = settings.auto.usesAi
             prefs[AUTO_AT_ONCE] = settings.auto.appliesAtOnce
             prefs[AUTO_STYLE] = settings.auto.style?.id.orEmpty()
@@ -150,6 +169,11 @@ class SettingsStore(private val dataStore: DataStore<Preferences>, scope: Corout
         val SAVE_HDR = booleanPreferencesKey("save_hdr")
         val SAVE_DETAILS = booleanPreferencesKey("save_details")
         val SAVE_WATERMARK = stringPreferencesKey("save_watermark")
+        val VIDEO_SIZE = stringPreferencesKey("video_size")
+        val VIDEO_RATE = stringPreferencesKey("video_rate")
+        val VIDEO_QUALITY = stringPreferencesKey("video_quality")
+        val VIDEO_FORMAT = stringPreferencesKey("video_format")
+        val VIDEO_LOCATION = booleanPreferencesKey("video_location")
         val SAVE_FORMAT = stringPreferencesKey("save_format")
         val SAVE_QUALITY = stringPreferencesKey("save_quality")
         val SAVE_SIZE = stringPreferencesKey("save_size")

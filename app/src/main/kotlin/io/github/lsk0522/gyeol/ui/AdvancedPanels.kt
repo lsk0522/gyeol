@@ -29,6 +29,7 @@ import io.github.lsk0522.gyeol.core.edit.LensData
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
 import io.github.lsk0522.gyeol.core.edit.restoresPhoto
 import io.github.lsk0522.gyeol.edit.EditorSession
+import io.github.lsk0522.gyeol.edit.PhotoSession
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import kotlin.math.roundToInt
 
@@ -108,7 +109,7 @@ internal fun HdrPanel(session: EditorSession) {
 
 /** Bent lines and dark corners, as they were measured for this lens. */
 @Composable
-internal fun LensProfile(session: EditorSession, state: EditorState) {
+internal fun LensProfile(session: PhotoSession, state: EditorState) {
     val edits = session.edits
     LaunchedEffect(session, edits[Adjustment.LENS]) { session.findLens() }
     val lens = session.lens
@@ -134,7 +135,7 @@ internal fun LensProfile(session: EditorSession, state: EditorState) {
 
 /** All lenses that the app knows, to find the right one by its name. */
 @Composable
-internal fun LensesPage(session: EditorSession, onClose: () -> Unit) {
+internal fun LensesPage(session: PhotoSession, onClose: () -> Unit) {
     val lenses by produceState(emptyList<LensData>()) { value = session.tools.lenses?.all().orEmpty() }
     val wanted = rememberTextFieldState()
     SheetPage(stringResource(R.string.lens_pick_title)) {

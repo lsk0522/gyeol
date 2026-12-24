@@ -153,7 +153,7 @@ private fun MaskRow(session: EditorSession, state: EditorState) {
 /** Made again once a finger is done with the mask. */
 @Composable
 private fun maskPicture(session: EditorSession, mask: Mask): State<MaskPicture?> {
-    val settled = session.history.settled
+    val settled = session.settled
     val area = if (session.edits == settled) mask.area else null
     return produceState<MaskPicture?>(null, session.photo, area, settled.crop) {
         if (area != null) value = session.places.picture(area, AreaColor.toArgb())

@@ -30,7 +30,8 @@ import io.github.lsk0522.gyeol.core.auto.Taste
  */
 @Composable
 internal fun AutoStartScreen(
-    onBack: (() -> Unit)?, onOne: (Corrected) -> Unit, onMany: (Batch) -> Unit, onSettings: () -> Unit,
+    onBack: (() -> Unit)?, onOne: (Corrected) -> Unit, onMany: (Batch) -> Unit, onVideo: (Corrected) -> Unit,
+    onSettings: () -> Unit,
 ) {
     val one = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> if (uri != null) onOne(Corrected(uri)) }
     val many = rememberLauncherForActivityResult(PickMultipleVisualMedia(MOST_PICKED)) { uris ->
@@ -41,6 +42,7 @@ internal fun AutoStartScreen(
             else -> onMany(Batch(uris.take(BatchSession.MOST), hasPlaces = false))
         }
     }
+    val video = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> if (uri != null) onVideo(Corrected(uri)) }
     val photos = PickVisualMediaRequest(PickVisualMedia.ImageOnly)
     Screen(stringResource(R.string.tab_auto), onBack, R.string.tab_menu, hasLargeTitle = true) {
         Group {
@@ -51,10 +53,12 @@ internal fun AutoStartScreen(
             FeatureRow(
                 R.drawable.ic_images, stringResource(R.string.auto_start_many), stringResource(R.string.auto_start_many_detail),
             ) { many.launch(photos) }
+            Divider(start = 78.dp)
+            FeatureRow(
+                R.drawable.ic_film_strip, stringResource(R.string.video_auto_pick), stringResource(R.string.video_auto_pick_detail),
+            ) { video.launch(PickVisualMediaRequest(PickVisualMedia.VideoOnly)) }
         }
         Group(Modifier.padding(top = 20.dp)) { LinkRow(stringResource(R.string.auto_settings), onClick = onSettings) }
-        GroupTitle(stringResource(R.string.coming_soon))
-        Group { ListRow(stringResource(R.string.tab_video), enabled = false) }
     }
 }
 

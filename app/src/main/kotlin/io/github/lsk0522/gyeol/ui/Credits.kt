@@ -22,6 +22,7 @@ class Credit(val name: String, val by: String, val license: License)
 /** Everything that is inside the APK. Keep in step with licenses/README.md. */
 val Credits = listOf(
     Credit("AndroidX, Jetpack Compose", "The Android Open Source Project", License.APACHE),
+    Credit("Media3 1.11.2", "The Android Open Source Project", License.APACHE),
     Credit("Kotlin, kotlinx.coroutines, kotlinx.serialization", "JetBrains", License.APACHE),
     Credit("LiteRT", "Google", License.APACHE),
     Credit("MobileNetV3, BlazeFace (MediaPipe)", "Google", License.APACHE),

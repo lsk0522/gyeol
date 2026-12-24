@@ -27,7 +27,7 @@ import androidx.core.net.toUri
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
 import io.github.lsk0522.gyeol.core.edit.ToolList
-import io.github.lsk0522.gyeol.edit.EditorSession
+import io.github.lsk0522.gyeol.edit.PhotoSession
 import io.github.lsk0522.gyeol.edit.EditorTools
 
 /**
@@ -71,7 +71,7 @@ fun EditorPages(
     // Once Android has closed and reopened the app, the edits that were kept are newer than the first ones.
     var started by rememberSaveable { mutableStateOf(false) }
     val session = retain(edited) {
-        EditorSession(tools, edited.uri, edited.takenAt, edited.start.takeIf { !started }, maxEdge)
+        PhotoSession(tools, edited.uri, edited.takenAt, edited.start.takeIf { !started }, maxEdge)
     }
     LaunchedEffect(Unit) { started = true }
     val state = rememberEditorState(if (edited.showsFilters) ToolGroup.COLLECTION else ToolGroup.LIGHT)

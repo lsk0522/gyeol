@@ -103,6 +103,16 @@ class Phone:
     def has(self, pattern):
         return any(re.fullmatch(pattern, name, re.DOTALL) for name, _ in self.nodes())
 
+    def wait_for_work(self, *patterns, seconds=180):
+        """Until the photo has shown none of these for a while. A busy old phone misses parts of a swipe."""
+        end, calm = time.time() + seconds, 0
+        while calm < 3:
+            if time.time() > end:
+                self.shoot("still_working")
+                sys.exit(f"{self.name}: still showing one of {patterns} after {seconds} seconds")
+            calm = 0 if any(self.has(pattern) for pattern in patterns) else calm + 1
+            time.sleep(1)
+
     def tap(self, pattern, seconds=60, last=False):
         left, top, right, bottom = self.find(pattern, seconds, last)
         print(f"{self.name}: tap {pattern}")
@@ -355,13 +365,14 @@ def change_places(phone, words):
     phone.shoot("erase_painted")
     phone.tap(words["erase_go"])
     phone.find(words["erase_place"], seconds=120)
+    phone.wait_for_work(words["erase_working"])
     phone.shoot("erased")
 
     phone.tap(words["group_effect"], last=True)
     phone.scroll_across(words["panel_lens_blur"], row=words["panel_texture"])
     phone.tap(words["panel_lens_blur"])
     phone.slide(words["blur_amount"], 0.6)
-    time.sleep(3)
+    phone.wait_for_work(words["mask_looking"], words["erase_working"])
     phone.shoot("blurred")
     # How much is left for saving, which is tight on old phones.
     print("\n".join(line for line in adb("dumpsys", "meminfo", APP).splitlines() if re.search("Heap|TOTAL", line)))
@@ -448,7 +459,7 @@ def journey(language, folder, dark):
     adb("am", "kill", APP)
     phone.open()
     phone.find(words["edit_histogram"], seconds=120)
-    time.sleep(2)
+    phone.wait_for_work(words["mask_looking"], words["erase_working"])
     phone.shoot("reopened")
     if abs(light(preview()) - shown) > 4:
         sys.exit(f"Android closed the app, and the photo went from {shown:.0f} to {light(preview()):.0f}")

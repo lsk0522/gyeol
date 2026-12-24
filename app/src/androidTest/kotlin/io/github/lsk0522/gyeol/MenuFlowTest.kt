@@ -73,16 +73,15 @@ class MenuFlowTest {
         pick(Uri.fromFile(picture), "image/*")
 
         tap(R.string.panel_blemish)
-        await(R.string.edit_histogram)
+        await(R.string.blemish_amount)
         assertOpen(R.string.panel_blemish)
         assertPicked()
         tap(R.string.tab_menu)
 
         tap(R.string.mask_subject)
-        await(R.string.edit_histogram)
-        rule.waitUntil(TIMEOUT) { app.drafts.drafts.value?.firstOrNull()?.edits?.masks?.size == 1 }
-        val part = app.drafts.drafts.value!!.first().edits.masks.single().parts.single()
-        assertEquals(Shape.Found(Thing.SUBJECT), part.shape)
+        fun masks() = app.drafts.drafts.value.orEmpty().find { it.uri == Uri.fromFile(picture) }?.edits?.masks.orEmpty()
+        rule.waitUntil(TIMEOUT) { masks().size == 1 }
+        assertEquals(Shape.Found(Thing.SUBJECT), masks().single().parts.single().shape)
         assertOpen(R.string.panel_area)
         app.drafts.remove(Uri.fromFile(picture))
     }

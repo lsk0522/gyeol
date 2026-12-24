@@ -69,6 +69,7 @@ class MotionDrawer(private val resources: Resources, photo: Bitmap, depth: Cover
     fun draw(view: Motion.View, width: Int, height: Int) {
         GLES30.glViewport(0, 0, width, height)
         GLES30.glUniform3f(at("view"), view.x, view.y, view.size)
+        GLES30.glUniform2f(at("pixel"), view.size / width, view.size / height)
         GLES30.glUniform2f(at("tilt"), view.tilt, view.lift)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
         val error = GLES30.glGetError()

@@ -28,6 +28,9 @@ android {
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
     }
 
+    // Old emulators sometimes never finish taking a large APK that is installed while it is sent.
+    if (providers.environmentVariable("CI").isPresent) installation { installOptions += "--no-streaming" }
+
     signingConfigs {
         if (signingKeystore != null) {
             create("release") {

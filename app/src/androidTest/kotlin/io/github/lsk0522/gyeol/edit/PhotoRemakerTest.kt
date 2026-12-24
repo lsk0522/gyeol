@@ -158,16 +158,24 @@ class PhotoRemakerTest {
             drawer.draw(Motion.View(0.5f, 0.5f, 1f, tilt), width, 200)
             val pixels = ByteBuffer.allocateDirect(width * 4)
             GLES30.glReadPixels(0, 100, width, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
-            fun middle(isRed: Boolean) = (0 until width).filter { x ->
-                val red = pixels.get(x * 4).toInt() and 0xFF
-                val blue = pixels.get(x * 4 + 2).toInt() and 0xFF
-                if (isRed) red > 200 && blue < 100 else blue > 200 && red < 100
-            }.average().toFloat()
+            fun middle(isRed: Boolean): Float {
+                val found = (0 until width).filter { x ->
+                    val red = pixels.get(x * 4).toInt() and 0xFF
+                    val blue = pixels.get(x * 4 + 2).toInt() and 0xFF
+                    if (isRed) red > 200 && blue < 100 else blue > 200 && red < 100
+                }
+                val seen = List(width / 8) { "%08x".format(pixels.getInt(it * 32)) }
+                assertTrue("No ${if (isRed) "near" else "far"} bar with a tilt of $tilt: $seen", found.isNotEmpty())
+                return found.average().toFloat()
+            }
             middle(true) to middle(false)
         }
-        val (nearBefore, farBefore) = places(0f)
-        val (near, far) = places(0.06f)
-        assertTrue("near went by ${near - nearBefore}, far by ${far - farBefore}", near - nearBefore > 7 && far - farBefore < -7)
+        // Many times, because it once went wrong without a reason that could be seen.
+        repeat(20) {
+            val (nearBefore, farBefore) = places(0f)
+            val (near, far) = places(0.06f)
+            assertTrue("near went by ${near - nearBefore}, far by ${far - farBefore}", near - nearBefore > 7 && far - farBefore < -7)
+        }
     }
 
     @Test

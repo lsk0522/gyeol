@@ -5,6 +5,7 @@ precision highp float;
 uniform sampler2D photo;
 uniform sampler2D nearness;  // 0 far to 1 near, lying over the whole photo
 uniform vec3 view;           // the middle of what is seen, and how much of the photo
+uniform vec2 pixel;          // how much of the photo one pixel of the picture covers
 uniform vec2 tilt;           // how far the nearest places move against the furthest ones
 in vec2 place;
 out vec4 color;
@@ -31,5 +32,5 @@ void main() {
             found = spot;
         }
     }
-    color = vec4(textureGrad(photo, found, dFdx(at), dFdy(at)).rgb, 1.0);
+    color = vec4(textureGrad(photo, found, vec2(pixel.x, 0.0), vec2(0.0, pixel.y)).rgb, 1.0);
 }

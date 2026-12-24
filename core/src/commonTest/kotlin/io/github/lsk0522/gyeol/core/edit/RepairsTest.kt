@@ -3,6 +3,7 @@ package io.github.lsk0522.gyeol.core.edit
 import io.github.lsk0522.gyeol.core.auto.Face
 import io.github.lsk0522.gyeol.core.auto.FaceMarks
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -79,11 +80,44 @@ class RepairsTest {
         val sheet = spotted()
         val hole = assertNotNull(sheet.hole(Repair.Erase(listOf(overSpot)), null))
         assertTrue(hole.box.width in 18..160 && hole.box.left <= 51)
-        val around = sheet.read(hole.box.left, hole.box.top, hole.box.width, hole.box.height)
-        sheet.fill(hole, around.filledPlainly(hole.isGone))
+        sheet.fill(hole, sheet.around(hole).filledPlainly(hole.isGone))
         assertTrue(abs(sheet.red(60, 100) - 112) < 10, "filled with ${sheet.red(60, 100)}")
         assertEquals(spotted().red(150, 30), sheet.red(150, 30))
         assertNull(sheet.hole(Repair.Erase(emptyList()), Cover(20, 20)))
+    }
+
+    /** Only the photo itself may be large. The rest has to fit into the memory of a small phone. */
+    @Test
+    fun aLargePhotoIsRepairedInPieces() {
+        val large = Sheet(3000, 2400) { x, y -> if (near(x, y, 1500, 1200, 300)) 0x202020 else grey(60 + x / 30) }
+        var most = 0
+        val watched = object : Pixels by large {
+            override fun read(left: Int, top: Int, width: Int, height: Int) =
+                large.read(left, top, width, height).also { most = maxOf(most, width * height) }
+        }
+        val before = large.red(100, 100)
+        val line = Stroke(listOf(Point.at(0.42f, 0.4f), Point.at(0.58f, 0.6f)), 1200)
+        val hole = assertNotNull(watched.hole(Repair.Erase(listOf(line)), null))
+        assertTrue(hole.width <= 1024 && hole.height <= 1024 && hole.box.width > 2000)
+        watched.fill(hole, watched.around(hole).filledPlainly(hole.isGone))
+        for (x in listOf(1300, 1500, 1700)) {
+            assertTrue(abs(large.red(x, 1200) - (60 + x / 30)) < 14, "at $x it is ${large.red(x, 1200)}")
+        }
+        assertEquals(before, large.red(100, 100))
+        assertTrue(most <= 1_100_000, "held $most pixels")
+    }
+
+    /** Each row must still be the old one when it is copied, upwards as well as downwards. */
+    @Test
+    fun aLargePlaceCopiesFromItsOwnNeighbour() {
+        for (down in listOf(-200, 200)) {
+            val sheet = Sheet(2000, 2000) { _, y -> grey(y / 10) }
+            val stroke = Stroke(listOf(Point.at(0.3f, 0.5f), Point.at(0.7f, 0.5f)), 2500, feather = 0)
+            sheet.patch(Repair.Patch(stroke, 0, (down * 4095f / 2000).roundToInt(), heals = false))
+            for (y in listOf(700, 1000, 1300)) {
+                assertTrue(abs(sheet.red(1000, y) - (y + down) / 10) <= 1, "$down: ${sheet.red(1000, y)} at $y")
+            }
+        }
     }
 
     @Test

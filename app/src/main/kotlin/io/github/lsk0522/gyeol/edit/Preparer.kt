@@ -62,13 +62,18 @@ class Preparer(private val finder: Finder?, private val filler: Filler?) {
     private val found = WeakHashMap<EditablePhoto, Findings>()
 
     /** Filled holes. Making them up takes longest, and undoing something must not do it all again. */
-    private val fillings = WeakHashMap<EditablePhoto, LruCache<List<Repair>, Filling>>()
+    private val fillings = WeakHashMap<EditablePhoto, Fillings>()
 
     /** The last repaired copy of each photo, for the screen and the little pictures next to it. */
     private val copies = WeakHashMap<EditablePhoto, Pair<Edits, EditablePhoto>>()
     private val copying = Mutex()
 
     private class Filling(val hole: Hole, val picture: Picture)
+
+    /** As many as fit into a small part of the memory. */
+    private class Fillings : LruCache<List<Repair>, Filling>((Runtime.getRuntime().maxMemory() / MEMORY_PART).toInt()) {
+        override fun sizeOf(key: List<Repair>, value: Filling) = value.picture.pixels.size * BYTES_EACH
+    }
 
     fun findings(photo: EditablePhoto): Findings = synchronized(found) {
         // A smaller copy shows the same things, and larger pictures are better to find them in.
@@ -120,14 +125,10 @@ class Preparer(private val finder: Finder?, private val filler: Filler?) {
     private suspend fun filling(
         photo: EditablePhoto, soFar: List<Repair>, erase: Repair.Erase, pixels: Pixels, findings: Findings,
     ): Filling? {
-        val kept = synchronized(fillings) { fillings.getOrPut(photo) { LruCache(FILLINGS) } }
+        val kept = synchronized(fillings) { fillings.getOrPut(photo) { Fillings() } }
         kept[soFar]?.let { return it }
         val hole = pixels.hole(erase, erase.touched?.let { findings.find(it) }) ?: return null
-        val box = hole.box
-        val around = pixels.read(box.left, box.top, box.width, box.height)
-        return Filling(hole, fill(around, hole.isGone)).also {
-            if (box.width.toLong() * box.height < LARGEST_KEPT) kept.put(soFar, it)
-        }
+        return Filling(hole, fill(pixels.around(hole), hole.isGone)).also { kept.put(soFar, it) }
     }
 
     /** Makes something up for [hole], and once more for those places of it where a new thing appeared. */
@@ -229,12 +230,12 @@ class Preparer(private val finder: Finder?, private val filler: Filler?) {
     }
 
     private companion object {
-        const val FILLINGS = 12
+        const val MEMORY_PART = 12
+
+        /** A pixel, how far it goes over, and whether it is gone. */
+        const val BYTES_EACH = 9
         const val MORE_TRIES = 3
         const val LENS_EDGE = 1280f
-
-        /** In pixels. Larger ones only come up while saving, and those are needed once. */
-        const val LARGEST_KEPT = 4_000_000L
     }
 }
 
@@ -276,7 +277,7 @@ private fun Gainmap.without(holes: List<Hole>, width: Int, height: Int): Gainmap
             left, top, (hole.box.width * contents.width / width).coerceIn(1, contents.width - left),
             (hole.box.height * contents.height / height).coerceIn(1, contents.height - top),
         )
-        val gone = Cover(hole.box.width, hole.box.height, FloatArray(hole.isGone.size) { if (hole.isGone[it]) 1f else 0f })
+        val gone = Cover(hole.width, hole.height, FloatArray(hole.isGone.size) { if (hole.isGone[it]) 1f else 0f })
             .resized(part.width, part.height)
         pixels.write(part.filledPlainly(BooleanArray(gone.values.size) { gone.values[it] > 0.02f }), left, top)
     }

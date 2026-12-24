@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.text.format.DateUtils
 import android.util.Log
 import android.widget.VideoView
@@ -78,6 +79,7 @@ import kotlinx.coroutines.withContext
 /** Longest side in pixels. Enough to zoom in on, and small enough for any phone to draw. */
 private const val SHARP_EDGE = 4096
 private const val SHARP_EDGE_LOW_MEMORY = 2048
+private const val SHORT_MEMORY = 256L * 1024 * 1024
 
 /** Read first, because it is ready much sooner. */
 internal const val QUICK_EDGE = 1024
@@ -161,7 +163,9 @@ private fun Photo(uri: Uri) {
 internal val Context.sharpEdge: Int
     get() {
         val memory = getSystemService(ActivityManager::class.java)
-        return if (memory.isLowRamDevice) SHARP_EDGE_LOW_MEMORY else SHARP_EDGE
+        // Before Android 8, bitmaps take their memory from the app's own share, and an edited photo needs two of them.
+        val isShort = Build.VERSION.SDK_INT < Build.VERSION_CODES.O && Runtime.getRuntime().maxMemory() <= SHORT_MEMORY
+        return if (memory.isLowRamDevice || isShort) SHARP_EDGE_LOW_MEMORY else SHARP_EDGE
     }
 
 @Composable

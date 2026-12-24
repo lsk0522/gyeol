@@ -33,6 +33,74 @@ data class PixelBox(val left: Int, val top: Int, val width: Int, val height: Int
 
 private val Pixels.longest get() = maxOf(width, height)
 
+/** How many pixels are held in memory at a time while a large part of a photo changes. */
+private const val AT_ONCE = 1_000_000
+
+/** [box] cut into pieces from top to bottom that are small enough to work on. */
+private fun piecesOf(box: PixelBox): List<PixelBox> {
+    val rows = maxOf(1, AT_ONCE / box.width)
+    return (0 until box.height step rows).map { PixelBox(box.left, box.top + it, box.width, minOf(rows, box.height - it)) }
+}
+
+private fun Pixels.read(box: PixelBox) = read(box.left, box.top, box.width, box.height)
+
+/** Like [Picture.shrunk], without ever holding all of [box] in memory. */
+private fun Pixels.shrunk(box: PixelBox, width: Int, height: Int): Picture {
+    if (width == box.width && height == box.height) return read(box)
+    val pixels = IntArray(width * height)
+    for (y in 0 until height) {
+        val top = y * box.height / height
+        val bottom = ((y + 1) * box.height / height).coerceAtLeast(top + 1)
+        read(box.left, box.top + top, box.width, bottom - top).shrunk(width, 1).pixels.copyInto(pixels, y * width)
+    }
+    return Picture(width, height, pixels)
+}
+
+/**
+ * Changes the pixels of [box] a piece at a time.
+ *
+ * @param layers small grids that lie over all of [over], given to [change] as their values at the pixel
+ */
+private inline fun Pixels.change(box: PixelBox, layers: List<Cover>, over: PixelBox, change: (pixel: Int, values: FloatArray) -> Int) {
+    val (small) = layers
+    val columns = FloatArray(box.width) {
+        ((box.left - over.left + it + 0.5f) / over.width * small.width - 0.5f).coerceIn(0f, small.width - 1f)
+    }
+    val values = FloatArray(layers.size)
+    for (piece in piecesOf(box)) {
+        val part = read(piece)
+        for (y in 0 until part.height) {
+            val row = ((piece.top - over.top + y + 0.5f) / over.height * small.height - 0.5f).coerceIn(0f, small.height - 1f)
+            val upper = row.toInt() * small.width
+            val lower = minOf(row.toInt() + 1, small.height - 1) * small.width
+            val down = row - row.toInt()
+            for (x in 0 until part.width) {
+                val column = columns[x].toInt()
+                val next = minOf(column + 1, small.width - 1)
+                val across = columns[x] - column
+                for (layer in values.indices) {
+                    val from = layers[layer].values
+                    val above = from[upper + column] + (from[upper + next] - from[upper + column]) * across
+                    val below = from[lower + column] + (from[lower + next] - from[lower + column]) * across
+                    values[layer] = above + (below - above) * down
+                }
+                val i = y * part.width + x
+                part.pixels[i] = change(part.pixels[i], values)
+            }
+        }
+        write(part, piece.left, piece.top)
+    }
+}
+
+private inline fun Int.withChannels(change: (value: Int, channel: Int) -> Float): Int {
+    var pixel = this and (0xFF shl 24)
+    for (channel in 0..2) {
+        val bits = 16 - 8 * channel
+        pixel = pixel or ((change(this shr bits and 0xFF, channel) + 0.5f).toInt().coerceIn(0, 255) shl bits)
+    }
+    return pixel
+}
+
 /** The pixels that some lines of paint can reach. */
 private fun Pixels.boxOf(strokes: List<Stroke>): PixelBox {
     var left = Float.MAX_VALUE
@@ -51,31 +119,33 @@ private fun Pixels.boxOf(strokes: List<Stroke>): PixelBox {
     return PixelBox(left.toInt(), top.toInt(), ceil(right - left).toInt() + 1, ceil(bottom - top).toInt() + 1).inside(width, height)
 }
 
-/** How strongly each pixel of [box] is painted. */
-private fun Pixels.painted(strokes: List<Stroke>, box: PixelBox): Cover {
-    val cover = Cover(box.width, box.height)
+/** How strongly each place of [box] is painted, on a grid of [across] by [down] places. */
+private fun Pixels.painted(strokes: List<Stroke>, box: PixelBox, across: Int = box.width, down: Int = box.height): Cover {
+    val cover = Cover(across, down)
+    val scaleX = across.toFloat() / box.width
+    val scaleY = down.toFloat() / box.height
     for (stroke in strokes) {
-        val radius = maxOf(stroke.radius / SIZE_STEPS * longest, 0.7f)
+        val radius = maxOf(stroke.radius / SIZE_STEPS * longest * scaleX, 0.7f)
         val hard = minOf(1 - stroke.feather / 100f, 1 - 1 / (radius + 1))
         val fresh = FloatArray(cover.values.size)
         stroke.points.forEachIndexed { i, point ->
             val before = stroke.points[maxOf(0, i - 1)]
-            val fromX = before.x * width - box.left
-            val fromY = before.y * height - box.top
-            val wayX = point.x * width - box.left - fromX
-            val wayY = point.y * height - box.top - fromY
+            val fromX = (before.x * width - box.left) * scaleX
+            val fromY = (before.y * height - box.top) * scaleY
+            val wayX = (point.x * width - box.left) * scaleX - fromX
+            val wayY = (point.y * height - box.top) * scaleY - fromY
             val square = wayX * wayX + wayY * wayY
             for (y in (minOf(fromY, fromY + wayY) - radius).toInt().coerceAtLeast(0)..
-                (maxOf(fromY, fromY + wayY) + radius).toInt().coerceAtMost(box.height - 1)) {
+                (maxOf(fromY, fromY + wayY) + radius).toInt().coerceAtMost(down - 1)) {
                 for (x in (minOf(fromX, fromX + wayX) - radius).toInt().coerceAtLeast(0)..
-                    (maxOf(fromX, fromX + wayX) + radius).toInt().coerceAtMost(box.width - 1)) {
+                    (maxOf(fromX, fromX + wayX) + radius).toInt().coerceAtMost(across - 1)) {
                     val dx = x + 0.5f - fromX
                     val dy = y + 0.5f - fromY
                     val along = if (square == 0f) 0f else ((dx * wayX + dy * wayY) / square).coerceIn(0f, 1f)
                     val awayX = dx - along * wayX
                     val awayY = dy - along * wayY
                     val amount = 1 - smooth(hard, 1f, sqrt(awayX * awayX + awayY * awayY) / radius)
-                    val at = y * box.width + x
+                    val at = y * across + x
                     if (amount > fresh[at]) fresh[at] = amount
                 }
             }
@@ -94,10 +164,26 @@ fun Pixels.patch(patch: Repair.Patch) {
     val box = painted.grown(rim).inside(width, height)
     val across = (patch.across / 4095f * width).roundToInt()
     val down = (patch.down / 4095f * height).roundToInt()
-    val here = read(box.left, box.top, box.width, box.height)
-    val there = cut(box.left + across, box.top + down, box.width, box.height)
-    val cover = painted(listOf(patch.stroke), box)
-    write(here.covered(there, cover, patch.opacity / 100f, patch.heals), box.left, box.top)
+    val strokes = listOf(patch.stroke)
+    val shift = if (patch.heals) differences(box, across, down, strokes) else null
+    // From the side that the other place is on, so that nothing is taken from where paint already is.
+    val pieces = piecesOf(box).let { if (down < 0) it.reversed() else it }
+    for (piece in pieces) {
+        val cover = painted(strokes, piece)
+        val here = read(piece)
+        val there = cut(piece.left + across, piece.top + down, piece.width, piece.height)
+        for (i in here.pixels.indices) {
+            val part = cover.values[i] * patch.opacity / 100f
+            if (part <= 0f) continue
+            val x = (i % piece.width + 0.5f) / box.width
+            val y = (piece.top - box.top + i / piece.width + 0.5f) / box.height
+            here.pixels[i] = here.pixels[i].withChannels { mine, channel ->
+                val theirs = (there.pixels[i] shr 16 - 8 * channel and 0xFF) + (shift?.get(channel)?.at(x, y) ?: 0f)
+                mine + (theirs - mine) * part
+            }
+        }
+        write(here, piece.left, piece.top)
+    }
 }
 
 /** Like [Picture.cut], from the full photo. */
@@ -110,43 +196,56 @@ private fun Pixels.cut(left: Int, top: Int, width: Int, height: Int): Picture {
     return if (inside.width == width && inside.height == height) inside else inside.cut(left - x, top - y, width, height)
 }
 
-/** This picture with [other] laid over it where [cover] says so. */
-private fun Picture.covered(other: Picture, cover: Cover, opacity: Float, heals: Boolean): Picture {
-    val shift = if (heals) differences(other, cover) else null
-    val result = IntArray(pixels.size) { i ->
-        val part = cover.values[i] * opacity
-        if (part <= 0f) return@IntArray pixels[i]
-        var pixel = pixels[i] and (0xFF shl 24)
-        for (channel in 0..2) {
-            val bits = 16 - 8 * channel
-            val mine = pixels[i] shr bits and 0xFF
-            val theirs = (other.pixels[i] shr bits and 0xFF) + (shift?.get(channel)?.values?.get(i) ?: 0f)
-            pixel = pixel or ((mine + (theirs - mine) * part + 0.5f).toInt().coerceIn(0, 255) shl bits)
+/**
+ * How much [box] differs from the place that is [across] and [down] from it, around the paint of [strokes] and carried on
+ * smoothly into it.
+ *
+ * Added to the other place, it keeps its texture but gets the colours of this one (as in Perez, Gangnet and Blake,
+ * "Poisson Image Editing").
+ */
+private fun Pixels.differences(box: PixelBox, across: Int, down: Int, strokes: List<Stroke>): List<Cover> {
+    val shrink = minOf(1f, HEALING_EDGE / maxOf(box.width, box.height))
+    val width = (box.width * shrink).roundToInt().coerceAtLeast(1)
+    val height = (box.height * shrink).roundToInt().coerceAtLeast(1)
+    val apart = List(3) { Cover(width, height) }
+    val known = Cover(width, height)
+    val counts = IntArray(width * height)
+    for (piece in piecesOf(box)) {
+        val cover = painted(strokes, piece)
+        val here = read(piece)
+        val there = cut(piece.left + across, piece.top + down, piece.width, piece.height)
+        for (i in here.pixels.indices) {
+            val at = (piece.top - box.top + i / piece.width) * height / box.height * width + i % piece.width * width / box.width
+            counts[at]++
+            if (cover.values[i] >= 0.02f) continue
+            known.values[at]++
+            for (channel in 0..2) {
+                val bits = 16 - 8 * channel
+                apart[channel].values[at] += ((here.pixels[i] shr bits and 0xFF) - (there.pixels[i] shr bits and 0xFF)).toFloat()
+            }
         }
-        pixel
     }
-    return Picture(width, height, result)
+    for (cover in apart + known) for (i in counts.indices) cover.values[i] /= counts[i].toFloat()
+    return apart.map { carriedOn(it, known) }
 }
 
-/**
- * How much this differs from [other] around the paint, carried on smoothly into the painted places.
- *
- * Added to [other], it keeps its texture but gets the colours of this one (as in Perez, Gangnet and Blake, "Poisson
- * Image Editing").
- */
-private fun Picture.differences(other: Picture, cover: Cover): List<Cover> {
+/** This picture with the places of [hole] in the colours around them. */
+fun Picture.filledPlainly(hole: BooleanArray): Picture {
     val shrink = minOf(1f, HEALING_EDGE / maxOf(width, height))
     val smallWidth = (width * shrink).roundToInt().coerceAtLeast(1)
     val smallHeight = (height * shrink).roundToInt().coerceAtLeast(1)
-    val known = cover.map { if (it < 0.02f) 1f else 0f }
+    val known = Cover(width, height, FloatArray(hole.size) { if (hole[it]) 0f else 1f })
     val weights = known.resized(smallWidth, smallHeight)
-    return (0..2).map { channel ->
-        val bits = 16 - 8 * channel
-        val apart = Cover(width, height, FloatArray(pixels.size) {
-            known.values[it] * ((pixels[it] shr bits and 0xFF) - (other.pixels[it] shr bits and 0xFF))
-        })
-        carriedOn(apart.resized(smallWidth, smallHeight), weights).resized(width, height)
+    val colors = (0..2).map { channel ->
+        val level = Cover(width, height, FloatArray(pixels.size) { known.values[it] * (pixels[it] shr 16 - 8 * channel and 0xFF) })
+        carriedOn(level.resized(smallWidth, smallHeight), weights)
     }
+    return Picture(width, height, IntArray(pixels.size) { i ->
+        if (!hole[i]) return@IntArray pixels[i]
+        val x = (i % width + 0.5f) / width
+        val y = (i / width + 0.5f) / height
+        pixels[i].withChannels { _, channel -> colors[channel].at(x, y) }
+    })
 }
 
 private const val HEALING_EDGE = 160f
@@ -258,9 +357,20 @@ fun Picture.placeToCover(stroke: Stroke, without: List<Pair<Int, Int>> = emptyLi
 /**
  * What [Repair.Erase] needs: a square around the hole and the hole in it.
  *
+ * The hole is known on a grid of at most [HOLE_EDGE] places each way. The model that fills it sees less than that, and
+ * the pixels of a large photo would not fit into the memory of a small phone.
+ *
  * @property soft how far the filling goes over into the photo around it, 0 to 1
  */
-class Hole(val box: PixelBox, val isGone: BooleanArray, val soft: Cover)
+class Hole(val box: PixelBox, val isGone: BooleanArray, val soft: Cover) {
+    val width get() = soft.width
+    val height get() = soft.height
+}
+
+private const val HOLE_EDGE = 1024f
+
+/** What is in the photo around [hole], as fine as the hole is known. */
+fun Pixels.around(hole: Hole): Picture = shrunk(hole.box, hole.width, hole.height)
 
 /** @param found what a model found where the user touched, over the whole photo */
 fun Pixels.hole(erase: Repair.Erase, found: Cover?): Hole? {
@@ -287,10 +397,9 @@ fun Pixels.hole(erase: Repair.Erase, found: Cover?): Hole? {
         (middle.left + middle.width / 2 - boxWidth / 2).coerceIn(0, width - boxWidth),
         (middle.top + middle.height / 2 - boxHeight / 2).coerceIn(0, height - boxHeight), boxWidth, boxHeight,
     )
-    // Worked out on a coarser grid when the hole is huge.
-    val shrink = minOf(1f, 1024f / maxOf(box.width, box.height))
+    val shrink = minOf(1f, HOLE_EDGE / maxOf(box.width, box.height))
     val small = Cover((box.width * shrink).roundToInt().coerceAtLeast(1), (box.height * shrink).roundToInt().coerceAtLeast(1))
-    val painted = painted(erase.strokes.map { it.copy(feather = 0, flow = 100) }, box).resized(small.width, small.height)
+    val painted = painted(erase.strokes.map { it.copy(feather = 0, flow = 100) }, box, small.width, small.height)
     val marked = Cover(small.width, small.height, FloatArray(small.values.size) { i ->
         val x = (box.left + (i % small.width + 0.5f) / small.width * box.width) / width
         val y = (box.top + (i / small.width + 0.5f) / small.height * box.height) / height
@@ -298,10 +407,10 @@ fun Pixels.hole(erase: Repair.Erase, found: Cover?): Hole? {
     })
     val grow = maxOf(1, (margin * (if (found != null) 3 else 1) * shrink).roundToInt())
     val grown = marked.grown(grow)
-    val full = grown.resized(box.width, box.height)
-    val soft = grown.blurred(maxOf(1f, grow / 2f)).resized(box.width, box.height)
+    val isGone = BooleanArray(grown.values.size) { grown.values[it] > 0.5f }
+    val soft = grown.blurred(maxOf(1f, grow / 2f))
     // Blurred inwards and outwards, but outwards there is nothing made up.
-    return Hole(box, BooleanArray(full.values.size) { full.values[it] > 0.5f }, soft.map { smooth(0.35f, 0.75f, it) })
+    return Hole(box, isGone, Cover(soft.width, soft.height, FloatArray(isGone.size) { if (isGone[it]) smooth(0.35f, 0.75f, soft.values[it]) else 0f }))
 }
 
 private fun PixelBox.around(other: PixelBox): PixelBox {
@@ -312,16 +421,12 @@ private fun PixelBox.around(other: PixelBox): PixelBox {
 
 /** Puts what was made up for [hole] into the photo. */
 fun Pixels.fill(hole: Hole, filled: Picture) {
-    val box = hole.box
-    val here = read(box.left, box.top, box.width, box.height)
-    val cover = Cover(box.width, box.height, FloatArray(hole.isGone.size) { if (hole.isGone[it]) hole.soft.values[it] else 0f })
-    write(here.covered(filled, cover, 1f, heals = false), box.left, box.top)
-}
-
-/** A plain filling from the colours around, for phones on which the model does not run. */
-fun Picture.filledPlainly(hole: BooleanArray): Picture {
-    val cover = Cover(width, height, FloatArray(hole.size) { if (hole[it]) 1f else 0f })
-    return covered(Picture(width, height, IntArray(pixels.size) { 0xFF shl 24 }), cover, 1f, heals = true)
+    val colors = (0..2).map { channel ->
+        Cover(filled.width, filled.height, FloatArray(filled.pixels.size) { (filled.pixels[it] shr 16 - 8 * channel and 0xFF).toFloat() })
+    }
+    change(hole.box, colors + hole.soft, hole.box) { pixel, values ->
+        if (values[3] <= 0f) pixel else pixel.withChannels { mine, channel -> mine + (values[channel] - mine) * values[3] }
+    }
 }
 
 /**
@@ -419,8 +524,7 @@ fun Pixels.blemishes(face: Face, skin: Cover, strength: Float): List<Stroke> {
     ).inside(width, height)
     // Spots are looked for on a face of always the same size.
     val shrink = minOf(1f, FACE_EDGE / maxOf(box.width, box.height))
-    val full = read(box.left, box.top, box.width, box.height)
-    val small = full.shrunk((box.width * shrink).roundToInt().coerceAtLeast(1), (box.height * shrink).roundToInt().coerceAtLeast(1))
+    val small = shrunk(box, (box.width * shrink).roundToInt().coerceAtLeast(1), (box.height * shrink).roundToInt().coerceAtLeast(1))
     val edge = maxOf(small.width, small.height)
     if (edge < SMALLEST_FACE) return emptyList()
 
@@ -526,34 +630,8 @@ fun Pixels.even(evening: List<Cover>, strength: Float) {
     val from = ((changed.first() / small.width - 1f) / small.height * height).toInt().coerceIn(0, height - 1)
     val to = ((changed.last() / small.width + 2f) / small.height * height).toInt().coerceIn(from + 1, height)
 
-    val columns = FloatArray(right - left) { ((left + it + 0.5f) / width * small.width - 0.5f).coerceIn(0f, small.width - 1.001f) }
-    val rows = maxOf(1, 2_000_000 / (right - left))
-    for (top in from until to step rows) {
-        val part = read(left, top, right - left, minOf(rows, to - top))
-        for (y in 0 until part.height) {
-            val row = ((top + y + 0.5f) / height * small.height - 0.5f).coerceIn(0f, small.height - 1.001f)
-            val upper = row.toInt() * small.width
-            val lower = minOf(row.toInt() + 1, small.height - 1) * small.width
-            val down = row - row.toInt()
-            for (x in 0 until part.width) {
-                val column = columns[x].toInt()
-                val next = minOf(column + 1, small.width - 1)
-                val across = columns[x] - column
-                val i = y * part.width + x
-                val before = part.pixels[i]
-                var pixel = before and (0xFF shl 24)
-                for (channel in 0..2) {
-                    val values = evening[channel].values
-                    val above = values[upper + column] + (values[upper + next] - values[upper + column]) * across
-                    val below = values[lower + column] + (values[lower + next] - values[lower + column]) * across
-                    val bits = 16 - 8 * channel
-                    val value = (before shr bits and 0xFF) + (above + (below - above) * down) * strength * 255
-                    pixel = pixel or ((value + 0.5f).toInt().coerceIn(0, 255) shl bits)
-                }
-                part.pixels[i] = pixel
-            }
-        }
-        write(part, left, top)
+    change(PixelBox(left, from, right - left, to - from), evening, PixelBox(0, 0, width, height)) { pixel, values ->
+        pixel.withChannels { value, channel -> value + values[channel] * strength * 255 }
     }
 }
 

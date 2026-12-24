@@ -24,10 +24,12 @@ val Adjustment.part: Part
         in Adjustment.TEMPERATURE..Adjustment.SATURATION -> Part.COLOR
         in Adjustment.TEXTURE..Adjustment.DEHAZE -> Part.EFFECT
         in Adjustment.SHARPEN..Adjustment.COLOR_NOISE_SMOOTH -> Part.DETAIL
+        in Adjustment.AI_NOISE..Adjustment.ENLARGE -> Part.DETAIL
+        in Adjustment.HDR..Adjustment.HDR_PEAK -> Part.LIGHT
         in Adjustment.ZONE_HIGHLIGHTS..Adjustment.CURVE_SATURATION -> Part.CURVE
         in Adjustment.MIX_RED_HUE..Adjustment.PRIMARY_BLUE_SATURATION -> Part.COLOR
         in Adjustment.VIGNETTE..Adjustment.GLOW_SOFTNESS -> Part.EFFECT
-        in Adjustment.LENS_BLUR..Adjustment.MOIRE -> Part.PLACES
+        in Adjustment.LENS_BLUR..Adjustment.MOIRE, Adjustment.DUST -> Part.PLACES
         else -> Part.FRAME
     }
 
@@ -57,6 +59,15 @@ fun Edits.taking(other: Edits, parts: Set<Part>): Edits {
         .withMasks(from(Part.PLACES).masks)
         .withRepairs(from(Part.PLACES).repairs)
 }
+
+/** What needs a model or a map of its own for each picture. Working that out for every frame of a video would take too long. */
+val OnlyForPhotos: Set<Adjustment> = Adjustment.entries.filterTo(HashSet()) {
+    it.part == Part.PLACES || it in Adjustment.AI_NOISE..Adjustment.ENLARGE || it in Adjustment.HDR..Adjustment.HDR_PEAK ||
+        it in Adjustment.LENS_PROFILE..Adjustment.LENS_SHADE_FAR
+}
+
+/** These edits without what only works on photos. A preset that was made on a photo can hold some of it. */
+fun Edits.forVideo(): Edits = reset(OnlyForPhotos).withMasks(emptyList()).withRepairs(emptyList())
 
 /** One difference between two steps, for the history. */
 sealed interface Change {

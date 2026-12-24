@@ -56,7 +56,8 @@
 
 <p align="center">
   사진을 보고 어떤 장면인지 알아서 읽고, 어울리는 보정 세 가지를 보여 줘요.<br>
-  마음에 드는 하나만 고르면 끝. 더 만지고 싶다면 빛, 색, 곡선까지 전부 직접 조절할 수 있어요.
+  마음에 드는 하나만 고르면 끝. 더 만지고 싶다면 빛, 색, 곡선, 마스크, 지우기, RAW까지 직접 조절할 수 있어요.<br>
+  영상은 장면마다 알맞은 보정을 찾고, 자르고 이어 붙이고 소리까지 다듬어요.
 </p>
 
 <br>
@@ -64,8 +65,8 @@
 <h2 align="center">지금은</h2>
 
 <p align="center">
-  <b>안드로이드 7 이상이면 바로 써 볼 수 있어요.</b> 아직 다듬는 중인 시험 버전이에요.<br>
-  영상 보정은 만들고 있고, iOS 18 이상은 그다음에 만나요.
+  <b>안드로이드 7 이상이면 바로 써 볼 수 있어요.</b> 영상 보정과 RAW, AI 복원까지 들어간 0.9예요. 1.0 베타를 앞두고 있어요.<br>
+  사진과 영상을 모두 보정할 수 있어요. iOS 18 이상은 그다음에 만나요.
 </p>
 
 <p align="center">
@@ -74,7 +75,7 @@
 </p>
 
 <p align="center">
-  사진은 폰 밖으로 나가지 않아요. 앱에 인터넷 권한이 아예 없거든요. 광고도 하나도 없어요.
+  사진과 영상은 폰 밖으로 나가지 않아요. 앱에 인터넷 권한이 아예 없거든요. 광고도 하나도 없어요.
 </p>
 
 <br>
@@ -94,7 +95,7 @@ It means *grain*, the pattern that layers and fibers leave behind. Koreans hear 
 
 Photos have a grain too, in their light and color. Gyeol reads the scene in a photo, offers three fitting corrections, and lets you pick one, with full manual control for those who want it. Everything happens on your device: the app has no permission to use the internet, and there are no ads.
 
-Test versions for Android 7+ are on the [releases page](https://github.com/lsk0522/gyeol/releases). Video correction is being built, and iOS 18+ comes after that. The pictures on this page are illustrations, not app screenshots.
+Version 0.9, the last step before the 1.0 beta, runs on Android 7+ and is on the [releases page](https://github.com/lsk0522/gyeol/releases). It corrects both photos and videos. iOS 18+ comes after that. The pictures on this page are illustrations, not app screenshots.
 
 </details>
 

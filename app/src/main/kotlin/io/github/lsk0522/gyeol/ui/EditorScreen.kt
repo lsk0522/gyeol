@@ -62,6 +62,7 @@ import io.github.lsk0522.gyeol.core.edit.ToolList
 import io.github.lsk0522.gyeol.core.edit.WhiteBalance
 import io.github.lsk0522.gyeol.edit.EditTarget
 import io.github.lsk0522.gyeol.edit.EditorSession
+import io.github.lsk0522.gyeol.edit.PhotoSession
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -69,7 +70,7 @@ import kotlinx.coroutines.withContext
 /** One photo with everything that can be changed about it. */
 @Composable
 internal fun EditorScreen(
-    session: EditorSession,
+    session: PhotoSession,
     state: EditorState,
     tools: ToolList,
     @StringRes backTo: Int,
@@ -105,6 +106,7 @@ internal fun EditorScreen(
                 Panel.ERASE_OBJECT -> ObjectKeys(session, state)
                 Panel.HEAL, Panel.CLONE -> PatchKeys(session, state)
                 Panel.BLEMISH -> SpotCount(session)
+                Panel.PEOPLE -> PeopleKeys(session, state)
                 else -> Unit
             }
         }
@@ -120,7 +122,7 @@ internal fun EditorScreen(
 
 @Composable
 private fun EditorFrame(
-    session: EditorSession, state: EditorState, @StringRes backTo: Int, onBack: () -> Unit, onOpen: (EditorPage) -> Unit,
+    session: PhotoSession, state: EditorState, @StringRes backTo: Int, onBack: () -> Unit, onOpen: (EditorPage) -> Unit,
     preview: @Composable (Modifier) -> Unit, controls: @Composable (Modifier) -> Unit,
 ) {
     val photo = session.photo
@@ -163,7 +165,7 @@ private fun EditorFrame(
 }
 
 @Composable
-private fun StepKey(@DrawableRes icon: Int, @StringRes name: Int, enabled: Boolean, onClick: () -> Unit) {
+internal fun StepKey(@DrawableRes icon: Int, @StringRes name: Int, enabled: Boolean, onClick: () -> Unit) {
     BareKey(onClick, Modifier.width(48.dp), enabled) {
         Icon(icon, color = LocalColors.current.tint, description = stringResource(name))
     }
@@ -171,9 +173,10 @@ private fun StepKey(@DrawableRes icon: Int, @StringRes name: Int, enabled: Boole
 
 /** The panels of a group, next to the way back to how it was. */
 @Composable
-private fun PanelTabs(session: EditorSession, state: EditorState, onPickTools: () -> Unit) {
+internal fun PanelTabs(
+    session: EditorSession, state: EditorState, reset: @Composable () -> Unit = { ResetKey(session, state) }, onPickTools: () -> Unit,
+) {
     val colors = LocalColors.current
-    val edits = session.edits
     BarTextScale {
         var width by remember { mutableIntStateOf(0) }
         Row(
@@ -185,7 +188,7 @@ private fun PanelTabs(session: EditorSession, state: EditorState, onPickTools: (
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(Modifier.weight(1f).onSizeChanged { width = it.width }.scrollsSideways().padding(start = 5.dp).selectableGroup()) {
-                state.group.panels.forEach { panel ->
+                state.group.panelsFor(session.isVideo).forEach { panel ->
                     val on = panel == state.panel
                     val requester = remember { BringIntoViewRequester() }
                     // The key next to the tabs is not always equally wide.
@@ -206,17 +209,21 @@ private fun PanelTabs(session: EditorSession, state: EditorState, onPickTools: (
                 Panel.MINE -> TextKey(stringResource(R.string.tools_pick), onPickTools, Modifier.padding(start = 8.dp))
                 Panel.MASK_AREA ->
                     TextKey(stringResource(R.string.mask_more), { state.open(SheetKind.MASK) }, Modifier.padding(start = 8.dp))
-                else -> {
-                    val target = if (state.group != ToolGroup.MASK) session else MaskTarget(session, state.places.placeOf(edits))
-                    val reset = state.panel.reset(target.edits)
-                    TextKey(
-                        stringResource(R.string.edit_reset), { target.apply(reset) },
-                        Modifier.padding(start = 8.dp), enabled = session.photo != null && reset != target.edits,
-                    )
-                }
+                else -> reset()
             }
         }
     }
+}
+
+/** Takes everything back that the open panel did. */
+@Composable
+private fun ResetKey(session: EditorSession, state: EditorState) {
+    val target = if (state.group != ToolGroup.MASK) session else MaskTarget(session, state.places.placeOf(session.edits))
+    val reset = state.panel.reset(target.edits)
+    TextKey(
+        stringResource(R.string.edit_reset), { target.apply(reset) },
+        Modifier.padding(start = 8.dp), enabled = session.photo != null && reset != target.edits,
+    )
 }
 
 /** Follows the finger to the sides when there is more than fits. */
@@ -276,10 +283,11 @@ internal fun EditSlider(
 internal val LocalExplain = staticCompositionLocalOf<(Adjustment) -> Unit> { {} }
 
 @Composable
-private fun PanelContent(
+internal fun PanelContent(
     session: EditorSession, photo: EditablePhoto, state: EditorState, tools: ToolList, onOpen: (EditorPage) -> Unit,
 ) {
     val panel = state.panel
+    val ai = LocalAi.current
     val histogram = @Composable { session.preview?.histogram?.collectAsState()?.value }
     when (panel) {
         Panel.FILTERS -> FilterPanel(session)
@@ -304,7 +312,9 @@ private fun PanelContent(
         Panel.GLOW -> GlowPanel(session)
         Panel.CROP -> FramePanel(session, photo)
         Panel.WARP -> WarpPanel(session) { onOpen(EditorPage.GUIDES) }
-        Panel.LENS -> LensPanel(session)
+        Panel.LENS -> LensPanel(session, state)
+        Panel.RESTORE -> RestorePanel(session, state, photo)
+        Panel.HDR -> HdrPanel(session)
         Panel.BLUR -> BlurPanel(session, state)
         Panel.MASK_AREA, Panel.MASK_LIGHT, Panel.MASK_CURVE, Panel.MASK_COLOR, Panel.MASK_GRADE, Panel.MASK_EFFECT, Panel.MASK_DETAIL,
         -> MaskPanel(session, state, histogram)
@@ -312,8 +322,14 @@ private fun PanelContent(
         Panel.HEAL, Panel.CLONE -> PatchPanel(session, state)
         Panel.BLEMISH -> BlemishPanel(session, state)
         Panel.RED_EYE -> RedEyePanel(session, state)
+        Panel.DUST -> DustPanel(session, state)
+        Panel.PEOPLE -> PeoplePanel(session, state)
+        Panel.EYES -> OpenPage(R.string.eyes_open, R.string.eyes_about) { state.withAi(ai) { onOpen(EditorPage.EYES) } }
+        Panel.MARGINS -> OpenPage(R.string.margins_open, R.string.margins_about) { state.withAi(ai) { onOpen(EditorPage.MARGINS) } }
         Panel.LIGHT, Panel.TEXTURE, Panel.VIGNETTE, Panel.GRAIN, Panel.SHARPEN, Panel.NOISE,
         -> Padded { panel.adjustments.forEach { EditSlider(session, it) } }
+        // The video editor has these itself.
+        Panel.TRIM, Panel.SPEED, Panel.ORDER, Panel.SOUND -> Unit
     }
 }
 
@@ -356,7 +372,9 @@ private fun BalanceRow(session: EditorSession, photo: EditablePhoto, state: Edit
 }
 
 @Composable
-private fun GroupBar(selected: ToolGroup, onSelect: (ToolGroup) -> Unit) {
+internal fun GroupBar(
+    selected: ToolGroup, onSelect: (ToolGroup) -> Unit, groups: List<ToolGroup> = ToolGroup.OfPhotos,
+) {
     val colors = LocalColors.current
     BarTextScale {
         Row(
@@ -368,7 +386,7 @@ private fun GroupBar(selected: ToolGroup, onSelect: (ToolGroup) -> Unit) {
                 .padding(horizontal = 2.dp)
                 .selectableGroup(),
         ) {
-            ToolGroup.entries.forEach { group ->
+            groups.forEach { group ->
                 val on = group == selected
                 val touch = rememberTouch()
                 val color = if (on) colors.tint else colors.muted

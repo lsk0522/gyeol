@@ -12,5 +12,8 @@ and `ai-edge-litert`.
 | `places.tflite` | [Autoseg-EdgeTPU-S](https://github.com/tensorflow/models/tree/master/official/projects/edgetpu/vision), 32 classes of ADE20K, from the TensorFlow Model Garden | `places.py` |
 | `people.tflite` | [Multi-class selfie segmentation](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter) from MediaPipe | `smaller.py` |
 | `touched.tflite` | [Magic Touch](https://ai.google.dev/edge/mediapipe/solutions/vision/interactive_segmenter) from MediaPipe | as published |
+| `noise.tflite` | FFDNet for colour, `ffdnet_color.pth` from the releases of [cszn/KAIR](https://github.com/cszn/KAIR/releases), trained further on noise that is uneven and blurred like that of phones | `restore.py` |
+| `sharpen.tflite` | The same network, trained from there to undo slight blur | `restore.py` |
+| `enlarge.tflite` | `realesr-general-x4v3.pth` from the releases of [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN/releases) | `restore.py` |
 
 The converted models gave the same answers as the originals to within 0.0001 before their weights were stored in 8 bits.

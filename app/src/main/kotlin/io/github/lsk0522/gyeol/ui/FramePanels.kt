@@ -28,6 +28,7 @@ import io.github.lsk0522.gyeol.core.edit.mirroredUpDown
 import io.github.lsk0522.gyeol.core.edit.turned
 import io.github.lsk0522.gyeol.edit.EditTarget
 import io.github.lsk0522.gyeol.edit.EditorSession
+import io.github.lsk0522.gyeol.edit.PhotoSession
 import io.github.lsk0522.gyeol.library.EditablePhoto
 
 @get:DrawableRes
@@ -172,9 +173,10 @@ internal fun FillRow(session: EditorSession) = SwitchLine(
     { session.apply(session.edits.with(Adjustment.WARP_FILL, if (it) 1 else 0)) },
 )
 
-/** Takes away the coloured rims that a lens leaves. */
+/** Undoes what the lens did: bent lines, dark corners and coloured rims. */
 @Composable
-internal fun LensPanel(session: EditorSession) {
+internal fun LensPanel(session: EditorSession, state: EditorState) {
+    if (session is PhotoSession) LensProfile(session, state)
     SwitchLine(
         stringResource(R.string.aberration), session.edits[Adjustment.ABERRATION] == 1 || session.isMeasuring,
         session::removeAberration,

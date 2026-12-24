@@ -15,6 +15,8 @@ import io.github.lsk0522.gyeol.core.edit.Repair
 import io.github.lsk0522.gyeol.core.edit.Shape
 import io.github.lsk0522.gyeol.core.edit.Stroke
 import io.github.lsk0522.gyeol.core.edit.Thing
+import io.github.lsk0522.gyeol.core.edit.bystanders
+import io.github.lsk0522.gyeol.core.edit.eraseOf
 import io.github.lsk0522.gyeol.core.edit.placeToCover
 import io.github.lsk0522.gyeol.core.edit.placement
 import kotlin.math.abs
@@ -48,6 +50,35 @@ class PlaceWork(private val session: EditorSession, private val scope: Coroutine
         painted = emptyList()
         touched = null
     }
+
+    /** Everyone in the photo, from left to right. Null until they were looked for. */
+    var everyone by mutableStateOf<List<Person>?>(null)
+        private set
+
+    /** The places among [everyone] of those who are to be taken away. */
+    var leaving by mutableStateOf<Set<Int>>(emptySet())
+
+    /** Looks for people, and chooses those who only happened to be there. */
+    fun findBystanders() = launch {
+        val gone = gone()
+        val found = people()
+        everyone = found
+        leaving = bystanders(found).toSet() - gone
+    }
+
+    /** Those who were taken away already. */
+    fun gone(): Set<Int> =
+        session.edits.repairs.mapNotNull { ((it as? Repair.Erase)?.found as? Shape.Person)?.number }.toSet()
+
+    /** Takes away everyone who was chosen. */
+    fun eraseLeaving() {
+        val found = everyone ?: return
+        val repairs = leaving.sorted().filter { it in found.indices }.map { eraseOf(found, it) }
+        leaving = emptySet()
+        if (repairs.isNotEmpty()) session.apply(session.edits.withRepairs(session.edits.repairs + repairs))
+    }
+
+    suspend fun countDust(): Int = session.photo?.let { preparer.countDust(it, session.edits) } ?: 0
 
     /** Takes away what was painted or touched. */
     fun erase(): Repair.Erase? {
@@ -114,7 +145,7 @@ class PlaceWork(private val session: EditorSession, private val scope: Coroutine
         val (focus, range) = session.photo?.let { preparer.focus(it) } ?: return@launch
         val next = session.edits.with(Adjustment.LENS_BLUR_FOCUS to focus, Adjustment.LENS_BLUR_RANGE to range)
         // The finger may still be on the slider that this began with.
-        if (session.edits == session.history.settled) session.apply(next) else session.change(next)
+        if (session.edits == session.settled) session.apply(next) else session.change(next)
     }
 
     /** Makes the place at [point] the sharpest one. */

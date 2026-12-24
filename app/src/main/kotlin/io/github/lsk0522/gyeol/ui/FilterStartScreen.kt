@@ -11,7 +11,7 @@ import io.github.lsk0522.gyeol.R
 @Composable
 internal fun FilterStartScreen(onBack: (() -> Unit)?, onEdit: (Edited) -> Unit) {
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
-        if (uri != null) onEdit(Edited(uri, showsFilters = true))
+        if (uri != null) onEdit(Edited(uri, tool = ToolStart(Panel.FILTERS)))
     }
     Screen(stringResource(R.string.tab_filter), onBack, R.string.tab_menu, hasLargeTitle = true) {
         Group {

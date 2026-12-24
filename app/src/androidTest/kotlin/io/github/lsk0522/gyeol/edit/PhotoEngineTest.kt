@@ -35,14 +35,18 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /** Looks at the pixels that this phone's own graphics chip makes. */
 @RunWith(AndroidJUnit4::class)
 class PhotoEngineTest {
+    @get:Rule
+    val engines = Engines()
+
     private val resources = ApplicationProvider.getApplicationContext<Context>().resources
-    private val engine = PhotoEngine(resources, ::colorFile)
+    private val engine = engines.add(PhotoEngine(resources, ::colorFile))
     private val picture = drawTestPicture(900, 600)
     private val photo = EditablePhoto(picture, 900, 600)
 
@@ -99,7 +103,7 @@ class PhotoEngineTest {
     @Test
     fun partsMeetWithoutASeam() {
         val whole = render(rich)
-        val inParts = render(rich, with = PhotoEngine(resources, ::colorFile, maxPart = 256))
+        val inParts = render(rich, with = engines.add(PhotoEngine(resources, ::colorFile, maxPart = 256)))
         val difference = Difference(whole, inParts)
         assertTrue("$difference", difference.most <= 3 && difference.average < 0.2f)
     }
@@ -108,7 +112,7 @@ class PhotoEngineTest {
     fun aCroppedAndTurnedPhotoHasNoSeamsEither() {
         val crop = Crop().withRatio(CropRatio.FOUR_FIVE, 900, 600).straightened(73, 900, 600).turned(right = true)
         val whole = render(rich.with(crop))
-        val difference = Difference(whole, render(rich.with(crop), with = PhotoEngine(resources, ::colorFile, maxPart = 256)))
+        val difference = Difference(whole, render(rich.with(crop), with = engines.add(PhotoEngine(resources, ::colorFile, maxPart = 256))))
         assertEquals(crop.resultSize(900, 600), whole.width to whole.height)
         assertTrue("$difference", difference.most <= 4 && difference.average < 0.3f)
     }
@@ -116,7 +120,7 @@ class PhotoEngineTest {
     @Test
     fun expertToolsHaveNoSeamsEither() {
         val whole = render(expert)
-        val difference = Difference(whole, render(expert, with = PhotoEngine(resources, ::colorFile, maxPart = 256)))
+        val difference = Difference(whole, render(expert, with = engines.add(PhotoEngine(resources, ::colorFile, maxPart = 256))))
         assertTrue("$difference", difference.most <= 4 && difference.average < 0.3f)
     }
 

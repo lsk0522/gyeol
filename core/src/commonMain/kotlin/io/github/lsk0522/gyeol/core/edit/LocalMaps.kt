@@ -24,7 +24,8 @@ class LocalMaps private constructor(
         /** How large the longer side of the small copy should be. */
         const val EDGE = 1024
 
-        fun of(picture: Picture): LocalMaps {
+        /** @param haze given only where pictures follow each other, whose haze must not change from one to the next */
+        fun of(picture: Picture, haze: FloatArray = hazeColor(picture)): LocalMaps {
             val width = picture.width
             val height = picture.height
             val size = width * height
@@ -32,7 +33,6 @@ class LocalMaps private constructor(
             val box = Box(width, height)
 
             val brightness = FloatArray(size) { i -> brightnessOf(picture.pixels[i]) }
-            val haze = hazeColor(picture)
             val clear = clearness(picture, haze, box, radius = maxOf(1, longest / 128))
 
             val tones = FloatArray(size * 4)
@@ -48,7 +48,7 @@ class LocalMaps private constructor(
             (RED_WEIGHT * (pixel shr 16 and 0xFF) + GREEN_WEIGHT * (pixel shr 8 and 0xFF) + BLUE_WEIGHT * (pixel and 0xFF)) / 255f
 
         /** Haze is where even the darkest colour is bright (He, Sun and Tang, "dark channel prior"). */
-        private fun hazeColor(picture: Picture): FloatArray {
+        fun hazeColor(picture: Picture): FloatArray {
             val counts = IntArray(256)
             for (pixel in picture.pixels) counts[darkest(pixel)]++
             var level = 255

@@ -1,6 +1,7 @@
 package io.github.lsk0522.gyeol.ai
 
 import io.github.lsk0522.gyeol.core.edit.Picture
+import io.github.lsk0522.gyeol.core.edit.stretched
 
 /**
  * Makes up what could be behind something that is taken out of a photo, from what is around it.

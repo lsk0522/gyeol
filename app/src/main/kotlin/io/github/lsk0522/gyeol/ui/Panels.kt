@@ -22,6 +22,7 @@ import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.GradedZone
 import io.github.lsk0522.gyeol.core.edit.HueBand
 import io.github.lsk0522.gyeol.core.edit.Repair
+import io.github.lsk0522.gyeol.core.edit.Shape
 
 private fun values(range: ClosedRange<Adjustment>) = Adjustment.entries.filter { it in range }
 
@@ -34,6 +35,7 @@ internal enum class Panel(@StringRes val label: Int, val adjustments: List<Adjus
     LIGHT(R.string.panel_basic, values(Adjustment.EXPOSURE..Adjustment.BLACKS)),
     CURVE(R.string.panel_curve),
     ZONES(R.string.panel_zones, values(Adjustment.ZONE_HIGHLIGHTS..Adjustment.CURVE_SATURATION)),
+    HDR(R.string.panel_hdr, values(Adjustment.HDR..Adjustment.HDR_PEAK)),
 
     COLOR(R.string.panel_basic, values(Adjustment.TEMPERATURE..Adjustment.SATURATION)),
     MIX(R.string.panel_mix, values(Adjustment.MIX_RED_HUE..Adjustment.MIX_MAGENTA_BRIGHTNESS)),
@@ -49,10 +51,15 @@ internal enum class Panel(@StringRes val label: Int, val adjustments: List<Adjus
 
     SHARPEN(R.string.panel_sharpen, values(Adjustment.SHARPEN..Adjustment.SHARPEN_MASK)),
     NOISE(R.string.panel_noise, values(Adjustment.NOISE..Adjustment.COLOR_NOISE_SMOOTH)),
+    RESTORE(R.string.panel_restore, listOf(Adjustment.AI_NOISE, Adjustment.AI_SHARPEN, Adjustment.ENLARGE)),
 
     CROP(R.string.panel_crop),
     WARP(R.string.panel_perspective, values(Adjustment.WARP_VERTICAL..Adjustment.WARP_FILL)),
-    LENS(R.string.panel_lens, values(Adjustment.ABERRATION..Adjustment.DEFRINGE_GREEN_RANGE)),
+    MARGINS(R.string.panel_margins),
+    LENS(
+        R.string.panel_lens,
+        values(Adjustment.ABERRATION..Adjustment.DEFRINGE_GREEN_RANGE) + values(Adjustment.LENS_PROFILE..Adjustment.LENS_SHADE_FAR),
+    ),
 
     BLUR(R.string.panel_lens_blur, values(Adjustment.LENS_BLUR..Adjustment.LENS_BLUR_LIGHTS)),
 
@@ -69,6 +76,15 @@ internal enum class Panel(@StringRes val label: Int, val adjustments: List<Adjus
     CLONE(R.string.panel_clone),
     BLEMISH(R.string.panel_blemish, listOf(Adjustment.BLEMISHES, Adjustment.SKIN_SMOOTH)),
     RED_EYE(R.string.panel_red_eye, listOf(Adjustment.RED_EYE_SIZE, Adjustment.RED_EYE_DARK)),
+    DUST(R.string.panel_dust, listOf(Adjustment.DUST)),
+    PEOPLE(R.string.panel_people),
+    EYES(R.string.panel_eyes),
+
+    // Only for videos.
+    TRIM(R.string.panel_trim),
+    SPEED(R.string.panel_speed),
+    ORDER(R.string.panel_order),
+    SOUND(R.string.panel_sound),
     ;
 
     /** What a panel for masks changes, inside of the mask only. */
@@ -90,20 +106,22 @@ internal enum class Panel(@StringRes val label: Int, val adjustments: List<Adjus
         CROP -> edits.with(Crop())
         MASK_CURVE -> edits.with(Curves())
         MASK_LIGHT, MASK_COLOR, MASK_GRADE, MASK_EFFECT, MASK_DETAIL -> edits.reset(inMask)
-        ERASE_OBJECT, HEAL, CLONE, RED_EYE -> edits.reset(adjustments).withRepairs(edits.repairs.filterNot { it in this })
+        ERASE_OBJECT, HEAL, CLONE, RED_EYE, PEOPLE -> edits.reset(adjustments).withRepairs(edits.repairs.filterNot { it in this })
         else -> edits.reset(adjustments)
     }
 
+    val group: ToolGroup get() = ToolGroup.entries.first { this in it.panels }
+
     /** Whether [repair] is made and undone here. */
     operator fun contains(repair: Repair): Boolean = when (repair) {
-        is Repair.Erase -> this == ERASE_OBJECT
+        is Repair.Erase -> this == if (repair.found is Shape.Person) PEOPLE else ERASE_OBJECT
         is Repair.Patch -> this == if (repair.heals) HEAL else CLONE
         is Repair.RedEye -> this == RED_EYE
     }
 
     val height: Dp
         get() = when (this) {
-            FILTERS, GRAIN, TEXTURE, CROP, ERASE_OBJECT, HEAL, CLONE, BLEMISH, RED_EYE -> 208.dp
+            FILTERS, GRAIN, TEXTURE, CROP, ERASE_OBJECT, HEAL, CLONE, BLEMISH, RED_EYE, DUST, PEOPLE, EYES, MARGINS -> 208.dp
             MASK_AREA, MASK_LIGHT, MASK_COLOR, MASK_EFFECT, MASK_DETAIL -> 236.dp
             CURVE, ZONES, GRADE, WARP, GLOW -> 312.dp
             else -> 276.dp
@@ -118,7 +136,7 @@ internal enum class ToolGroup(
         R.string.group_collection, R.drawable.ic_swatches, R.drawable.ic_swatches_fill,
         Panel.FILTERS, Panel.PRESETS, Panel.MINE,
     ),
-    LIGHT(R.string.group_light, R.drawable.ic_sun, R.drawable.ic_sun_fill, Panel.LIGHT, Panel.CURVE, Panel.ZONES),
+    LIGHT(R.string.group_light, R.drawable.ic_sun, R.drawable.ic_sun_fill, Panel.LIGHT, Panel.CURVE, Panel.ZONES, Panel.HDR),
     COLOR(
         R.string.group_color, R.drawable.ic_drop, R.drawable.ic_drop_fill,
         Panel.COLOR, Panel.MIX, Panel.PICK, Panel.GRADE, Panel.MONO, Panel.PROFILE,
@@ -127,8 +145,11 @@ internal enum class ToolGroup(
         R.string.group_effect, R.drawable.ic_sparkle, R.drawable.ic_sparkle_fill,
         Panel.TEXTURE, Panel.VIGNETTE, Panel.GRAIN, Panel.GLOW, Panel.BLUR,
     ),
-    DETAIL(R.string.group_detail, R.drawable.ic_triangle, R.drawable.ic_triangle_fill, Panel.SHARPEN, Panel.NOISE),
-    CROP(R.string.group_crop, R.drawable.ic_crop, R.drawable.ic_crop_fill, Panel.CROP, Panel.WARP, Panel.LENS),
+    DETAIL(
+        R.string.group_detail, R.drawable.ic_triangle, R.drawable.ic_triangle_fill,
+        Panel.SHARPEN, Panel.NOISE, Panel.RESTORE,
+    ),
+    CROP(R.string.group_crop, R.drawable.ic_crop, R.drawable.ic_crop_fill, Panel.CROP, Panel.WARP, Panel.LENS, Panel.MARGINS),
     MASK(
         R.string.group_mask, R.drawable.ic_selection_plus, R.drawable.ic_selection_plus_fill,
         Panel.MASK_AREA, Panel.MASK_LIGHT, Panel.MASK_CURVE, Panel.MASK_COLOR, Panel.MASK_GRADE, Panel.MASK_EFFECT,
@@ -136,8 +157,25 @@ internal enum class ToolGroup(
     ),
     ERASE(
         R.string.group_erase, R.drawable.ic_eraser, R.drawable.ic_eraser_fill,
-        Panel.ERASE_OBJECT, Panel.HEAL, Panel.CLONE, Panel.BLEMISH, Panel.RED_EYE,
+        Panel.ERASE_OBJECT, Panel.HEAL, Panel.CLONE, Panel.BLEMISH, Panel.RED_EYE, Panel.DUST,
+        Panel.PEOPLE, Panel.EYES,
     ),
+    TIME(R.string.group_time, R.drawable.ic_timer, R.drawable.ic_timer_fill, Panel.TRIM, Panel.SPEED, Panel.ORDER),
+    SOUND(R.string.group_sound, R.drawable.ic_speaker_high, R.drawable.ic_speaker_high_fill, Panel.SOUND),
+    ;
+
+    /** The panels that there are for a photo or for a video. */
+    fun panelsFor(isVideo: Boolean): List<Panel> = if (isVideo) panels.filter { it !in PhotoPanels } else panels.toList()
+
+    companion object {
+        private val PhotoPanels = setOf(Panel.HDR, Panel.RESTORE, Panel.BLUR, Panel.MARGINS)
+
+        /** The tools for a photo, in their order. */
+        val OfPhotos = entries - TIME - SOUND
+
+        /** The tools for a video. */
+        val OfVideos = listOf(COLLECTION, TIME, LIGHT, COLOR, EFFECT, DETAIL, CROP, SOUND)
+    }
 }
 
 /** What touching the photo picks. */
@@ -155,6 +193,7 @@ internal enum class SheetKind {
     HISTORY, VERSIONS, MORE, NAME_VERSION, DELETE_VERSION,
     NEW_PRESET, PASTE, NAME_PRESET, REPLACE_PRESET, DELETE_PRESET, DELETE_FILE, EXPLAIN,
     PEOPLE, LANDSCAPE, MASK, NAME_MASK, ASK_AI,
+    LENSES,
 }
 
 /** Which tool is open, and what was chosen in it. */
@@ -270,6 +309,29 @@ internal class EditorState(group: ToolGroup = ToolGroup.LIGHT) {
     }
 }
 
+/**
+ * Where the editor opens for someone who chose a tool before the photo.
+ *
+ * @property adjustment the value in [panel] that was looked for
+ * @property shape what kind of mask to begin
+ */
+internal data class ToolStart(val panel: Panel, val adjustment: Adjustment? = null, val shape: Shape? = null) {
+    fun save(): List<Any?> = arrayListOf(panel, adjustment, shape?.let(MaskShapes::indexOf))
+
+    companion object {
+        val Saver: Saver<ToolStart?, Any> = listSaver({ it?.save().orEmpty() }, ::restore)
+
+        fun restore(saved: List<*>) =
+            ToolStart(saved[0] as Panel, saved[1] as Adjustment?, (saved[2] as Int?)?.let(MaskShapes::getOrNull))
+    }
+}
+
+/** @param group what is open unless [start] says something else */
 @Composable
-internal fun rememberEditorState(start: ToolGroup): EditorState =
-    rememberSaveable(saver = EditorState.Saver) { EditorState(start) }
+internal fun rememberEditorState(group: ToolGroup, start: ToolStart? = null): EditorState =
+    rememberSaveable(saver = EditorState.Saver) {
+        EditorState(group).apply {
+            if (start != null) open(start.panel.group, start.panel)
+            start?.adjustment?.let(::open)
+        }
+    }

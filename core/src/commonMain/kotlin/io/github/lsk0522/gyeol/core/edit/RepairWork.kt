@@ -248,14 +248,14 @@ fun Picture.filledPlainly(hole: BooleanArray): Picture {
     })
 }
 
-private const val HEALING_EDGE = 160f
+internal const val HEALING_EDGE = 160f
 
 /**
  * Fills the places without weight from those around them, coarse first and then finer.
  *
  * @param values already multiplied by [weights]
  */
-private fun carriedOn(values: Cover, weights: Cover): Cover {
+internal fun carriedOn(values: Cover, weights: Cover): Cover {
     if (values.width <= 2 && values.height <= 2) {
         val total = weights.values.sum()
         val mean = if (total <= 0f) 0f else values.values.sum() / total

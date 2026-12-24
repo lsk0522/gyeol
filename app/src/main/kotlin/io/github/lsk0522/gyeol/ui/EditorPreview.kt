@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import io.github.lsk0522.gyeol.R
+import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.Crop
 import io.github.lsk0522.gyeol.core.edit.Histogram
 import io.github.lsk0522.gyeol.core.edit.HueBand
@@ -84,11 +85,14 @@ import io.github.lsk0522.gyeol.core.edit.whenPicked
 import io.github.lsk0522.gyeol.edit.EditorSession
 import io.github.lsk0522.gyeol.edit.Look
 import io.github.lsk0522.gyeol.edit.Loupe
+import io.github.lsk0522.gyeol.edit.Moving
 import io.github.lsk0522.gyeol.edit.Overlay
-import io.github.lsk0522.gyeol.edit.PhotoPreview
+import io.github.lsk0522.gyeol.edit.PhotoSession
+import io.github.lsk0522.gyeol.edit.Preview
 import io.github.lsk0522.gyeol.edit.Region
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import io.github.lsk0522.gyeol.library.loadPhoto
+import io.github.lsk0522.gyeol.video.fitted
 import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -137,7 +141,11 @@ private fun Problem(message: Int, action: @Composable () -> Unit = {}) {
 @Composable
 private fun QuickPhoto(session: EditorSession, surroundings: Color) {
     val resolver = LocalContext.current.contentResolver
-    val quick by produceState<Bitmap?>(null, session.uri) { value = resolver.loadPhoto(session.uri, QUICK_EDGE) }
+    val photo = session.photo
+    val quick by produceState(photo?.bitmap, session.uri, photo) {
+        // A video has nothing that opens quicker than its first frame.
+        if (value == null && session is PhotoSession) value = resolver.loadPhoto(session.uri, QUICK_EDGE)
+    }
     val opening = stringResource(R.string.edit_opening)
     Box(Modifier.fillMaxSize().background(surroundings).semantics { contentDescription = opening }) {
         // A cropped photo would jump, so that one waits.
@@ -149,7 +157,12 @@ private fun QuickPhoto(session: EditorSession, surroundings: Color) {
 
 /** What [preview] draws, with a stand-in until it does. */
 @Composable
-internal fun PreviewSurface(session: EditorSession, preview: PhotoPreview, surroundings: Color) {
+internal fun PreviewSurface(session: EditorSession, preview: Preview, surroundings: Color) =
+    PreviewSurface(preview) { QuickPhoto(session, surroundings) }
+
+/** @param standIn what is seen until there is something to draw */
+@Composable
+internal fun PreviewSurface(preview: Preview, standIn: @Composable () -> Unit) {
     AndroidEmbeddedExternalSurface(Modifier.fillMaxSize()) {
         onSurface { surface, startWidth, startHeight ->
             preview.attach(surface, startWidth, startHeight)
@@ -157,7 +170,7 @@ internal fun PreviewSurface(session: EditorSession, preview: PhotoPreview, surro
             surface.onDestroyed { preview.detach(surface) }
         }
     }
-    if (!preview.isReady.collectAsState().value) QuickPhoto(session, surroundings)
+    if (!preview.isReady.collectAsState().value) standIn()
 }
 
 /** Red, green and blue as the renderer takes them. */
@@ -165,7 +178,7 @@ internal val Color.parts: Triple<Float, Float, Float> get() = Triple(red, green,
 
 @Composable
 private fun LivePhoto(
-    session: EditorSession, photo: EditablePhoto, preview: PhotoPreview, state: EditorState, surroundings: Color,
+    session: EditorSession, photo: EditablePhoto, preview: Preview, state: EditorState, surroundings: Color,
 ) {
     val edits = session.edits
     val crop = edits.crop
@@ -177,7 +190,9 @@ private fun LivePhoto(
     var view by remember { mutableStateOf(IntSize.Zero) }
     var showsOriginal by remember { mutableStateOf(false) }
     var warnings by rememberSaveable { mutableStateOf(false) }
-    val (width, height) = crop.resultSize(photo.width, photo.height)
+    val result = crop.resultSize(photo.width, photo.height)
+    val canvas = session.canvas ?: result
+    val (width, height) = canvas
     val shape = Size(width.toFloat(), height.toFloat())
     val zoom = remember(session, crop, crops) { Zoom() }
 
@@ -200,11 +215,13 @@ private fun LivePhoto(
         panel == Panel.ERASE_OBJECT && session.places.hasMarks -> Mask(
             listOfNotNull(Shape.Painted(session.places.painted), session.places.touched).map { MaskPart(it) },
         )
+        panel == Panel.PEOPLE && session.places.leaving.isNotEmpty() ->
+            Mask(session.places.leaving.map { MaskPart(Shape.Person(it)) })
         panel == Panel.BLUR || state.group != ToolGroup.MASK || !places.showsArea || places.next != null -> null
         else -> mask?.area
     }
     val look = Look(
-        edits = if (showsOriginal) edits.framing() else edits,
+        edits = if (showsOriginal) edits.framing() else if (places.showsDust) edits.with(*Stark) else edits,
         placement = placement,
         width = seenWidth,
         height = seenHeight,
@@ -214,9 +231,10 @@ private fun LivePhoto(
         background = surroundings.parts,
         warnings = warnings && !showsOriginal,
         loupe = loupe,
-        isMoving = edits != session.history.settled,
+        isMoving = edits != session.settled,
         marked = marked?.takeUnless { showsOriginal }?.let { Overlay(it, AreaColor.parts) },
         showsDepth = panel == Panel.BLUR && places.showsDepth && !showsOriginal,
+        moving = if (showsOriginal) Moving.ORIGINAL else Moving.EDITED,
     )
     if (view != IntSize.Zero) SideEffect { preview.show(look) }
 
@@ -234,14 +252,18 @@ private fun LivePhoto(
 
         if (panel == Panel.WARP) Grid(area)
         var rub by remember { mutableStateOf<Rub?>(null) }
-        val spot = Spot(area, placement, shape, Size(photo.width.toFloat(), photo.height.toFloat()), density.density)
+        val spot = Spot(area.part(fitted(result, canvas)), placement, shape, Size(photo.width.toFloat(), photo.height.toFloat()), density.density)
         val touch = rememberPlaceTouch(session, photo, state, zoom, rememberUpdatedState(spot))
         PhotoTouch(session, photo, state, zoom, spot, touch, { showsOriginal = it }) { rub = it }
         if (area != Rect.Zero && !showsOriginal) touch.Marks()
         PhotoHint(state, touch, isUnderPhoto = area.bottom <= view.height - with(density) { 36.dp.toPx() })
         rub?.let { RubMark(it, session) }
         if (loupe != null) LoupeFrame(Modifier.align(Alignment.TopEnd).padding(10.dp))
-        WorkMark(session, preview, state, Modifier.align(Alignment.TopStart))
+        Row(Modifier.align(Alignment.TopStart)) {
+            // Tells that the app has developed it itself, with all that the camera saw.
+            if (photo.fine != null) Label("RAW", onPhoto = true, Modifier)
+            WorkMark(session, preview, state, Modifier)
+        }
         if (state.group == ToolGroup.MASK && mask != null) {
             AreaKey(places.showsArea, { places.showsArea = it }, Modifier.align(Alignment.TopEnd))
         } else if (state.group != ToolGroup.ERASE && panel != Panel.BLUR && panel != Panel.CURVE && panel != Panel.ZONES && panel != Panel.LENS && panel != Panel.WARP) {
@@ -249,6 +271,11 @@ private fun LivePhoto(
         }
     }
 }
+
+/** Makes the faintest spots in a plain sky easy to see. */
+private val Stark = arrayOf(
+    Adjustment.MONO to 1, Adjustment.CONTRAST to 100, Adjustment.CLARITY to 100, Adjustment.DEHAZE to 60, Adjustment.TEXTURE to 60,
+)
 
 /** A finger that changes the colour it is on. [band] is null where the photo has no colour. */
 private data class Rub(val at: Offset, val band: HueBand?, val value: MixValue)
@@ -420,7 +447,7 @@ private fun AreaKey(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier
 
 /** Says that something takes a while, once it does. */
 @Composable
-private fun WorkMark(session: EditorSession, preview: PhotoPreview, state: EditorState, modifier: Modifier) {
+private fun WorkMark(session: EditorSession, preview: Preview, state: EditorState, modifier: Modifier) {
     val isWorking = preview.isWorking.collectAsState().value || session.places.isBusy
     val isShown by produceState(false, isWorking) {
         if (isWorking) delay(WORK_SHOWN_AFTER)
@@ -545,7 +572,7 @@ private fun Label(text: String, onPhoto: Boolean, modifier: Modifier) {
 /** How bright the photo is, or in the colour tools which colours it has. */
 @Composable
 private fun Distribution(
-    preview: PhotoPreview, state: EditorState, warnings: Boolean, onWarnings: (Boolean) -> Unit, modifier: Modifier,
+    preview: Preview, state: EditorState, warnings: Boolean, onWarnings: (Boolean) -> Unit, modifier: Modifier,
 ) {
     val isAboutColor = state.group == ToolGroup.COLOR
     val showsScope = isAboutColor && (state.showsScope ?: (state.panel == Panel.PICK))
@@ -652,6 +679,10 @@ private fun HistogramKey(histogram: Histogram, on: Boolean, onChange: (Boolean) 
 }
 
 private val HistogramColors = listOf(Color(0xFFFF5A52), Color(0xFF4FD66A), Color(0xFF4C8DFF))
+
+/** Where [of] this rectangle lies. */
+private fun Rect.part(of: Region) =
+    Rect(Offset(left + of.left * width, top + of.top * height), Size(of.width * width, of.height * height))
 
 /** Where the kept part lies among all of the photo. */
 private val Crop.frame get() = Region(0.5f + x - width / 2, 0.5f + y - height / 2, width, height)

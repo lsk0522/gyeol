@@ -31,6 +31,17 @@ internal val Adjustment.label: Int
         Adjustment.TINT -> R.string.adjust_tint
         Adjustment.VIBRANCE -> R.string.adjust_vibrance
         Adjustment.SATURATION -> R.string.adjust_saturation
+        Adjustment.AI_NOISE -> R.string.adjust_ai_noise
+        Adjustment.AI_SHARPEN -> R.string.adjust_ai_sharpen
+        Adjustment.ENLARGE -> R.string.adjust_enlarge
+        Adjustment.HDR -> R.string.adjust_hdr
+        Adjustment.HDR_AMOUNT -> R.string.adjust_hdr_amount
+        Adjustment.HDR_RANGE -> R.string.adjust_hdr_range
+        Adjustment.HDR_PEAK -> R.string.adjust_hdr_peak
+        Adjustment.LENS_PROFILE -> R.string.adjust_lens_profile
+        Adjustment.LENS_DISTORTION -> R.string.adjust_lens_distortion
+        Adjustment.LENS_VIGNETTE -> R.string.adjust_lens_vignette
+        Adjustment.LENS, Adjustment.LENS_BEND, Adjustment.LENS_SHADE, Adjustment.LENS_SHADE_FAR -> R.string.adjust_lens
         Adjustment.TEXTURE -> R.string.adjust_texture
         Adjustment.CLARITY -> R.string.adjust_clarity
         Adjustment.DEHAZE -> R.string.adjust_dehaze
@@ -119,6 +130,7 @@ internal val Adjustment.label: Int
         Adjustment.LENS_BLUR_FOCUS -> R.string.blur_focus
         Adjustment.LENS_BLUR_RANGE -> R.string.blur_range
         Adjustment.LENS_BLUR_LIGHTS -> R.string.blur_lights
+        Adjustment.DUST -> R.string.adjust_dust
         Adjustment.BLEMISHES -> R.string.blemish_amount
         Adjustment.SKIN_SMOOTH -> R.string.blemish_smooth
         Adjustment.RED_EYE_SIZE -> R.string.red_eye_size
@@ -266,7 +278,7 @@ internal fun Mask.shownName(): String = name.ifEmpty { parts.firstOrNull()?.shap
 /** What a repair is called, counting from 1 among those of its kind. */
 @Composable
 internal fun Repair.shownName(number: Int): String = when (this) {
-    is Repair.Erase -> stringResource(R.string.erase_place, number)
+    is Repair.Erase -> stringResource(if (found is Shape.Person) R.string.erase_person_place else R.string.erase_place, number)
     is Repair.Patch -> stringResource(if (heals) R.string.erase_healed_place else R.string.erase_cloned_place, number)
     is Repair.RedEye -> stringResource(R.string.panel_red_eye)
 }

@@ -15,6 +15,9 @@ import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
 import io.github.lsk0522.gyeol.core.edit.LocalMaps
 import io.github.lsk0522.gyeol.core.edit.Picture
+import io.github.lsk0522.gyeol.raw.FinePixels
+import io.github.lsk0522.gyeol.raw.developRaw
+import io.github.lsk0522.gyeol.raw.rawSize
 import java.io.IOException
 import java.io.InputStream
 import java.lang.ref.SoftReference
@@ -33,9 +36,12 @@ suspend fun ContentResolver.loadPhoto(uri: Uri, maxEdge: Int): Bitmap? = load(ur
  * A photo whose pixels can be worked on.
  *
  * @property width the size of the full photo once upright, which [bitmap] can be a smaller copy of
+ * @property fine the same pixels with all that a raw photo knows. [bitmap] is then what it looks like before any edit.
  * @property source a larger copy of the same photo that this one was made from
  */
-class EditablePhoto(val bitmap: Bitmap, val width: Int, val height: Int, val source: EditablePhoto? = null) {
+class EditablePhoto(
+    val bitmap: Bitmap, val width: Int, val height: Int, val fine: FinePixels? = null, val source: EditablePhoto? = null,
+) {
     /** Whether its colours are Display P3. Everything else is turned into sRGB when it is opened. */
     val isWide: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
         bitmap.colorSpace == ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
@@ -47,9 +53,7 @@ class EditablePhoto(val bitmap: Bitmap, val width: Int, val height: Int, val sou
             (bitmap.width * scale).roundToInt().coerceAtLeast(1),
             (bitmap.height * scale).roundToInt().coerceAtLeast(1),
         )
-        val pixels = IntArray(small.width * small.height)
-        small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
-        Picture(small.width, small.height, pixels)
+        small.toPicture()
     }
 
     private var knownMaps = SoftReference<LocalMaps>(null)
@@ -57,6 +61,16 @@ class EditablePhoto(val bitmap: Bitmap, val width: Int, val height: Int, val sou
     /** Takes a moment to work out, so ask for it away from the screen's thread. Its 25 MB go first when memory is short. */
     val maps: LocalMaps
         @Synchronized get() = knownMaps.get() ?: LocalMaps.of(picture).also { knownMaps = SoftReference(it) }
+
+    /** The same photo with fewer pixels to work on. */
+    fun shrunk(width: Int, height: Int) =
+        EditablePhoto(bitmap.scale(width, height), this.width, this.height, fine?.shrunk(width, height), source = this)
+}
+
+internal fun Bitmap.toPicture(): Picture {
+    val pixels = IntArray(width * height)
+    getPixels(pixels, 0, width, 0, 0, width, height)
+    return Picture(width, height, pixels)
 }
 
 /**
@@ -65,7 +79,11 @@ class EditablePhoto(val bitmap: Bitmap, val width: Int, val height: Int, val sou
  * @param canChange whether its pixels are going to be painted over
  */
 suspend fun ContentResolver.openToEdit(uri: Uri, maxEdge: Int = Int.MAX_VALUE, canChange: Boolean = false): EditablePhoto? =
-    load(uri, maxEdge, toEdit = true, canChange)
+    developRaw(uri, maxEdge) ?: load(uri, maxEdge, toEdit = true, canChange)
+
+/** The size of the full photo once upright, or null when it cannot be opened. */
+suspend fun ContentResolver.sizeToEdit(uri: Uri): Size? =
+    rawSize(uri) ?: load(uri, maxEdge = 64, toEdit = true)?.let { Size(it.width, it.height) }
 
 private suspend fun ContentResolver.load(
     uri: Uri, maxEdge: Int, toEdit: Boolean, canChange: Boolean = false,

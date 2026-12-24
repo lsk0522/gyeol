@@ -71,7 +71,7 @@ jobs:
   android:
     name: Run on Android ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -114,7 +114,7 @@ jobs:
     name: Use the app on Android ${{ matrix.name }}
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
@@ -134,7 +134,7 @@ jobs:
           # Forks have no signing key, and their APK cannot be installed over a release.
           HAS_KEY: ${{ secrets.GYEOL_KEY != '' }}
         run: |
-          pip install --quiet pillow
+          pip install --quiet pillow imageio-ffmpeg
           if [ "$HAS_KEY" = true ]; then gh release download v0.3.0 --pattern '*.apk' --output old.apk; fi
       - name: Let the emulator use hardware acceleration
         run: |

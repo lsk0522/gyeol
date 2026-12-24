@@ -79,6 +79,7 @@ import androidx.core.os.ConfigurationCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.auto.BatchSession
+import io.github.lsk0522.gyeol.edit.PhotoMerger
 import io.github.lsk0522.gyeol.core.GalleryRow
 import io.github.lsk0522.gyeol.core.Library
 import io.github.lsk0522.gyeol.core.LibraryAccess
@@ -163,6 +164,7 @@ fun GalleryScreen(
     store: LibraryStore,
     onView: (Viewed) -> Unit,
     selection: GallerySelection? = null,
+    onMerge: (List<MediaItem>) -> Unit = {},
     onCorrect: (List<MediaItem>) -> Unit = {},
 ) {
     val library by store.library(kind).collectAsStateWithLifecycle()
@@ -181,7 +183,7 @@ fun GalleryScreen(
         // Reading takes a moment at most, so nothing is shown that would only flash by.
         null -> Spacer(Modifier.fillMaxSize())
         LibraryAccess.NONE -> Disconnected(kind, request, ::import, openPicked)
-        else -> Items(kind, library!!, request, ::import, onView, selection, onCorrect)
+        else -> Items(kind, library!!, request, ::import, onView, selection, onMerge, onCorrect)
     }
 }
 
@@ -193,6 +195,7 @@ private fun Items(
     onImport: () -> Unit,
     onView: (Viewed) -> Unit,
     selection: GallerySelection?,
+    onMerge: (List<MediaItem>) -> Unit,
     onCorrect: (List<MediaItem>) -> Unit,
 ) {
     val colors = LocalColors.current
@@ -295,15 +298,21 @@ private fun Items(
                     )
                 }
                 val count = selection.picked.size
+                fun picked() = library.items.associateBy { it.id }.let { byId -> selection.picked.mapNotNull(byId::get) }
                 MainKey(
                     if (count == 0) stringResource(R.string.tab_auto)
                     else pluralStringResource(R.plurals.select_go, count, count),
-                    {
-                        val byId = library.items.associateBy { it.id }
-                        onCorrect(selection.picked.mapNotNull(byId::get))
-                    },
+                    { onCorrect(picked()) },
                     enabled = count > 0,
                 )
+                if (count > 1) {
+                    Box(Modifier.fillMaxWidth(), Alignment.Center) {
+                        TextKey(
+                            if (count > PhotoMerger.MOST) stringResource(R.string.merge_limit, PhotoMerger.MOST) else stringResource(R.string.merge_go),
+                            { onMerge(picked()) }, enabled = count <= PhotoMerger.MOST,
+                        )
+                    }
+                }
             }
         }
     }

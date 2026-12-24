@@ -9,6 +9,7 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import io.github.lsk0522.gyeol.ai.Filler
 import io.github.lsk0522.gyeol.ai.ModelFinder
 import io.github.lsk0522.gyeol.ai.Models
+import io.github.lsk0522.gyeol.ai.Restorer
 import io.github.lsk0522.gyeol.auto.AutoTools
 import io.github.lsk0522.gyeol.auto.BatchSaver
 import io.github.lsk0522.gyeol.auto.NewPhotos
@@ -19,13 +20,23 @@ import io.github.lsk0522.gyeol.edit.ColorFileStore
 import io.github.lsk0522.gyeol.edit.DraftStore
 import io.github.lsk0522.gyeol.edit.EditorTools
 import io.github.lsk0522.gyeol.edit.HistoryStore
+import io.github.lsk0522.gyeol.edit.Lenses
 import io.github.lsk0522.gyeol.edit.PhotoEngine
+import io.github.lsk0522.gyeol.edit.PhotoMerger
+import io.github.lsk0522.gyeol.edit.PhotoRemaker
 import io.github.lsk0522.gyeol.edit.PhotoSaver
 import io.github.lsk0522.gyeol.edit.Preparer
 import io.github.lsk0522.gyeol.edit.PresetStore
 import io.github.lsk0522.gyeol.library.LibraryStore
 import io.github.lsk0522.gyeol.library.Thumbnails
 import io.github.lsk0522.gyeol.settings.SettingsStore
+import io.github.lsk0522.gyeol.video.Filmstrips
+import io.github.lsk0522.gyeol.video.VideoDrafts
+import io.github.lsk0522.gyeol.video.VideoExporter
+import io.github.lsk0522.gyeol.video.VideoFiles
+import io.github.lsk0522.gyeol.video.VideoSaver
+import io.github.lsk0522.gyeol.video.VideoSavingService
+import io.github.lsk0522.gyeol.video.VideoTools
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,23 +66,39 @@ class GyeolApp : Application() {
         val memory = ActivityManager.MemoryInfo().also(getSystemService<ActivityManager>()!!::getMemoryInfo)
         Models(assets, mostOpen = if (memory.totalMem < ROOMY) 1 else 3)
     }
-    private val preparer by lazy { Preparer(ModelFinder(models.value), Filler(models.value)) }
+    private val filler by lazy { Filler(models.value) }
+    private val preparer by lazy { Preparer(ModelFinder(models.value), filler, Restorer(models.value)) }
     val photoEngine by lazy { PhotoEngine(resources, colorFiles::cube, preparer) }
     val photoSaver by lazy { PhotoSaver(this, photoEngine, makeRoom = thumbnails::forget) }
     val editorTools by lazy {
         EditorTools(
             contentResolver, resources, drafts, photoEngine, photoSaver,
-            HistoryStore(File(filesDir, "history"), scope), presets, colorFiles, preparer,
+            HistoryStore(File(filesDir, "history"), scope), presets, colorFiles, preparer, Lenses(assets),
+            PhotoMerger(this, photoSaver), PhotoRemaker(this, photoSaver, preparer, { photo, edits -> photoEngine.render(photo, edits) }, filler::fill),
         )
     }
     val batchSaver by lazy {
         BatchSaver(
             scope,
-            save = { job, options, onProgress -> photoSaver.save(job.uri, job.edits, options, onProgress) },
+            save = { job, options, onProgress -> photoSaver.save(job.uri, job.edits, options, onProgress = onProgress) },
             onStart = { SavingService.start(this) },
         )
     }
     val autoTools by lazy { AutoTools(editorTools, PhotoReader(contentResolver, SceneModels(models.value, assets)), batchSaver) }
+
+    private val videoFiles by lazy { VideoFiles(this) }
+    private val videoDrafts by lazy { VideoDrafts(File(filesDir, "videos"), scope) }
+    private val videoExporter by lazy { VideoExporter(this, colorFiles::cube, videoFiles) }
+    val videoSaver by lazy {
+        VideoSaver(
+            this, scope, videoExporter::write,
+            onStart = { VideoSavingService.start(this) },
+            onSaved = { job -> videoDrafts.markSaved(job.draft, job.edits) },
+        )
+    }
+    val videoTools by lazy {
+        VideoTools(videoFiles, Filmstrips(this, videoFiles), videoDrafts, videoSaver, videoExporter::hasPlace)
+    }
 
     val newPhotos by lazy { NewPhotos(this, autoTools, settingsStore.settings) }
 

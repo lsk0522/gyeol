@@ -1,6 +1,7 @@
 package io.github.lsk0522.gyeol.ai
 
 import io.github.lsk0522.gyeol.core.auto.Face
+import io.github.lsk0522.gyeol.core.auto.FaceMarks
 import io.github.lsk0522.gyeol.core.edit.BodyPart
 import io.github.lsk0522.gyeol.core.edit.Cover
 import io.github.lsk0522.gyeol.core.edit.Person
@@ -28,7 +29,10 @@ object FakeFinder : Finder {
         )
     }
 
-    private fun face(at: Float) = Face(at - 0.06f, 0.32f, at + 0.06f, 0.5f, 0.9f)
+    private fun face(at: Float) = Face(
+        at - 0.06f, 0.32f, at + 0.06f, 0.5f, 0.9f,
+        FaceMarks(at - 0.025f to 0.38f, at + 0.025f to 0.38f, at to 0.42f, at to 0.46f),
+    )
 
     override suspend fun depth(picture: Picture) =
         Cover(picture.width, picture.height, FloatArray(picture.pixels.size) { it.toFloat() / picture.pixels.size })

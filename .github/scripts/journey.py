@@ -11,20 +11,26 @@ Android and the app are used in Korean and in English, in the light and in the d
 import base64
 import io
 import re
+import struct
 import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from imageio_ffmpeg import get_ffmpeg_exe
 from PIL import Image, ImageStat
 
 APP = "io.github.lsk0522.gyeol"
 PHOTO = "/sdcard/Pictures/gyeol-journey.jpg"
+FILM = "/sdcard/Movies/gyeol-journey.mp4"
 SIZE = (4000, 3000)
+RAW = "/sdcard/Pictures/gyeol-journey-raw.dng"
+RAW_SIZE = (1600, 1200)
 ROOT = Path(__file__).resolve().parents[2]
 SHOTS = ROOT / "app/build/outputs/device/journey"
 IMAGES = "content://media/external/images/media"
+FILMS = "content://media/external/video/media"
 PERMISSIONS = ["READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO",
                "ACCESS_MEDIA_LOCATION", "POST_NOTIFICATIONS"]
 
@@ -84,12 +90,28 @@ class Phone:
             time.sleep(0.5)
         self.shoot("missing")
         print(run("adb", "logcat", "-d", "-t", "200").stdout)
+        print("Crashes:")
         print(run("adb", "logcat", "-d", "-b", "crash").stdout[-6000:])
         print("\n".join(line for line in run("adb", "logcat", "-d", "-b", "all").stdout.splitlines()
                         if re.search(rf"lowmemorykiller|am_proc_died|am_kill|has died|Gyeol|OutOfMemory|Process: {APP}", line))[-6000:])
         print("What the app noticed:")
         print(run("adb", "logcat", "-d", "-s", "Gyeol:W").stdout[-6000:])
         sys.exit(f"{self.name}: {pattern!r} did not appear. On screen: {[name for name, _ in seen if name]}")
+
+    def wait_until_saved(self, pattern, still=240):
+        """Waits while the shown part grows. A slow emulator takes many minutes for one film, one that hangs shows the same part."""
+        part, since = None, time.time()
+        while time.time() - since < still:
+            seen = self.nodes()
+            if any(re.fullmatch(pattern, name, re.DOTALL) for name, _ in seen):
+                break
+            self.dismiss_system_dialog(seen)
+            now = next((name.partition("%")[0] for name, _ in seen if re.match(r"\d+%", name)), part)
+            if now != part:
+                part, since = now, time.time()
+            time.sleep(2)
+        # Tells what was on the screen when it is not there.
+        return self.find(pattern, seconds=10)
 
     def dismiss_system_dialog(self, seen):
         """A slow emulator says that its own parts do not answer. That is not about this app."""
@@ -192,35 +214,136 @@ def make_photo():
     ])
     file = Path("journey.jpg")
     small.resize(SIZE, Image.Resampling.BICUBIC).save(file, quality=92)
+    give(file, PHOTO, IMAGES)
+
+
+def make_film(size):
+    """Three dark seconds and three bright ones in another place, with a tone. Takes the place of the one before."""
+    file = Path("journey.mp4")
+    adb("content", "delete", "--uri", FILMS)
+    adb("rm", "-f", FILM)
+    picture = f"testsrc2=size={size}:rate=30:duration=3,format=yuv420p"
+    run(get_ffmpeg_exe(), "-y", "-f", "lavfi", "-i", f"{picture},eq=brightness=-0.35:saturation=0.4",
+        "-f", "lavfi", "-i", f"{picture},hflip,negate,eq=brightness=0.2:saturation=0.5",
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=6", "-filter_complex", "[0:v][1:v]concat[v]",
+        "-map", "[v]", "-map", "2:a", "-c:v", "libx264", "-profile:v", "main", "-pix_fmt", "yuv420p", "-c:a", "aac", str(file), check=True)
+    give(file, FILM, FILMS)
+
+
+def give(file, path, uri):
+    """Puts [file] on the phone, where the gallery finds it."""
     # Right after the start the storage may not be there yet, and Android may not be listening.
     end = time.time() + 180
-    while Path(PHOTO).name not in adb("content", "query", "--uri", IMAGES, "--projection", "_data"):
+    folder = str(Path(path).parent)
+    while Path(path).name not in adb("content", "query", "--uri", uri, "--projection", "_data"):
         if time.time() > end:
-            sys.exit(f"Android does not see the photo. {adb('ls', '-l', '/sdcard/Pictures')} {adb('dumpsys', 'mount')[-3000:]}")
-        if adb("stat", "-c", "%s", PHOTO).strip() != str(file.stat().st_size):
-            adb("mkdir", "-p", "/sdcard/Pictures")
-            print("Copying the photo:", run("adb", "push", str(file), PHOTO).stdout.strip())
-        adb("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file://{PHOTO}")
+            sys.exit(f"Android does not see {path}. {adb('ls', '-l', folder)} {adb('dumpsys', 'mount')[-3000:]}")
+        if adb("stat", "-c", "%s", path).strip() != str(file.stat().st_size):
+            adb("mkdir", "-p", folder)
+            print("Copying:", run("adb", "push", str(file), path).stdout.strip())
+        adb("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file://{path}")
         adb("content", "call", "--uri", "content://media/", "--method", "scan_volume", "--arg", "external_primary")
         time.sleep(5)
     file.unlink()
 
 
-def saved():
+def make_raw():
+    """A photo as the sensor of a phone saw it: a grid of red, green and blue, with a bright sky over dark ground."""
+    width, height = RAW_SIZE
+    rows = []
+    for y in range(height):
+        lights = [(3800 - y * 2 if y < height // 2 else 200 + (x // 40 * 37 + y // 40 * 53) % 160) for x in range(0, width, 2)]
+        # This sensor sees green twice as well as red and blue.
+        rows.append(b"".join(struct.pack("<HH", *((v // 2, v) if y % 2 == 0 else (v, v // 2))) for v in lights))
+    pixels = b"".join(rows)
+    entries, extra = [], b""
+
+    def tag(number, kind, *values):
+        nonlocal extra
+        size = {1: "B", 2: "B", 3: "H", 4: "I", 5: "I", 10: "i"}[kind]
+        data = struct.pack(f"<{len(values)}{size}", *values)
+        count = len(values) // (2 if kind in (5, 10) else 1)
+        entries.append((number, kind, count, data))
+
+    tag(254, 4, 0), tag(256, 4, width), tag(257, 4, height), tag(258, 3, 16), tag(259, 3, 1), tag(262, 3, 32803)
+    tag(271, 2, *b"Test\0"), tag(272, 2, *b"Test phone\0"), tag(273, 4, 8), tag(274, 3, 1), tag(277, 3, 1)
+    tag(278, 4, height), tag(279, 4, len(pixels)), tag(33421, 3, 2, 2), tag(33422, 1, 0, 1, 1, 2)
+    tag(50706, 1, 1, 4, 0, 0), tag(50708, 2, *b"Test phone\0"), tag(50717, 4, 4095)
+    from_light = [32406, -15372, -4986, -9689, 18758, 415, 557, -2040, 10570]
+    tag(50721, 10, *(number for part in from_light for number in (part, 10000)))
+    tag(50728, 5, 1, 2, 1, 1, 1, 2), tag(50778, 3, 21)
+    start = 8 + len(pixels)
+    after = start + 2 + 12 * len(entries) + 4
+    table = b""
+    for number, kind, count, data in entries:
+        if len(data) > 4:
+            place = struct.pack("<I", after + len(extra))
+            extra += data + b"\0" * (len(data) % 2)
+            data = place
+        table += struct.pack("<HHI", number, kind, count) + data.ljust(4, b"\0")
+    header = b"II*\0" + struct.pack("<I", start)
+    Path("journey.dng").write_bytes(header + pixels + struct.pack("<H", len(entries)) + table + b"\0" * 4 + extra)
+
+
+def develop_raw(phone, words):
+    """Opens a raw photo, takes its noise out with the image model, and saves it."""
+    make_raw()
+    run("adb", "push", "journey.dng", RAW)
+    Path("journey.dng").unlink()
+    end = time.time() + 120
+    while not (found := re.search(rf"_id=(\d+), _data=\S*{Path(RAW).name}",
+                                  adb("content", "query", "--uri", IMAGES, "--projection", "_id:_data"))):
+        if time.time() > end:
+            sys.exit("Android does not see the raw photo")
+        adb("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file://{RAW}")
+        adb("content", "call", "--uri", "content://media/", "--method", "scan_volume", "--arg", "external_primary")
+        time.sleep(3)
+    adb("am", "force-stop", APP)
+    adb("am", "start", "-W", "-a", "android.intent.action.EDIT", "-t", "image/x-adobe-dng",
+        "-d", f"{IMAGES}/{found.group(1)}", "-n", f"{APP}/.MainActivity")
+    phone.find("RAW", seconds=120)
+    phone.slide(words["adjust_exposure"], 0.35)
+    time.sleep(3)
+    phone.shoot("raw")
+    phone.tap(words["group_detail"], last=True)
+    phone.tap(words["panel_restore"])
+    phone.slide(words["adjust_ai_noise"], 0.9)
+    phone.scroll_to(f"{words['restore_working']}|{words['restore_done']}")
+    phone.find(words["restore_done"], seconds=400)
+    phone.shoot("raw_restored")
+    before = saved()
+    phone.tap(words["edit_save"])
+    phone.scroll_to(words["save_to_gallery"])
+    phone.shoot("raw_save")
+    phone.tap(words["save_to_gallery"])
+    phone.find(words["save_done"], seconds=300)
+    result = picture(wait_for_new(before))
+    if result.size != RAW_SIZE:
+        sys.exit(f"The raw photo was saved as {result.size}")
+    sky, ground = light(result.crop((0, 0, 1600, 500))), light(result.crop((0, 700, 1600, 1200)))
+    if not (sky > ground + 60 and ground > 5):
+        sys.exit(f"The raw photo came out with a sky of {sky:.0f} over ground of {ground:.0f}")
+    print(f"{phone.name}: a raw photo was developed and saved, sky {sky:.0f}, ground {ground:.0f}")
+    phone.check_health()
+    for key in {found.group(1), *(saved().keys() - before.keys())}:
+        adb("content", "delete", "--uri", f"{IMAGES}/{key}")
+
+
+def saved(uri=IMAGES):
     """What this app has put into the gallery."""
-    rows = adb("content", "query", "--uri", IMAGES, "--projection", "_id:_data")
+    rows = adb("content", "query", "--uri", uri, "--projection", "_id:_data")
     return dict(re.findall(r"_id=(\d+), _data=(.*_Gyeol.*)", rows))  # Android may add " (1)" to a name.
 
 
-def wait_for_new(before, count=1):
+def wait_for_new(before, count=1, uri=IMAGES):
     """The places of [count] photos that were not there before, or of the only one."""
     end = time.time() + 90 * count
     while time.time() < end:
-        new = [path for key, path in saved().items() if key not in before]
+        new = [path for key, path in saved(uri).items() if key not in before]
         if len(new) >= count:
             return new if count > 1 else new[0]
         time.sleep(1)
-    sys.exit(f"Less than {count} new photos came into the gallery")
+    sys.exit(f"Less than {count} new ones came into the gallery")
 
 
 def picture(path):
@@ -507,6 +630,8 @@ def journey(language, folder, dark):
     phone.find(words["auto_compare"], seconds=120)
     phone.shoot("shared")
 
+    develop_raw(phone, words)
+
     # The same filter for every photo at once.
     adb("am", "force-stop", APP)
     phone.open()
@@ -534,6 +659,92 @@ def journey(language, folder, dark):
     phone.check_health()
     for key in saved():
         adb("content", "delete", "--uri", f"{IMAGES}/{key}")
+
+
+def film(path):
+    """How long the picture and the sound of a film are, in seconds. Every frame is decoded for it."""
+    file = Path("made.mp4")
+    run("adb", "pull", path, str(file))
+    lengths = []
+    for stream in "va":
+        told = run(get_ffmpeg_exe(), "-v", "error", "-stats", "-xerror", "-i", str(file), "-map", f"0:{stream}:0", "-f", "null", "-")
+        times = re.findall(r"time=(\d+):(\d+):([\d.]+)", told.stderr)
+        if told.returncode or not times:
+            sys.exit(f"The film at {path} is damaged: {told.stderr}")
+        hours, minutes, seconds = map(float, times[-1])
+        lengths.append(hours * 3600 + minutes * 60 + seconds)
+    file.unlink()
+    return lengths
+
+
+def films(language, folder, dark):
+    """Cuts a film by hand and lets another one be corrected scene by scene. Follows a [journey]."""
+    phone, words = Phone(f"film_{language}_{'dark' if dark else 'light'}"), Words(folder)
+    adb("logcat", "-c")
+    adb("am", "force-stop", APP)
+    phone.open()
+    phone.tap(words["tab_video"], last=True)
+    phone.tap(words["video_taken"])
+    phone.tap(words["viewer_manual"])
+    left, top, right, bottom = phone.find(words["video_timeline"], seconds=120)
+    time.sleep(3)
+    phone.shoot("editor")
+    middle = str((top + bottom) // 2)
+    adb("input", "swipe", str(right * 3 // 4), middle, str(right // 4), middle, "1500")
+    time.sleep(2)
+    phone.tap(words["video_split"])
+    time.sleep(1)
+    phone.shoot("split")
+    # The part behind the cut is chosen now. What is left ends where the line stood.
+    phone.tap(words["video_remove"])
+    time.sleep(2)
+    phone.shoot("cut")
+    for group in ["group_collection", "group_light", "group_color", "group_crop", "group_sound", "group_time"]:
+        phone.tap(words[group], last=True)
+        time.sleep(1)
+        phone.shoot(group)
+    for panel in ["panel_speed", "panel_order"]:
+        phone.tap(words[panel])
+        time.sleep(1)
+        phone.shoot(panel)
+    before = saved(FILMS)
+    phone.tap(words["edit_save"])
+    phone.find(words["save_quality"])
+    phone.shoot("save")
+    phone.scroll_to(words["save_to_gallery"])
+    phone.tap(words["save_to_gallery"])
+    phone.find(words["video_saving"])
+    phone.shoot("saving")
+    phone.wait_until_saved(words["video_saved"])
+    phone.shoot("saved")
+    lengths = film(wait_for_new(before, uri=FILMS))
+    print(f"{phone.name}: the cut film has {lengths[0]} s of picture and {lengths[1]} s of sound")
+    if not 0.4 < lengths[0] < 5 or abs(lengths[0] - lengths[1]) > 0.3:
+        sys.exit("The film was not cut as shown")
+    phone.tap(words["auto_saved_done"])
+
+    # The one that was just made would come first in the gallery.
+    for key in saved(FILMS):
+        adb("content", "delete", "--uri", f"{FILMS}/{key}")
+    time.sleep(3)
+    phone.tap(words["video_taken"])
+    phone.tap(words["viewer_auto"], last=True)
+    phone.find(f"{words['video_scene_plain']}.*".replace(".*", "2.*", 1), seconds=240)
+    time.sleep(3)
+    phone.shoot("auto")
+    before = saved(FILMS)
+    phone.scroll_to(words["auto_save"])
+    phone.shoot("auto_end")
+    phone.tap(words["auto_save"])
+    phone.wait_until_saved(words["video_saved"])
+    phone.shoot("auto_saved")
+    lengths = film(wait_for_new(before, uri=FILMS))
+    print(f"{phone.name}: the corrected film has {lengths[0]} s of picture and {lengths[1]} s of sound")
+    if any(abs(length - 6) > 0.3 for length in lengths):
+        sys.exit("The corrected film is not as long as the original")
+    phone.check_health()
+    for key in saved(FILMS):
+        adb("content", "delete", "--uri", f"{FILMS}/{key}")
 
 
 def show_overview():
@@ -569,15 +780,22 @@ def main():
     adb("settings", "put", "global", "heads_up_notifications_enabled", "0")
     print("Memory for one app:", adb("getprop", "dalvik.vm.heapgrowthlimit").strip(), "usually,", adb("getprop", "dalvik.vm.heapsize").strip(), "at most")
     make_photo()
+    # New phones make films in 4K. Here that takes minutes, so it is done once.
+    is_new = int(adb("getprop", "ro.build.version.sdk")) >= 33
+    make_film("3840x2160" if is_new else "1920x1080")
     if old:
         update(old, new)
     else:
         print("No older release to update from")
         run("adb", "uninstall", APP)
         install(new)
-    journey("ko-KR", "values-ko", dark=False)
-    journey("en-US", "values", dark=True)
-    print("The app people get works from the first start to saved photos")
+    for how in [("ko-KR", "values-ko", False), ("en-US", "values", True)]:
+        journey(*how)
+        films(*how)
+        if is_new:
+            make_film("1920x1080")
+            is_new = False
+    print("The app people get works from the first start to saved photos and videos")
 
 
 try:

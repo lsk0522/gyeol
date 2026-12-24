@@ -15,6 +15,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import io.github.lsk0522.gyeol.core.MediaKind
 import java.io.File
+import java.util.Calendar
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Answers like Android's own gallery database, with drawn pictures instead of real photos. */
@@ -27,11 +28,16 @@ class FakeGallery : ContentProvider() {
     @Volatile
     var reads = 0
 
-    /** Adds a few days of pictures, the newest from now. */
+    /** Noon of today, so that a run just after midnight has as many pictures under "Today" as any other. */
+    val newest: Long = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 12)
+        set(Calendar.MINUTE, 0)
+    }.timeInMillis
+
+    /** Adds a few days of pictures. */
     fun fill() {
         val hour = 3_600_000L
-        val now = System.currentTimeMillis()
-        rows += List(24) { Row(id = it + 1L, taken = now - it * it * hour / 6, duration = it * 7_000L + 12_000) }
+        rows += List(24) { Row(id = it + 1L, taken = newest - it * it * hour / 6, duration = it * 7_000L + 12_000) }
     }
 
     fun add(context: Context, row: Row) {

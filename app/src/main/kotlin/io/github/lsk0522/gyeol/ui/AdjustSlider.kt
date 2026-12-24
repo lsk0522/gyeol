@@ -56,6 +56,7 @@ internal fun Adjustment.format(value: Int): String = when {
     this == Adjustment.GLOW_ANGLE -> "%+d°".format(Locale.ROOT, value)
     this == Adjustment.WARP_SCALE -> "$value%"
     this == Adjustment.SHARPEN_RADIUS -> String.format(Locale.ROOT, "%.1f", value / 10f)
+    this == Adjustment.HDR_PEAK -> String.format(Locale.ROOT, "x%.1f", value / 10f)
     range.first < 0 && value > 0 -> "+$value"
     else -> "$value"
 }

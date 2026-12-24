@@ -188,7 +188,7 @@ internal class PlaceTouch(
                     haptics.grab()
                     val away = handle.at - down.position
                     val isWhole = follow(down.uptimeMillis) { handle.move(it + away) }
-                    if (isWhole) session.commit() else session.change(session.history.settled)
+                    if (isWhole) session.commit() else session.change(session.settled)
                     haptics.drop()
                 }
                 shape is Shape.Touched || state.panel == Panel.ERASE_OBJECT && places.erasesTouched -> touch(down.position, down.uptimeMillis)
@@ -298,7 +298,7 @@ internal class PlaceTouch(
         }
         when {
             !isWhole -> {
-                if (isMask) session.change(session.history.settled)
+                if (isMask) session.change(session.settled)
                 if (erases) session.places.painted = before
                 goBack()
             }

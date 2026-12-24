@@ -91,6 +91,18 @@ internal val Adjustment.help: Int
         Adjustment.RED_EYE_SIZE -> R.string.help_red_eye_size
         Adjustment.RED_EYE_DARK -> R.string.help_red_eye_dark
         Adjustment.MOIRE -> R.string.help_moire
+        Adjustment.AI_NOISE -> R.string.help_ai_noise
+        Adjustment.AI_SHARPEN -> R.string.help_ai_sharpen
+        Adjustment.ENLARGE -> R.string.help_enlarge
+        Adjustment.HDR -> R.string.hdr_hint_note
+        Adjustment.HDR_AMOUNT -> R.string.help_hdr_amount
+        Adjustment.HDR_RANGE -> R.string.help_hdr_range
+        Adjustment.HDR_PEAK -> R.string.help_hdr_peak
+        Adjustment.LENS_PROFILE, Adjustment.LENS, Adjustment.LENS_BEND, Adjustment.LENS_SHADE, Adjustment.LENS_SHADE_FAR,
+        -> R.string.help_lens_profile
+        Adjustment.LENS_DISTORTION -> R.string.help_lens_distortion
+        Adjustment.LENS_VIGNETTE -> R.string.help_lens_vignette
+        Adjustment.DUST -> R.string.help_dust
         else -> when {
             HueBand.entries.any { this == it.shift } -> R.string.help_mix_hue
             HueBand.entries.any { this == it.saturation } -> R.string.help_mix_saturation

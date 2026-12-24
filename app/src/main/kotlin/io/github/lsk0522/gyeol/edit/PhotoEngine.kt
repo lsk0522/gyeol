@@ -12,14 +12,20 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.graphics.createBitmap
+import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.ColorCube
 import io.github.lsk0522.gyeol.core.edit.Edits
+import io.github.lsk0522.gyeol.core.edit.HdrGain
 import io.github.lsk0522.gyeol.core.edit.Placement
 import io.github.lsk0522.gyeol.core.edit.noisePasses
 import io.github.lsk0522.gyeol.core.edit.placement
 import io.github.lsk0522.gyeol.core.edit.reach
+import io.github.lsk0522.gyeol.core.edit.restoresPhoto
+import io.github.lsk0522.gyeol.core.file.PictureColors
 import io.github.lsk0522.gyeol.library.EditablePhoto
+import java.io.Closeable
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -34,6 +40,8 @@ import kotlinx.coroutines.withContext
 /**
  * Makes edited copies of photos without a screen, one at a time.
  *
+ * The app keeps one for as long as it runs. Whoever makes another has to close it.
+ *
  * @param colorFiles finds a colour file that the user has opened
  * @param preparer works out repairs, masks and depth
  * @param maxPart the largest piece that is drawn in one go, in pixels each way
@@ -43,9 +51,10 @@ class PhotoEngine(
     private val colorFiles: (String) -> ColorCube? = { null },
     private val preparer: Preparer = Preparer(null, null),
     private val maxPart: Int = LARGEST_PART,
-) {
+) : Closeable {
     // OpenGL is tied to a thread, so all of its work stays on this one.
-    private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "photo engine") }.asCoroutineDispatcher()
+    private val thread = Executors.newSingleThreadExecutor { Thread(it, "photo engine") }
+    private val dispatcher = thread.asCoroutineDispatcher()
     private val oneAtATime = Mutex()
     private var context: GlContext? = null
     private var renderer: PhotoRenderer? = null
@@ -65,33 +74,100 @@ class PhotoEngine(
         scale: Float = photo.bitmap.width.toFloat() / photo.width,
         mayChange: Boolean = false,
         onProgress: (Float) -> Unit = {},
-    ): Bitmap {
-        val repaired = preparer.repaired(photo, edits, mayChange)
+    ): Bitmap = draw(photo, edits, scale, mayChange, onProgress, ::Shown).bitmap
+
+    /** Like [render], with 16 bits for each colour as far as the photo and the graphics chip have them. */
+    suspend fun renderDeep(
+        photo: EditablePhoto,
+        edits: Edits,
+        scale: Float = photo.bitmap.width.toFloat() / photo.width,
+        mayChange: Boolean = false,
+        onProgress: (Float) -> Unit = {},
+    ): DeepPicture = draw(photo, edits, scale, mayChange, onProgress, ::Deep).picture
+
+    private suspend fun <T : Output> draw(
+        photo: EditablePhoto, edits: Edits, scale: Float, mayChange: Boolean, onProgress: (Float) -> Unit,
+        output: (EditablePhoto, Int, Int) -> T,
+    ): T {
+        // Image models take far longer than everything else.
+        val enlarges = scale > photo.bitmap.width.toFloat() / photo.width * 1.01f && edits[Adjustment.ENLARGE] == 1
+        val steps = listOf(edits.restoresPhoto, enlarges).count { it }
+        val share = if (steps == 0) 0f else 0.9f / steps
+        var done = 0f
+        val restored = preparer.repaired(photo, edits, mayChange) { onProgress(share * it) }
+        if (edits.restoresPhoto) done += share
+        val repaired = if (enlarges) preparer.enlarged(restored, edits) { onProgress(done + share * it) } else restored
+        if (enlarges) done += share
         return oneAtATime.withLock {
             withContext(dispatcher) {
+                val drawn = { part: Float -> onProgress(done + (1 - done) * part) }
                 try {
-                    renderNow(repaired, edits, scale, onProgress)
+                    renderNow(repaired, edits, scale, output, drawn)
                 } catch (e: GlException) {
                     // The chip can lose its work, for example when it restarts. A new connection then works again.
                     Log.w("Gyeol", "Starting the graphics chip anew", e)
                     disconnect()
                     ensureActive()
-                    renderNow(repaired, edits, scale, onProgress)
+                    renderNow(repaired, edits, scale, output, drawn)
                 }
             }
         }
     }
 
+    /** Where the drawn parts are put together. */
+    private abstract class Output(val isDeep: Boolean, val maxPart: Int) {
+        /** Takes [part] from the piece that was drawn for [drawn], both within the result. */
+        abstract fun put(renderer: PhotoRenderer, drawn: Rect, part: Rect)
+
+        open fun finish(photo: EditablePhoto, edits: Edits, placement: Placement, scale: Float) = Unit
+
+        open fun giveUp() = Unit
+    }
+
+    private class Shown(private val like: EditablePhoto, val width: Int, val height: Int) : Output(false, Int.MAX_VALUE) {
+        val bitmap = emptyLike(like.bitmap, width, height)
+        private val canvas = Canvas(bitmap)
+
+        override fun put(renderer: PhotoRenderer, drawn: Rect, part: Rect) {
+            val piece = emptyLike(like.bitmap, drawn.width(), drawn.height())
+            piece.copyPixelsFromBuffer(renderer.read())
+            val inside = Rect(part).apply { offset(-drawn.left, -drawn.top) }
+            canvas.drawBitmap(piece, inside, part, null)
+            piece.recycle()
+        }
+
+        override fun finish(photo: EditablePhoto, edits: Edits, placement: Placement, scale: Float) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+            photo.bitmap.gainmap?.let {
+                bitmap.gainmap = it.placed(placement, width, height, maxOf(photo.width, photo.height) * scale)
+            }
+            HdrGain.of(edits)?.let { bitmap.gainmap = it.mapFor(bitmap, photo, edits, placement) }
+        }
+    }
+
+    // Numbers with a point take four times the memory, so the parts are smaller.
+    private class Deep(like: EditablePhoto, width: Int, height: Int) : Output(true, 1024) {
+        val picture = DeepPicture(width, height, if (like.isWide) PictureColors.DISPLAY_P3 else PictureColors.SRGB)
+
+        override fun put(renderer: PhotoRenderer, drawn: Rect, part: Rect) =
+            picture.put(renderer.readDeep(), drawn.width(), drawn.left, drawn.top, part)
+
+        override fun giveUp() = picture.close()
+    }
+
     /** Hands over what has to be known before drawing, one thing after the other. All at once takes 100 MB and more. */
     private suspend fun prepare(renderer: PhotoRenderer, photo: EditablePhoto, edits: Edits) {
-        if (edits.changesColors) renderer.setMaps(withContext(Dispatchers.Default) { photo.maps }, photo.picture)
+        if (edits.changesColors || photo.fine != null) renderer.setMaps(withContext(Dispatchers.Default) { photo.maps }, photo.picture)
         val areas = edits.masks.filter { it.changesSomething }.map { it.area }.toSet()
         preparer.masks(photo, areas) { area, map -> renderer.setMasks(mapOf(area to map), areas) }
         renderer.setLens(preparer.lens(photo, edits))
     }
 
-    private suspend fun renderNow(photo: EditablePhoto, edits: Edits, scale: Float, onProgress: (Float) -> Unit): Bitmap {
+    private suspend fun <T : Output> renderNow(
+        photo: EditablePhoto, edits: Edits, scale: Float, output: (EditablePhoto, Int, Int) -> T, onProgress: (Float) -> Unit,
+    ): T {
         val renderer = renderer ?: connect()
+        var unfinished: T? = null
         try {
             prepare(renderer, photo, edits)
             val rim = RIM + edits.masks.filter { it.changesSomething }.sumOf { it.edits.noisePasses(scale).reach } +
@@ -100,24 +176,23 @@ class PhotoEngine(
             val width = Math.round(fullWidth * scale).coerceAtLeast(1)
             val height = Math.round(fullHeight * scale).coerceAtLeast(1)
             val placement = edits.placement(photo.width, photo.height)
-            val result = emptyLike(photo.bitmap, width, height)
-            val canvas = Canvas(result)
+            val result = output(photo, width, height)
+            unfinished = result
+            renderer.isDeep = result.isDeep
             val limit = renderer.largestTexture
-            val parts = partsOf(width, height, minOf(maxPart, limit / 2), rim).flatMap {
+            val parts = partsOf(width, height, minOf(maxPart, limit / 2, result.maxPart), rim).flatMap {
                 it.splitFor(limit) { part -> sourceOf(part.withRim(rim, width, height), placement, photo.bitmap, width, height) }
             }
             parts.forEachIndexed { index, part ->
                 currentCoroutineContext().ensureActive()
-                drawPart(renderer, photo.bitmap, edits, placement, part, rim, width, height, scale, canvas)
+                drawPart(renderer, photo, edits, placement, part, rim, width, height, scale, result)
                 onProgress((index + 1f) / parts.size)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                photo.bitmap.gainmap?.let {
-                    result.gainmap = it.placed(placement, width, height, maxOf(photo.width, photo.height) * scale)
-                }
-            }
+            result.finish(photo, edits, placement, scale)
+            unfinished = null
             return result
         } finally {
+            unfinished?.giveUp()
             renderer.forget()
         }
     }
@@ -137,9 +212,16 @@ class PhotoEngine(
         context = null
     }
 
+    /** Gives the graphics chip back. A thread that just ends with its connection can disturb others on some devices. */
+    override fun close() {
+        thread.execute(::disconnect)
+        thread.shutdown()
+        thread.awaitTermination(10, TimeUnit.SECONDS)
+    }
+
     private fun drawPart(
-        renderer: PhotoRenderer, photo: Bitmap, edits: Edits, placement: Placement,
-        part: Rect, rim: Int, width: Int, height: Int, scale: Float, canvas: Canvas,
+        renderer: PhotoRenderer, photo: EditablePhoto, edits: Edits, placement: Placement,
+        part: Rect, rim: Int, width: Int, height: Int, scale: Float, output: Output,
     ) {
         // Sharpening and noise reduction look at neighbours, so a rim is drawn too and then left out.
         val drawn = part.withRim(rim, width, height)
@@ -147,24 +229,11 @@ class PhotoEngine(
             drawn.left.toFloat() / width, drawn.top.toFloat() / height,
             drawn.width().toFloat() / width, drawn.height().toFloat() / height,
         )
-        val from = sourceOf(drawn, placement, photo, width, height)
-        val source = Bitmap.createBitmap(photo, from.left, from.top, from.width(), from.height())
-        renderer.setPhoto(
-            source,
-            Region(
-                from.left.toFloat() / photo.width, from.top.toFloat() / photo.height,
-                from.width().toFloat() / photo.width, from.height().toFloat() / photo.height,
-            ),
-            // Tilting makes the far side smaller.
-            shrinks = !placement.isFlat,
-        )
-        if (source !== photo) source.recycle()
+        val from = sourceOf(drawn, placement, photo.bitmap, width, height)
+        // Tilting makes the far side smaller.
+        renderer.setPhoto(photo, from, shrinks = !placement.isFlat)
         renderer.draw(edits, Tile(placement, region, drawn.width(), drawn.height(), scale))
-        val piece = emptyLike(photo, drawn.width(), drawn.height())
-        piece.copyPixelsFromBuffer(renderer.read())
-        val inside = Rect(part).apply { offset(-drawn.left, -drawn.top) }
-        canvas.drawBitmap(piece, inside, part, null)
-        piece.recycle()
+        output.put(renderer, drawn, part)
     }
 
     private fun Rect.withRim(rim: Int, width: Int, height: Int) =
@@ -232,7 +301,7 @@ class PhotoEngine(
 private val LARGEST_PART = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) 1024 else 2048
 
 /** A blank bitmap for pixels with the same colours as [photo]. */
-private fun emptyLike(photo: Bitmap, width: Int, height: Int): Bitmap {
+internal fun emptyLike(photo: Bitmap, width: Int, height: Int): Bitmap {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return createBitmap(width, height)
     return createBitmap(width, height, colorSpace = photo.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB))
 }

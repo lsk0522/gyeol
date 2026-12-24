@@ -29,6 +29,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.retain.retainRetainedValuesStoreRegistry
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,6 +54,8 @@ import io.github.lsk0522.gyeol.core.Destination
 import io.github.lsk0522.gyeol.core.MediaKind
 import io.github.lsk0522.gyeol.edit.EditorTools
 import io.github.lsk0522.gyeol.library.LibraryStore
+import io.github.lsk0522.gyeol.video.VideoDrafts
+import io.github.lsk0522.gyeol.video.VideoTools
 import io.github.lsk0522.gyeol.library.Thumbnails
 import io.github.lsk0522.gyeol.library.uri
 
@@ -81,6 +84,7 @@ fun GyeolRoot(
     library: LibraryStore,
     thumbnails: Thumbnails,
     tools: AutoTools,
+    videos: VideoTools,
     arrival: Arrival? = null,
     onArrived: () -> Unit = {},
     update: ((AppSettings) -> AppSettings) -> Unit,
@@ -89,12 +93,28 @@ fun GyeolRoot(
     var edited by rememberSaveable(stateSaver = Edited.Saver) { mutableStateOf<Edited?>(null) }
     var corrected by rememberSaveable(stateSaver = Corrected.Saver) { mutableStateOf<Corrected?>(null) }
     var batch by rememberSaveable(stateSaver = Batch.Saver) { mutableStateOf<Batch?>(null) }
+    var merged by rememberSaveable(stateSaver = Merged.Saver) { mutableStateOf<Merged?>(null) }
+    var editedVideo by rememberSaveable(stateSaver = EditedVideo.Saver) { mutableStateOf<EditedVideo?>(null) }
+    var correctedVideo by rememberSaveable(stateSaver = Corrected.Saver) { mutableStateOf<Corrected?>(null) }
     val selection = rememberGallerySelection()
+    val showsVideoSaving by videos.saver.isShown.collectAsState()
     val showsSaving by tools.saver.isShown.collectAsState()
     val saved = rememberSaveableStateHolder()
+    // Looking through a video takes a while, so what was found stays while something else is on top of it.
+    val retained = retainRetainedValuesStoreRegistry()
     fun closeCorrected() {
         corrected = null
         saved.removeState(AUTO)
+    }
+    fun closeEditedVideo() {
+        editedVideo = null
+        saved.removeState(VIDEO)
+        retained.clearChild(VIDEO)
+    }
+    fun closeCorrectedVideo() {
+        correctedVideo = null
+        saved.removeState(VIDEO_AUTO)
+        retained.clearChild(VIDEO_AUTO)
     }
     // What was open is kept as a draft, so what another app sends can take its place.
     LaunchedEffect(arrival) {
@@ -104,6 +124,9 @@ fun GyeolRoot(
         batch = null
         closeCorrected()
         edited = null
+        videos.saver.hide()
+        closeEditedVideo()
+        closeCorrectedVideo()
         when {
             arrival.byHand -> edited = Edited(uris[0])
             uris.size == 1 -> corrected = Corrected(uris[0])
@@ -123,8 +146,10 @@ fun GyeolRoot(
         val top = when {
             !settings.welcomed -> Top.Welcome
             showsSaving -> Top.Saving
-            else -> edited?.let(Top::Editor) ?: corrected?.let(Top::Auto) ?: batch?.let(Top::Many)
-                ?: viewed?.let(Top::Viewer) ?: Top.Tabs
+            showsVideoSaving -> Top.VideoSaving
+            else -> edited?.let(Top::Editor) ?: editedVideo?.let(Top::VideoEditor) ?: corrected?.let(Top::Auto)
+                ?: correctedVideo?.let(Top::VideoAuto) ?: batch?.let(Top::Many)
+                ?: merged?.let(Top::Merge) ?: viewed?.let(Top::Viewer) ?: Top.Tabs
         }
         AnimatedContent(
             top,
@@ -135,8 +160,15 @@ fun GyeolRoot(
             when (shown) {
                 Top.Welcome -> WelcomeScreen(library) { update { it.copy(welcomed = true) } }
                 is Top.Viewer -> ViewerScreen(
-                    shown.viewed, { viewed = null }, { corrected = Corrected(shown.viewed.uri, shown.viewed.takenAt) },
-                ) { edited = Edited(shown.viewed.uri, shown.viewed.takenAt) }
+                    shown.viewed, { viewed = null },
+                    onAuto = {
+                        val chosen = Corrected(shown.viewed.uri, shown.viewed.takenAt)
+                        if (shown.viewed.kind == MediaKind.VIDEO) correctedVideo = chosen else corrected = chosen
+                    },
+                ) {
+                    val (uri, kind, takenAt) = shown.viewed
+                    if (kind == MediaKind.VIDEO) editedVideo = EditedVideo(uri, takenAt) else edited = Edited(uri, takenAt)
+                }
                 // Remembers what was decided while the editor is open.
                 is Top.Auto -> saved.SaveableStateProvider(AUTO) {
                     AutoPages(
@@ -151,6 +183,39 @@ fun GyeolRoot(
                         update,
                     )
                 }
+                is Top.VideoAuto -> retained.LocalRetainedValuesStoreProvider(VIDEO_AUTO) {
+                    saved.SaveableStateProvider(VIDEO_AUTO) {
+                        VideoAutoScreen(
+                            shown.corrected, tools, videos, settings,
+                            backTo = if (viewed != null) R.string.tab_video else R.string.back,
+                            onBack = ::closeCorrectedVideo,
+                            onEdit = { editedVideo = it },
+                            update,
+                        )
+                    }
+                }
+                is Top.VideoEditor -> retained.LocalRetainedValuesStoreProvider(VIDEO) {
+                    saved.SaveableStateProvider(VIDEO) {
+                        VideoEditorPages(
+                            shown.edited, tools.editor, videos, settings,
+                            backTo = when {
+                                correctedVideo != null -> R.string.tab_auto
+                                viewed != null -> R.string.tab_video
+                                shown.edited.tool != null -> R.string.tab_menu
+                                else -> R.string.tab_expert
+                            },
+                            onBack = ::closeEditedVideo,
+                            onTools = { change -> update { it.copy(tools = change(it.tools)) } },
+                            update,
+                        )
+                    }
+                }
+                Top.VideoSaving -> VideoSavingScreen(videos.saver) {
+                    videos.saver.hide()
+                    closeEditedVideo()
+                    closeCorrectedVideo()
+                    if (viewed?.kind == MediaKind.VIDEO) viewed = null
+                }
                 is Top.Many -> BatchPages(
                     shown.batch, tools, settings,
                     onBack = { batch = null },
@@ -160,12 +225,21 @@ fun GyeolRoot(
                     },
                     update,
                 )
+                is Top.Merge -> tools.editor.merger?.let { merger ->
+                    MergeScreen(shown.merged, merger, { merged = null }) { made ->
+                        merged = null
+                        selection.end()
+                        edited = Edited(made, System.currentTimeMillis())
+                    }
+                }
                 Top.Saving -> BatchSavingScreen(tools.saver)
                 is Top.Editor -> EditorPages(
                     shown.edited, tools.editor, settings.saveOptions, settings.tools,
                     backTo = when {
                         corrected != null -> R.string.tab_auto
                         viewed != null -> R.string.tab_photo
+                        shown.edited.tool?.panel == Panel.FILTERS -> R.string.tab_filter
+                        shown.edited.tool != null -> R.string.tab_menu
                         else -> R.string.tab_expert
                     },
                     onBack = { edited = null },
@@ -174,14 +248,17 @@ fun GyeolRoot(
                         closeCorrected()
                         viewed = null
                     },
+                    // A new photo was made out of this one, and goes on by itself.
+                    onOther = { made -> edited = Edited(made, System.currentTimeMillis()) },
                     onOptions = { options -> update { it.copy(saveOptions = options) } },
                     onTools = { change -> update { it.copy(tools = change(it.tools)) } },
                 )
                 // Keeps the tab and how far it was scrolled for when the viewer closes.
                 Top.Tabs -> saved.SaveableStateProvider("tabs") {
                     Tabs(
-                        settings, library, tools.editor, selection,
-                        { viewed = it }, { edited = it }, { corrected = it }, { batch = it }, update,
+                        settings, library, tools.editor, videos.drafts, selection,
+                        { viewed = it }, { edited = it }, { editedVideo = it }, { corrected = it }, { correctedVideo = it },
+                        { batch = it }, { merged = it }, update,
                     )
                 }
             }
@@ -191,6 +268,8 @@ fun GyeolRoot(
 
 /** The name under which an automatic correction is remembered. */
 private const val AUTO = "auto"
+private const val VIDEO_AUTO = "video auto"
+private const val VIDEO = "video"
 
 /** What fills the whole screen. */
 private sealed interface Top {
@@ -200,7 +279,11 @@ private sealed interface Top {
     data class Editor(val edited: Edited) : Top
     data class Auto(val corrected: Corrected) : Top
     data class Many(val batch: Batch) : Top
+    data class Merge(val merged: Merged) : Top
     data object Saving : Top
+    data class VideoEditor(val edited: EditedVideo) : Top
+    data class VideoAuto(val corrected: Corrected) : Top
+    data object VideoSaving : Top
 }
 
 @Composable
@@ -208,11 +291,15 @@ private fun Tabs(
     settings: AppSettings,
     library: LibraryStore,
     tools: EditorTools,
+    videos: VideoDrafts,
     selection: GallerySelection,
     onView: (Viewed) -> Unit,
     onEdit: (Edited) -> Unit,
+    onEditVideo: (EditedVideo) -> Unit,
     onCorrect: (Corrected) -> Unit,
+    onCorrectVideo: (Corrected) -> Unit,
     onCorrectMany: (Batch) -> Unit,
+    onMerge: (Merged) -> Unit,
     update: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     val bar = settings.bottomBar
@@ -237,25 +324,29 @@ private fun Tabs(
             AnimatedContent(Place(current, page), transitionSpec = { pageChange() }, label = "page") { place ->
                 saved.SaveableStateProvider("$place") {
                     when (place.destination) {
-                        Destination.PHOTO -> GalleryScreen(MediaKind.PHOTO, library, onView, selection) { photos ->
+                        Destination.PHOTO -> GalleryScreen(
+                            MediaKind.PHOTO, library, onView, selection, { photos -> onMerge(Merged(photos.map { it.uri })) },
+                        ) { photos ->
                             if (photos.size == 1) onCorrect(Corrected(photos[0].uri, photos[0].takenAt))
                             else onCorrectMany(Batch(photos.map { it.uri }, hasPlaces = true))
                         }
                         Destination.VIDEO -> GalleryScreen(MediaKind.VIDEO, library, onView)
-                        Destination.MENU -> MenuScreen(bar, open)
-                        Destination.EXPERT -> ExpertPages(tools, library, onEdit)
+                        Destination.MENU -> WithPresets(tools, library, R.string.tab_menu) { onPresets ->
+                            MenuScreen(bar, open, onPresets, onEdit, onEditVideo, onCorrect, onCorrectMany, onMerge)
+                        }
+                        Destination.EXPERT -> ExpertPages(tools, videos, library, onEdit, onEditVideo)
                         Destination.FILTER -> FilterStartScreen(
                             onBack = { open(previous) }.takeIf { current !in bar.tabs }, onEdit,
                         )
                         Destination.SETTINGS -> SettingsPages(place.page, { page = it }, settings, update)
                         Destination.AUTO -> AutoStartScreen(
-                            onBack = { open(previous) }.takeIf { current !in bar.tabs }, onCorrect, onCorrectMany,
+                            onBack = { open(previous) }.takeIf { current !in bar.tabs }, onCorrect, onCorrectMany, onCorrectVideo,
                         ) {
                             open(Destination.SETTINGS)
                             page = SettingsPage.AUTO
                         }
                         Destination.RECENT -> RecentScreen(
-                            tools.drafts, onBack = { open(previous) }.takeIf { current !in bar.tabs }, onEdit,
+                            tools.drafts, videos, onBack = { open(previous) }.takeIf { current !in bar.tabs }, onEdit, onEditVideo,
                         )
                     }
                 }

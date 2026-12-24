@@ -24,9 +24,17 @@ import kotlin.math.roundToInt
 class PhotoReader(private val resolver: ContentResolver, private val eyes: Eyes) {
     /** @param photo what [uri] looks like. A small copy will do. */
     suspend fun read(uri: Uri, photo: EditablePhoto, usesAi: Boolean): PhotoFacts {
+        val (pieces, shot) = withContext(Dispatchers.IO) { pieces(uri, photo) to shot(uri) }
+        return read(photo, usesAi, pieces, shot)
+    }
+
+    /** Like the other one for a picture that has no file of its own, such as a frame of a video in full size. */
+    suspend fun read(photo: EditablePhoto, usesAi: Boolean): PhotoFacts =
+        read(photo, usesAi, withContext(Dispatchers.Default) { pieces(photo.bitmap) }, Shot())
+
+    private suspend fun read(photo: EditablePhoto, usesAi: Boolean, pieces: List<Picture>, shot: Shot): PhotoFacts {
         val picture = withContext(Dispatchers.Default) { photo.bitmap.toPicture(Measures.EDGE) }
         val seen = if (usesAi) eyes.look(picture) else null
-        val (pieces, shot) = withContext(Dispatchers.IO) { pieces(uri, photo) to shot(uri) }
         return withContext(Dispatchers.Default) {
             val faces = seen?.faces.orEmpty()
             PhotoFacts(photo.width, photo.height, Measures.of(picture, pieces, faces), shot, seen?.guess, faces)
@@ -36,11 +44,7 @@ class PhotoReader(private val resolver: ContentResolver, private val eyes: Eyes)
     /** Parts of the photo in full size, where its noise can still be seen. */
     private fun pieces(uri: Uri, photo: EditablePhoto): List<Picture> {
         // A copy that is hardly smaller shows the noise well enough.
-        if (photo.bitmap.width >= photo.width * 0.9f) {
-            return places(photo.bitmap.width, photo.bitmap.height).map {
-                Bitmap.createBitmap(photo.bitmap, it.left, it.top, it.width(), it.height()).toPicture()
-            }
-        }
+        if (photo.bitmap.width >= photo.width * 0.9f) return pieces(photo.bitmap)
         return open(uri) { stream ->
             @Suppress("DEPRECATION") // The new one needs Android 12.
             val decoder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) BitmapRegionDecoder.newInstance(stream)
@@ -51,6 +55,10 @@ class PhotoReader(private val resolver: ContentResolver, private val eyes: Eyes)
                 decoder?.recycle()
             }
         }.orEmpty()
+    }
+
+    private fun pieces(bitmap: Bitmap) = places(bitmap.width, bitmap.height).map {
+        Bitmap.createBitmap(bitmap, it.left, it.top, it.width(), it.height()).toPicture()
     }
 
     /** One place in the middle and one in each corner of the inner half. */

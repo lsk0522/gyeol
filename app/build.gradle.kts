@@ -13,6 +13,7 @@ val signingKeystore = providers.environmentVariable("GYEOL_KEYSTORE_FILE").orNul
 android {
     namespace = "io.github.lsk0522.gyeol"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
         applicationId = "io.github.lsk0522.gyeol"
@@ -20,9 +21,15 @@ android {
         targetSdk = 36
         // CI passes its run number so each build installs over the one before it.
         versionCode = providers.environmentVariable("GYEOL_VERSION_CODE").orNull?.toInt() ?: 1
-        versionName = "0.7.0"
+        versionName = "0.9.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Phones with a 32 bit Intel processor are gone. The emulators have a 64 bit one.
+        ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
     }
+
+    // Old emulators sometimes never finish taking a large APK that is installed while it is sent.
+    if (providers.environmentVariable("CI").isPresent) installation { installOptions += "--no-streaming" }
 
     signingConfigs {
         if (signingKeystore != null) {
@@ -56,6 +63,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.6"
+        }
+    }
+
     buildFeatures { compose = true }
     androidResources { generateLocaleConfig = true }
     // The library that runs the image models is 18 MB for all processors, and less than half of that when packed.
@@ -63,7 +77,11 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         // Drawing the screens takes most of the time, in two classes that do not need each other.
-        unitTests.all { it.maxParallelForks = 2 }
+        unitTests.all {
+            it.maxParallelForks = 2
+            // The log is all there is to read of a run on GitHub, so it says what was wrong.
+            it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+        }
     }
 
     // The same smoke test runs on the JVM and on a real Android system.
@@ -91,6 +109,10 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.ui)
     implementation(libs.litert)
+    implementation(libs.media3.effect)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.inspector)
+    implementation(libs.media3.transformer)
     debugImplementation(libs.compose.ui.test.manifest)
 
     testImplementation(platform(libs.compose.bom))

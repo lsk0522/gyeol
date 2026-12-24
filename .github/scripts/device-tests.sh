@@ -17,29 +17,44 @@ report_standstill() {
   pkill -f connectedDebugAndroidTest
 }
 
-# On the old Android, sending a large APK sometimes never ends. Nothing has been tested then, so it is sent once more.
+# On the old Android, sending a large APK sometimes never ends. Nothing has been tested then, so it is sent again.
 unsent="$(mktemp -u)"
 report_unsent() {
   sleep 200 || return
   adb logcat -d -s TestRunner:I | grep -q 'started' && return
-  echo "The app did not arrive on the device"
+  echo "The app did not arrive on the device. What it is doing:"
+  adb shell 'ps | grep -E "dex2oat|installd|adbd"; ls -l /data/local/tmp /data/app/vmdl*' | cut -c1-200
+  adb logcat -d | grep -iE 'PackageManager|installd|dex2oat|PackageInstaller|adbd|lowmem' | tail -n 25 | cut -c1-240
   touch "$unsent"
   adb reconnect
 }
 
-report_standstill &
-watcher=$!
-report_unsent &
-sender=$!
-./gradlew :app:connectedDebugAndroidTest
-status=$?
-pkill -P $sender
-if [ -e "$unsent" ]; then
-  adb wait-for-device
+# The first large file after a start is the one that gets stuck, and what follows on a new connection arrives. So the
+# app is sent once before Gradle does it, which would wait for its own attempt without end.
+send_ahead() {
+  for sending in 1 2 3 4 5 6; do
+    timeout 60 adb install -r -t app/build/outputs/apk/debug/app-debug.apk && return
+    echo "Sending the app ahead got stuck, attempt $sending"
+    adb reconnect
+    sleep 2
+    adb wait-for-device
+  done
+}
+
+for try in 1 2 3; do
+  send_ahead
+  rm -f "$unsent"
+  report_standstill &
+  watcher=$!
+  report_unsent &
+  sender=$!
   ./gradlew :app:connectedDebugAndroidTest
   status=$?
-fi
-pkill -P $watcher
+  pkill -P $sender
+  pkill -P $watcher
+  [ -e "$unsent" ] || break
+  echo "Attempt $try ended before any test began"
+done
 mkdir -p app/build/outputs/device
 adb pull /data/local/tmp/gyeol-screens app/build/outputs/device/ || true
 echo "What the app noticed:"

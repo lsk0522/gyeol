@@ -47,7 +47,9 @@ import io.github.lsk0522.gyeol.core.edit.Presets
 import io.github.lsk0522.gyeol.core.edit.Version
 import io.github.lsk0522.gyeol.core.edit.changedParts
 import io.github.lsk0522.gyeol.core.edit.oneLine
+import io.github.lsk0522.gyeol.core.edit.forVideo
 import io.github.lsk0522.gyeol.edit.EditorSession
+import io.github.lsk0522.gyeol.edit.PhotoSession
 import kotlinx.coroutines.launch
 
 /** Everything that slides up over the editor. */
@@ -64,13 +66,13 @@ internal fun EditorSheets(session: EditorSession, state: EditorState) {
     Sheet(state.sheet != null, onClose) {
         when (kind) {
             null -> Unit
-            SheetKind.HISTORY, SheetKind.VERSIONS -> HistoryPage(kind, session, state, close)
-            SheetKind.MORE, SheetKind.NAME_VERSION, SheetKind.DELETE_VERSION ->
+            SheetKind.HISTORY, SheetKind.VERSIONS -> if (session is PhotoSession) HistoryPage(kind, session, state, close)
+            SheetKind.MORE, SheetKind.NAME_VERSION, SheetKind.DELETE_VERSION -> if (session is PhotoSession)
                 rememberLast(session.versions.getOrNull(state.target))?.let { VersionPages(kind, it, session, state, toVersions) }
             SheetKind.NEW_PRESET -> NewPresetPage(session, state, close)
             SheetKind.PASTE -> PartsPage(
                 R.string.preset_paste_title, R.string.preset_paste, R.string.preset_paste_parts,
-                R.string.preset_paste_note, session.tools.copied ?: Edits(), close,
+                R.string.preset_paste_note, session.tools.copied?.let { if (session.isVideo) it.forVideo() else it } ?: Edits(), close,
             ) { parts ->
                 session.tools.copied?.let { session.take(it, parts) }
                 close()
@@ -83,6 +85,7 @@ internal fun EditorSheets(session: EditorSession, state: EditorState) {
                 }
             }
             SheetKind.DELETE_FILE -> DeleteFilePage(session, close)
+            SheetKind.LENSES -> if (session is PhotoSession) LensesPage(session, close)
             SheetKind.PEOPLE -> PeoplePage(session, state, close)
             SheetKind.LANDSCAPE -> LandscapePage(session, state, close)
             SheetKind.MASK -> MaskPage(session, state, close)
@@ -94,7 +97,7 @@ internal fun EditorSheets(session: EditorSession, state: EditorState) {
 }
 
 @Composable
-private fun VersionPages(kind: SheetKind, version: Version, session: EditorSession, state: EditorState, onClose: () -> Unit) =
+private fun VersionPages(kind: SheetKind, version: Version, session: PhotoSession, state: EditorState, onClose: () -> Unit) =
     when (kind) {
         SheetKind.NAME_VERSION -> NamePage(version.name, version.name, onClose) { name ->
             if (name.isNotEmpty()) session.rename(version, name)
@@ -137,7 +140,7 @@ private fun NewPresetPage(session: EditorSession, state: EditorState, onClose: (
     val store = session.tools.presets
     val place = store.presets.collectAsStateWithLifecycle().value?.all?.size ?: 0
     val name = rememberTextFieldState()
-    val edits = session.history.settled
+    val edits = session.settled
     PartsPage(
         R.string.preset_new, R.string.edit_save, R.string.preset_parts, R.string.preset_parts_note, edits, onClose,
         name, stringResource(R.string.preset_numbered, place + 1),
@@ -153,7 +156,7 @@ private fun ReplacePage(preset: Preset, session: EditorSession, state: EditorSta
     stringResource(R.string.preset_replace_ask, preset.shownName(state.target)),
     stringResource(R.string.preset_replace_note), stringResource(R.string.preset_replace),
     {
-        val edits = session.history.settled
+        val edits = session.settled
         // The frame is taken along only where it was before.
         val parts = edits.changedParts.let { all -> if (Part.FRAME in preset.parts) all else all - Part.FRAME }
         if (parts.isNotEmpty()) {
@@ -275,7 +278,7 @@ internal fun CheckMark(on: Boolean) {
 }
 
 @Composable
-private fun HistoryPage(kind: SheetKind, session: EditorSession, state: EditorState, onClose: () -> Unit) = SheetPage(
+private fun HistoryPage(kind: SheetKind, session: PhotoSession, state: EditorState, onClose: () -> Unit) = SheetPage(
     stringResource(R.string.edit_history),
     bar = { title ->
         SheetBar(title, end = { TextKey(stringResource(R.string.edit_done), onClose) }) {
@@ -288,7 +291,7 @@ private fun HistoryPage(kind: SheetKind, session: EditorSession, state: EditorSt
 ) { if (kind == SheetKind.HISTORY) Steps(session) else Versions(session, state) }
 
 @Composable
-private fun Steps(session: EditorSession) {
+private fun Steps(session: PhotoSession) {
     val colors = LocalColors.current
     val history = session.history
     val steps = history.steps
@@ -319,7 +322,7 @@ private fun Steps(session: EditorSession) {
 }
 
 @Composable
-private fun Versions(session: EditorSession, state: EditorState) {
+private fun Versions(session: PhotoSession, state: EditorState) {
     val versions = session.versions
     val name = stringResource(R.string.version_numbered, freeNumber(versions))
     Group(Modifier.padding(top = 4.dp)) {

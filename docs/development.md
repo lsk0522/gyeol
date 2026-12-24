@@ -44,6 +44,27 @@ JDK 17 이상과 Android SDK가 필요하다.
 
 AI 모델 두 개는 `app/src/main/assets/scene`에 들어 있고 LiteRT로 폰 안에서만 돌린다. 장면 여덟 가지를 가르는 `subjects.bin`은 `tools/scene-head`로 다시 만든다.
 
+## RAW, AI 복원, 합치기
+
+- RAW는 `app/src/main/cpp`의 네이티브 코드가 현상한다. LibRaw가 센서 값을 읽고, 갤럭시가 쓰는 JPEG XL 압축 DNG는 `dng_unpack.cpp`가 libjxl로 푼다. 결과는 16비트 선형 값(`FinePixels`)이고, 셰이더가 노출과 밝은 영역 복원을 이 값에서 계산한다. 소스는 `CMakeLists.txt`가 빌드할 때 내려받고 해시를 확인한다. `try_raw.cpp`와 `try_merge.cpp`는 PC에서 시험하는 프로그램이다.
+- 저장은 `PhotoSaver`가 한다. TIFF와 DNG는 `core`의 `TiffWriter`가 직접 쓴다. HDR은 안드로이드 14부터 게인 맵으로 저장한다.
+- AI 노이즈 제거와 선명화는 `Restorer`가 가장 센 값으로 한 번만 계산하고, 슬라이더는 원본과 섞는 양이다. 2배 확대는 저장할 때만 한다.
+- 렌즈 정보 `assets/lenses.txt`는 `tools/lenses/make.py`가 Lensfun 자료에서 만든다.
+- HDR과 파노라마 합치기는 `merge.cpp`가 하고, 결과는 DNG로 저장해 다시 연다.
+- 여백 채우기와 감은 눈은 보정값으로 남길 수 없어서 `PhotoRemaker`가 새 파일로 만든다. 계산은 `core/edit`의 `Margins`, `EyeSwap`에 있다.
+
+## 영상 보정
+
+- 계산은 `core/video`에 있습니다. `VideoEdits`가 영상 한 편의 모든 편집을 담습니다: 원본 파일(`Source`), 조각(`Clip`), 조각마다 사진과 같은 `Edits`, 키프레임, 속도, 소리. 앱은 이 값을 바꾸기만 하고 원본 파일은 읽기만 합니다.
+- 화면과 저장은 같은 길을 지납니다. `FrameDrawer`가 프레임 하나를 받아 사진과 같은 `PhotoRenderer`로 그립니다. 재생할 때는 `VideoPreview`가, 저장할 때는 `FrameEffect`가 이것을 부릅니다. 소리도 재생과 저장이 같은 `SoundShaper`를 씁니다.
+- 재생, 디코딩, 인코딩, 파일 쓰기는 Media3(ExoPlayer와 Transformer)가 합니다. Media3가 넣는 네트워크 권한은 매니페스트에서 뺍니다.
+- 깜빡임을 막는 방법: 장면 안에서는 값이 하나이거나 천천히만 바뀝니다. 안개 색처럼 프레임마다 재는 값은 앞 프레임과 섞고, 그레인은 시간에서 계산해 두 번 저장해도 같습니다.
+- 자동 보정: `SceneFinder`가 장면이 바뀌는 곳을 찾고, 장면마다 가운데 프레임을 사진처럼 읽습니다. 밝기가 많이 달라지는 장면에는 키프레임을 넣습니다.
+- 저장은 `VideoSaver`와 포그라운드 서비스 `VideoSavingService`가 하며, 앱을 떠나도 계속됩니다.
+- 기기 테스트는 영상을 직접 만들어 씁니다(`TestVideo`). 번쩍임과 삐 소리가 같은 때에 나는 영상으로 소리 밀림을, 멈춘 장면으로 깜빡임을 잽니다. 안드로이드의 기본 AAC 인코더는 소리를 1600샘플(안드로이드 9까지는 2048샘플) 늦게 내보내는데 그 말을 해 주지 않아서, `EncoderFactory`가 그만큼 당깁니다.
+- 드라이버 문제: 에뮬레이터의 안드로이드 7에서는 여러 단계로 만든 `glTexStorage2D` 텍스처에 그릴 수 없습니다. `glTexImage2D`로 만들고 `glGenerateMipmap`을 부릅니다. 디코더의 텍스처는 첫 번째 칸(`GL_TEXTURE0`)에서만 그려지고, 그린 뒤에는 보통 텍스처를 쓰는 프로그램을 한 번 골라야 다음 텍스처가 바르게 묶입니다.
+- 안드로이드 7의 `MediaMetadataRetriever`는 정확한 때를 달라고 해도 키프레임만 돌려줍니다. 그래서 안드로이드 8.1까지는 `FrameDecoder`가 직접 디코딩합니다.
+
 ## 화면 검사
 
 `Screenshots.shoot()`은 화면을 그림으로 남기면서 누를 수 있는 것마다 읽어 줄 이름이 있는지, 손가락으로 누를 만큼 큰지, 글자가 잘리지 않는지도 본다(`Audit.kt`). 새 화면을 만들면 `shoot()`을 한 번 부르면 된다.
@@ -70,6 +91,7 @@ AI 모델 두 개는 `app/src/main/assets/scene`에 들어 있고 LiteRT로 폰 
 
 `core/edit/Wish.kt`에 사람들이 쓰는 말과 그 말에 맞는 값이 있습니다. 언어 모델이 아니라 정해 둔 말만 알아듣습니다.
 패널을 찾는 말은 `ui/FinderScreen.kt`의 `Panel.words`에 있습니다. 새 패널을 만들면 여기에도 말을 더합니다.
+메뉴 탭에 나오는 도구는 `ui/MenuTools.kt`의 `PhotoMenu`와 `VideoMenu`에 있습니다. 새 패널을 만들면 여기에 넣고 `Panel.icon`에 그림도 정합니다. 빠뜨리면 `MenuToolsTest`가 실패합니다.
 새 보정값을 만들면 `ui/Help.kt`에 설명을 하나 붙입니다. 빠뜨리면 `HelpTest`가 실패합니다. 설명 아래 세 그림은 사용자의 사진에 `core/edit/Examples.kt`의 값을 넣은 것이고, 눈에 띄게 달라지지 않으면 나오지 않습니다. 다른 값이 있어야 움직이는 값은 그 표에 함께 적습니다.
 
 ## 새로 찍은 사진과 공유

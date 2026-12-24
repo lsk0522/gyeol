@@ -15,6 +15,20 @@ class PresetsTest {
         .withProfile(LookChoice("lut-abc", 70)).withFilter(LookChoice("warm"))
 
     @Test
+    fun aVideoTakesOnlyWhatWorksOnVideos() {
+        val both = Edits().with(Adjustment.EXPOSURE to 40, Adjustment.WARP_VERTICAL to 12).withFilter(LookChoice("film"))
+        val photo = both
+            .with(
+                Adjustment.EXPOSURE to 40, Adjustment.LENS_BLUR to 60, Adjustment.AI_NOISE to 50, Adjustment.HDR to 1,
+                Adjustment.LENS_PROFILE to 1, Adjustment.DUST to 30,
+            )
+            .withMasks(listOf(Mask(Shape.Found(Thing.SKY))))
+            .withRepairs(listOf(Repair.RedEye(Point(1000, 2000), 55)))
+        assertEquals(both, photo.forVideo())
+        assertEquals(both, both.forVideo())
+    }
+
+    @Test
     fun everyValueBelongsToAPart() {
         assertEquals(Part.entries.toSet() - Part.DETAIL - Part.PLACES, rich.changedParts)
         assertEquals(2, rich.countIn(Part.FRAME))

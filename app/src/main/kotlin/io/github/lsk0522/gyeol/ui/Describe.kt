@@ -65,7 +65,10 @@ internal fun Preset.shownName(place: Int): String = name.ifEmpty { stringResourc
 
 /** Measured on the way, or said by the strength that goes with it. */
 private val Quiet: Set<Adjustment> =
-    setOf(Adjustment.ABERRATION_RED, Adjustment.ABERRATION_BLUE) + GradedZone.entries.map { it.hue }
+    setOf(
+        Adjustment.ABERRATION_RED, Adjustment.ABERRATION_BLUE,
+        Adjustment.LENS, Adjustment.LENS_BEND, Adjustment.LENS_SHADE, Adjustment.LENS_SHADE_FAR,
+    ) + GradedZone.entries.map { it.hue }
 
 /** What is worth telling about the way from these edits to [next]. */
 private fun Edits.worthTelling(next: Edits): List<Change> {

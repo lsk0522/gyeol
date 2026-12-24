@@ -10,9 +10,11 @@ import androidx.core.graphics.scale
 import io.github.lsk0522.gyeol.ai.Filler
 import io.github.lsk0522.gyeol.ai.Finder
 import io.github.lsk0522.gyeol.ai.Findings
+import io.github.lsk0522.gyeol.ai.Restorer
 import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.BodyPart
 import io.github.lsk0522.gyeol.core.edit.Cover
+import io.github.lsk0522.gyeol.core.edit.DUST_EDGE
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Hole
 import io.github.lsk0522.gyeol.core.edit.LensBlur
@@ -30,6 +32,7 @@ import io.github.lsk0522.gyeol.core.edit.around
 import io.github.lsk0522.gyeol.core.edit.blemishes
 import io.github.lsk0522.gyeol.core.edit.blursLens
 import io.github.lsk0522.gyeol.core.edit.calmRedEye
+import io.github.lsk0522.gyeol.core.edit.dust
 import io.github.lsk0522.gyeol.core.edit.edgeLines
 import io.github.lsk0522.gyeol.core.edit.even
 import io.github.lsk0522.gyeol.core.edit.fill
@@ -41,6 +44,7 @@ import io.github.lsk0522.gyeol.core.edit.redEyeAt
 import io.github.lsk0522.gyeol.core.edit.redEyes
 import io.github.lsk0522.gyeol.core.edit.repairWork
 import io.github.lsk0522.gyeol.core.edit.repairsPhoto
+import io.github.lsk0522.gyeol.core.edit.repairsPlaces
 import io.github.lsk0522.gyeol.core.edit.skinEvening
 import io.github.lsk0522.gyeol.core.edit.strangeIn
 import io.github.lsk0522.gyeol.library.EditablePhoto
@@ -58,7 +62,7 @@ import kotlinx.coroutines.withContext
  *
  * The screen and saved files both use it, so they match.
  */
-class Preparer(private val finder: Finder?, private val filler: Filler?) {
+class Preparer(private val finder: Finder?, private val filler: Filler?, val restorer: Restorer? = null) {
     /** What was found in each photo, for as long as the photo is used. */
     private val found = WeakHashMap<EditablePhoto, Findings>()
 
@@ -86,9 +90,21 @@ class Preparer(private val finder: Finder?, private val filler: Filler?) {
      * [photo] with its repairs, or itself when there are none.
      *
      * @param mayChange whether the pixels of [photo] itself may be painted over, which saves the memory for a second one
+     * @param onProgress gets the finished part of what takes long, from 0 to 1
      */
-    suspend fun repaired(photo: EditablePhoto, edits: Edits, mayChange: Boolean = false): EditablePhoto {
+    suspend fun repaired(
+        photo: EditablePhoto, edits: Edits, mayChange: Boolean = false, onProgress: (Float) -> Unit = {},
+    ): EditablePhoto {
         if (!edits.repairsPhoto) return photo
+        val restored = restorer?.restored(photo, edits, keeps = !mayChange, onProgress) ?: photo
+        return if (edits.repairsPlaces) painted(restored, edits, mayChange) else restored
+    }
+
+    /** Twice as large if [edits] want that, and the phone can do it. */
+    suspend fun enlarged(photo: EditablePhoto, edits: Edits, onProgress: (Float) -> Unit = {}): EditablePhoto =
+        if (edits[Adjustment.ENLARGE] == 0) photo else restorer?.enlarged(photo, onProgress) ?: photo
+
+    private suspend fun painted(photo: EditablePhoto, edits: Edits, mayChange: Boolean): EditablePhoto {
         if (mayChange) return repair(photo, edits, isCopy = false)
         val work = edits.repairWork
         return copying.withLock {
@@ -116,11 +132,15 @@ class Preparer(private val finder: Finder?, private val filler: Filler?) {
                     }
                 }
             }
+            for (stroke in dustIn(pixels, edits)) {
+                val way = photo.picture.placeToCover(stroke)
+                pixels.patch(Repair.Patch(stroke, way.first, way.second))
+            }
             repairSkin(pixels, findings, edits, photo)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 bitmap.gainmap = original.gainmap?.let { if (holes.isEmpty()) it else it.without(holes, bitmap.width, bitmap.height) }
             }
-            EditablePhoto(bitmap, photo.width, photo.height)
+            EditablePhoto(bitmap, photo.width, photo.height, photo.fine?.with(bitmap, isCopy), photo.source ?: photo)
         }
 
     private suspend fun filling(
@@ -128,7 +148,7 @@ class Preparer(private val finder: Finder?, private val filler: Filler?) {
     ): Filling? {
         val kept = synchronized(fillings) { fillings.getOrPut(photo) { Fillings() } }
         kept[soFar]?.let { return it }
-        val hole = pixels.hole(erase, erase.touched?.let { findings.find(it) }) ?: return null
+        val hole = pixels.hole(erase, erase.found?.let { findings.find(it) }) ?: return null
         return Filling(hole, fill(pixels.around(hole), hole.isGone)).also { if (isKept) kept.put(soFar, it) }
     }
 
@@ -169,6 +189,19 @@ class Preparer(private val finder: Finder?, private val filler: Filler?) {
         val skin = findings.find(Shape.Person(Shape.Person.EVERYONE, setOf(BodyPart.FACE)))
         return findings.faces().flatMap { pixels.blemishes(it, skin, strength / 100f) }
     }
+
+    private fun dustIn(pixels: BitmapPixels, edits: Edits): List<Stroke> {
+        if (edits[Adjustment.DUST] == 0) return emptyList()
+        val shrink = minOf(1f, DUST_EDGE / maxOf(pixels.width, pixels.height).toFloat())
+        val small = pixels.smallCopy(
+            (pixels.width * shrink).roundToInt().coerceAtLeast(1), (pixels.height * shrink).roundToInt().coerceAtLeast(1),
+        )
+        return small.dust(edits.amount(Adjustment.DUST))
+    }
+
+    /** How many spots of dust are painted over. */
+    suspend fun countDust(photo: EditablePhoto, edits: Edits): Int =
+        withContext(Dispatchers.Default) { dustIn(BitmapPixels(photo.bitmap), edits).size }
 
     /** How many faces there are, and how many spots on them are painted over. */
     suspend fun countSpots(photo: EditablePhoto, edits: Edits): Pair<Int, Int> = withContext(Dispatchers.Default) {

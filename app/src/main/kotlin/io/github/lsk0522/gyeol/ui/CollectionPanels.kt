@@ -30,6 +30,7 @@ import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.edit.Filter
 import io.github.lsk0522.gyeol.core.edit.LookChoice
 import io.github.lsk0522.gyeol.core.edit.Preset
+import io.github.lsk0522.gyeol.core.edit.OnlyForPhotos
 import io.github.lsk0522.gyeol.core.edit.Presets
 import io.github.lsk0522.gyeol.core.edit.ToolList
 import io.github.lsk0522.gyeol.edit.EditorSession
@@ -70,7 +71,7 @@ internal fun FilterPanel(session: EditorSession) {
             }
         }
     }
-    val plain = session.history.settled.withFilter(null)
+    val plain = session.settled.withFilter(null)
     LookStrip(list) {
         itemsIndexed(Filter.entries, key = { _, filter -> filter.id }) { _, filter ->
             val on = chosen?.id == filter.id
@@ -102,7 +103,7 @@ internal fun PresetPanel(session: EditorSession, state: EditorState) {
     val hasChanges = !edits.isUnchanged
     LookStrip {
         itemsIndexed(presets.all) { index, preset ->
-            Look(session, preset.shownName(index), preset.applyTo(session.history.settled), index == state.preset) {
+            Look(session, preset.shownName(index), preset.applyTo(session.settled), index == state.preset) {
                 state.preset = index
                 session.take(preset.edits, preset.parts)
             }
@@ -166,8 +167,9 @@ private fun ChosenPreset(preset: Preset, state: EditorState, canReplace: Boolean
 /** The sliders that the user has gathered. */
 @Composable
 internal fun MyToolsPanel(session: EditorSession, tools: ToolList) {
-    if (tools.all.isEmpty()) return PanelNote(stringResource(R.string.tools_none))
-    Padded { tools.all.forEach { EditSlider(session, it, it.fullName()) } }
+    val usable = if (session.isVideo) tools.all - OnlyForPhotos else tools.all
+    if (usable.isEmpty()) return PanelNote(stringResource(R.string.tools_none))
+    Padded { usable.forEach { EditSlider(session, it, it.fullName()) } }
 }
 
 /** Short words side by side that can be scrolled, one of them chosen. */

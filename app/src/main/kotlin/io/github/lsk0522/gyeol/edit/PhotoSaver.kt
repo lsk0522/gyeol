@@ -20,11 +20,16 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
+import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.SaveFormat
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
 import io.github.lsk0522.gyeol.core.edit.repairsPhoto
+import io.github.lsk0522.gyeol.core.file.FileTooLargeException
+import io.github.lsk0522.gyeol.core.file.PhotoFacts
+import io.github.lsk0522.gyeol.library.EditablePhoto
 import io.github.lsk0522.gyeol.library.openToEdit
+import io.github.lsk0522.gyeol.library.sizeToEdit
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -50,6 +55,14 @@ enum class SaveProblem {
     NOT_WRITTEN,
 }
 
+/**
+ * Something that is done to the finished pixels, for what cannot be kept as edits.
+ *
+ * @property kind goes into the name of the file
+ * @property make may paint over the bitmap it gets, or hand back another one
+ */
+class LastChange(val kind: String, val make: suspend (Bitmap, onProgress: (Float) -> Unit) -> Bitmap)
+
 class SaveException(val problem: SaveProblem, cause: Throwable? = null) : Exception(problem.name, cause)
 
 /**
@@ -70,13 +83,15 @@ class PhotoSaver(
      *
      * @throws SaveException when it did not work
      */
-    suspend fun save(uri: Uri, edits: Edits, options: SaveOptions, onProgress: (Float) -> Unit = {}): Uri {
+    suspend fun save(
+        uri: Uri, edits: Edits, options: SaveOptions, last: LastChange? = null, onProgress: (Float) -> Unit = {},
+    ): Uri {
         // A folder of its own, because the name belongs to the photo and several may be saved in a row.
         val directory = File(context.cacheDir, "saving/${System.nanoTime()}")
         return try {
-            val file = write(uri, edits, options, directory, onProgress)
+            val file = write(uri, edits, options, directory, last, onProgress)
             withContext(Dispatchers.IO) {
-                val name = "${file.nameWithoutExtension}_Gyeol"
+                val name = "${file.nameWithoutExtension}_${last?.kind ?: "Gyeol"}"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) insert(file, name, options.format)
                 else insertLegacy(file, name)
             }
@@ -86,6 +101,31 @@ class PhotoSaver(
             directory.deleteRecursively()
         }
     }
+
+    /**
+     * Saves a photo that was made out of others, with what the [first] of them says about when it was taken.
+     *
+     * @param kind goes into the name
+     */
+    suspend fun saveMerged(first: Uri, kind: String, directory: File, write: (File, PhotoFacts) -> Unit): Uri = withContext(Dispatchers.IO) {
+        directory.mkdirs()
+        val name = nameFor(first)
+        val file = File(directory, "$name.${SaveFormat.DNG.extension}")
+        try {
+            write(file, factsFrom(detailsOf(first, withLocation = true), withLocation = true))
+            currentCoroutineContext().ensureActive()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) insert(file, "${name}_$kind", SaveFormat.DNG)
+            else insertLegacy(file, "${name}_$kind")
+        } catch (e: IOException) {
+            throw SaveException(SaveProblem.NOT_WRITTEN, e)
+        } catch (e: FileTooLargeException) {
+            throw SaveException(SaveProblem.TOO_LARGE, e)
+        }
+    }
+
+    /** What the photo is called, as far as that can be a name for another file. */
+    private fun nameFor(uri: Uri) =
+        resolver.nameOf(uri)?.substringBeforeLast('.')?.replace(Regex("[^\\w가-힣 .()-]"), "_").orEmpty().ifBlank { "photo" }
 
     /** Takes a copy that [save] made out of the gallery again. False when that is no longer possible. */
     suspend fun delete(copy: Uri): Boolean = withContext(Dispatchers.IO) {
@@ -103,44 +143,34 @@ class PhotoSaver(
         val directory = File(context.cacheDir, "shared")
         // Whatever an earlier share left behind has been read by now.
         withContext(Dispatchers.IO) { directory.deleteRecursively() }
-        val file = write(uri, edits, options.copy(keepLocation = false), directory, onProgress)
+        val file = write(uri, edits, options.copy(keepLocation = false), directory, null, onProgress)
         return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
     }
 
     private suspend fun write(
-        uri: Uri, edits: Edits, options: SaveOptions, directory: File, onProgress: (Float) -> Unit,
+        uri: Uri, edits: Edits, options: SaveOptions, directory: File, last: LastChange?, onProgress: (Float) -> Unit,
     ): File = oneAtATime.withLock {
         withContext(Dispatchers.IO) {
             try {
-                writeNow(uri, edits, options, directory, onProgress)
+                writeNow(uri, edits, options, directory, last, onProgress)
             } catch (e: SaveException) {
                 if (e.problem != SaveProblem.TOO_LARGE) throw e
                 Log.w("Gyeol", "Making room for $uri", e)
                 makeRoom()
-                writeNow(uri, edits, options, directory, onProgress)
+                writeNow(uri, edits, options, directory, last, onProgress)
             }
         }
     }
 
     private suspend fun writeNow(
-        uri: Uri, edits: Edits, options: SaveOptions, directory: File, onProgress: (Float) -> Unit,
+        uri: Uri, edits: Edits, options: SaveOptions, directory: File, last: LastChange?, onProgress: (Float) -> Unit,
     ): File {
         directory.mkdirs()
-        val name = resolver.nameOf(uri)?.substringBeforeLast('.')?.replace(Regex("[^\\w가-힣 .()-]"), "_")
-        val file = File(directory, "${name.orEmpty().ifBlank { "photo" }}.${options.format.extension}")
+        val file = File(directory, "${nameFor(uri)}.${options.format.extension}")
         var finished = false
         try {
-            val result = develop(uri, edits, options) { onProgress(it * DEVELOPED) }
-            currentCoroutineContext().ensureActive()
-            val written = file.outputStream().use {
-                when (options.format) {
-                    SaveFormat.JPG -> result.compress(Bitmap.CompressFormat.JPEG, options.quality.percent, it)
-                    SaveFormat.PNG -> result.compress(Bitmap.CompressFormat.PNG, 100, it)
-                }
-            }
-            result.recycle()
-            if (!written) throw IOException("The encoder refused")
-            copyDetails(uri, file, options.keepLocation)
+            if (options.format.isFine) writeFine(uri, edits, options, file, onProgress)
+            else writeUsual(uri, edits, options, file, last, onProgress)
             currentCoroutineContext().ensureActive()
             onProgress(1f)
             finished = true
@@ -154,32 +184,76 @@ class PhotoSaver(
         }
     }
 
-    private suspend fun develop(uri: Uri, edits: Edits, options: SaveOptions, onProgress: (Float) -> Unit): Bitmap {
-        // Opening it no larger than needed saves most of the memory and time for smaller sizes.
-        val full = resolver.openToEdit(uri, maxEdge = 64) ?: throw SaveException(SaveProblem.UNREADABLE)
-        val (width, height) = edits.crop.resultSize(full.width, full.height)
-        val scale = options.scale(width, height)
-        val edge = ceil(maxOf(full.width, full.height) * scale).toInt()
-        val photo = resolver.openToEdit(uri, edge, canChange = edits.repairsPhoto) ?: throw SaveException(SaveProblem.UNREADABLE)
-        onProgress(OPENED)
-        try {
-            return engine.render(photo, edits, scale, mayChange = true) { onProgress(OPENED + (1 - OPENED) * it) }
-        } finally {
-            photo.bitmap.recycle()
+    private suspend fun writeUsual(
+        uri: Uri, edits: Edits, options: SaveOptions, file: File, last: LastChange?, onProgress: (Float) -> Unit,
+    ) {
+        val developed = if (last == null) DEVELOPED else DEVELOPED / 2
+        val drawn = develop(uri, edits, options) { photo, scale ->
+            engine.render(photo, edits, scale, mayChange = true) { onProgress((OPENED + (1 - OPENED) * it) * developed) }
+        }
+        val result = last?.make?.invoke(drawn) { onProgress(developed + (DEVELOPED - developed) * it) } ?: drawn
+        if (result !== drawn) drawn.recycle()
+        currentCoroutineContext().ensureActive()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !options.keepsHdr) result.gainmap = null
+        options.watermark.drawOn(result, context)
+        val written = file.outputStream().use {
+            if (options.format == SaveFormat.PNG) result.compress(Bitmap.CompressFormat.PNG, 100, it)
+            else result.compress(Bitmap.CompressFormat.JPEG, options.quality.percent, it)
+        }
+        result.recycle()
+        if (!written) throw IOException("The encoder refused")
+        copyDetails(uri, file, options)
+    }
+
+    /** TIFF and DNG, which Android itself does not write. */
+    private suspend fun writeFine(uri: Uri, edits: Edits, options: SaveOptions, file: File, onProgress: (Float) -> Unit) {
+        val facts = factsFrom(if (options.keepsDetails) detailsOf(uri, options.keepLocation) else null, options.keepLocation)
+        develop(uri, edits, options) { photo, scale ->
+            engine.renderDeep(photo, edits, scale, mayChange = true) { onProgress((OPENED + (1 - OPENED) * it) * DEVELOPED) }
+        }.use { result ->
+            currentCoroutineContext().ensureActive()
+            options.watermark.stamp(context, result.width, result.height)?.let { result.draw(it.picture, it.left, it.top) }
+            fun tell(part: Float) = onProgress(DEVELOPED + (1 - DEVELOPED) * part)
+            try {
+                if (options.format == SaveFormat.DNG) result.writeDng(file, facts, ::tell) else result.writeTiff(file, facts, ::tell)
+            } catch (e: FileTooLargeException) {
+                throw SaveException(SaveProblem.TOO_LARGE, e)
+            }
         }
     }
 
+    private suspend fun <T> develop(
+        uri: Uri, edits: Edits, options: SaveOptions, render: suspend (EditablePhoto, scale: Float) -> T,
+    ): T {
+        // Opening it no larger than needed saves most of the memory and time for smaller sizes.
+        val full = resolver.sizeToEdit(uri) ?: throw SaveException(SaveProblem.UNREADABLE)
+        val (width, height) = edits.crop.resultSize(full.width, full.height)
+        val scale = options.scale(width, height, edits[Adjustment.ENLARGE] == 1)
+        val edge = ceil(maxOf(full.width, full.height) * minOf(scale, 1f)).toInt()
+        val photo = resolver.openToEdit(uri, edge, canChange = edits.repairsPhoto) ?: throw SaveException(SaveProblem.UNREADABLE)
+        try {
+            return render(photo, scale)
+        } finally {
+            photo.bitmap.recycle()
+            photo.fine?.close()
+        }
+    }
+
+    private fun detailsOf(uri: Uri, withLocation: Boolean): ExifInterface? = try {
+        (if (withLocation) openWithLocation(uri) else resolver.openInputStream(uri))?.use(::ExifInterface)
+    } catch (e: IOException) {
+        Log.w("Gyeol", "No details to copy from $uri", e)
+        null
+    }
+
     /** Copies when, where and how the photo was taken. */
-    private fun copyDetails(from: Uri, to: File, withLocation: Boolean) {
-        val original = try {
-            (if (withLocation) openWithLocation(from) else resolver.openInputStream(from))?.use(::ExifInterface)
-        } catch (e: IOException) {
-            Log.w("Gyeol", "No details to copy from $from", e)
-            null
-        } ?: return
+    private fun copyDetails(from: Uri, to: File, options: SaveOptions) {
         val copy = ExifInterface(to)
-        (Details + if (withLocation) Location else emptyList()).forEach { tag ->
-            original.getAttribute(tag)?.let { copy.setAttribute(tag, it) }
+        if (options.keepsDetails) {
+            val original = detailsOf(from, options.keepLocation) ?: return
+            (Details + if (options.keepLocation) Location else emptyList()).forEach { tag ->
+                original.getAttribute(tag)?.let { copy.setAttribute(tag, it) }
+            }
         }
         copy.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
         copy.setAttribute(ExifInterface.TAG_SOFTWARE, "Gyeol")
@@ -217,16 +291,21 @@ class PhotoSaver(
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private suspend fun insert(file: File, name: String, format: SaveFormat): Uri {
+    private suspend fun insert(file: File, name: String, format: SaveFormat): Uri =
+        insert(file, "$name.${format.extension}", format.mimeType, isVideo = false)
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private suspend fun insert(file: File, fullName: String, mimeType: String, isVideo: Boolean): Uri {
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "$name.${format.extension}")
-            put(MediaStore.MediaColumns.MIME_TYPE, format.mimeType)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$ALBUM")
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fullName)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES}/$ALBUM")
             // Hidden from other apps until it is complete.
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: throw IOException("The gallery refused a new photo")
+        val gallery = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val uri = resolver.insert(gallery, values)
+            ?: throw IOException("The gallery refused a new file")
         var finished = false
         try {
             resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
@@ -241,8 +320,8 @@ class PhotoSaver(
     }
 
     @Suppress("DEPRECATION") // The only way before Android 10.
-    private suspend fun insertLegacy(file: File, name: String): Uri {
-        val album = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), ALBUM)
+    private suspend fun insertLegacy(file: File, name: String, folder: String = Environment.DIRECTORY_PICTURES): Uri {
+        val album = File(Environment.getExternalStoragePublicDirectory(folder), ALBUM)
         if (!album.isDirectory && !album.mkdirs()) throw IOException("Could not make $album")
         val target = generateSequence(0) { it + 1 }
             .map { File(album, if (it == 0) "$name.${file.extension}" else "$name ($it).${file.extension}") }
@@ -292,7 +371,7 @@ class PhotoSaver(
     }
 }
 
-private fun Context.isAllowed(permission: String) =
+internal fun Context.isAllowed(permission: String) =
     ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
 /** The file name of a photo or video, or null when it cannot be read any more. */

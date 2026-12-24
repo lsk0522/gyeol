@@ -67,6 +67,9 @@ internal class PlacesState {
     /** The chosen one of the places that were repaired. */
     var repair by mutableStateOf<Repair?>(null)
 
+    /** Whether faint spots are made plain to see. */
+    var showsDust by mutableStateOf(false)
+
     /** Whether the last search for red eyes found none. */
     var foundNoEyes by mutableStateOf(false)
 
@@ -81,6 +84,7 @@ internal class PlacesState {
             next = null
         }
         if (panel != Panel.BLUR) showsDepth = false
+        showsDust = false
     }
 
     fun isChoosing(edits: Edits): Boolean = draft == null && (next != null || edits.masks.isEmpty())

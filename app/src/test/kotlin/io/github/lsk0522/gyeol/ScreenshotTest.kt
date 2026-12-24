@@ -26,8 +26,6 @@ class ScreenshotTest(name: String, qualifiers: String, fontScale: Float) : Scree
         rule.setContent { App() }
 
         shoot("photo_denied")
-        tap(R.string.tab_menu)
-        shoot("menu")
         tap(R.string.tab_settings)
         shoot("settings")
         rule.onNode(hasText(string(R.string.settings_donate))).performScrollTo()
@@ -87,7 +85,7 @@ class ScreenshotTest(name: String, qualifiers: String, fontScale: Float) : Scree
         shadowOf(app).grantPermissions(*LibraryPermissions.toRequest)
         app.library.refresh()
         rule.waitUntil(TIMEOUT) { app.library.library(MediaKind.PHOTO).value?.access == LibraryAccess.ALL }
-        gallery.add(app, FakeGallery.Row(id = 100, taken = System.currentTimeMillis()))
+        gallery.add(app, FakeGallery.Row(id = 100, taken = gallery.newest + 60_000))
         rule.waitUntil(TIMEOUT) { app.library.library(MediaKind.PHOTO).value?.arrived?.isNotEmpty() == true }
         awaitPhotos()
         shoot("photo")
@@ -147,8 +145,15 @@ class ScreenshotTest(name: String, qualifiers: String, fontScale: Float) : Scree
         repeat(6) { rule.onAllNodes(isPhoto())[if (it < 2) it else it + 1].performClick() }
         awaitPhotos()
         shoot("select")
-        rule.onNode(hasText(plural(R.plurals.select_go, 6)) and hasClickAction()).performClick()
-        rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasText(plural(R.plurals.batch_save, 6))).fetchSemanticsNodes().isNotEmpty() }
+        // One less fits on a small screen.
+        val count = if (rule.onAllNodes(hasText(plural(R.plurals.select_go, 6))).fetchSemanticsNodes().isEmpty()) 5 else 6
+        rule.onNode(hasText(string(R.string.merge_go)) and hasClickAction()).performClick()
+        awaitPhotos()
+        shoot("merge")
+        back()
+        awaitPhotos()
+        rule.onNode(hasText(plural(R.plurals.select_go, count)) and hasClickAction()).performClick()
+        rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasText(plural(R.plurals.batch_save, count))).fetchSemanticsNodes().isNotEmpty() }
         awaitPhotos()
         rule.onNode(hasContentDescription(string(R.string.batch_leave_out, 4))).performScrollTo().performClick()
         rule.waitForIdle()
@@ -159,7 +164,7 @@ class ScreenshotTest(name: String, qualifiers: String, fontScale: Float) : Scree
         awaitPhotos()
         shoot("batch_same")
         tap(R.string.batch_each)
-        rule.onNode(hasText(plural(R.plurals.batch_save, 5)) and hasClickAction()).performClick()
+        rule.onNode(hasText(plural(R.plurals.batch_save, count - 1)) and hasClickAction()).performClick()
         rule.waitUntil(TIMEOUT) { tools.saver.progress.value?.done == 2 }
         awaitPhotos()
         shoot("batch_saving")

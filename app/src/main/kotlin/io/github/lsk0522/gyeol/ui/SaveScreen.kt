@@ -9,6 +9,7 @@ import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,11 +47,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lsk0522.gyeol.R
+import io.github.lsk0522.gyeol.core.edit.Adjustment
 import io.github.lsk0522.gyeol.core.edit.SaveFormat
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
 import io.github.lsk0522.gyeol.core.edit.SaveQuality
 import io.github.lsk0522.gyeol.core.edit.SaveSize
-import io.github.lsk0522.gyeol.edit.EditorSession
+import io.github.lsk0522.gyeol.edit.PhotoSession
 import io.github.lsk0522.gyeol.edit.PhotoSaver
 import io.github.lsk0522.gyeol.edit.SaveProblem
 import io.github.lsk0522.gyeol.edit.SaveState
@@ -67,7 +69,7 @@ private const val NARROW = 360
 /** How the edited photo is saved or handed on. */
 @Composable
 fun SaveScreen(
-    session: EditorSession,
+    session: PhotoSession,
     options: SaveOptions,
     onOptions: (SaveOptions) -> Unit,
     onFinish: () -> Unit,
@@ -111,14 +113,18 @@ fun SaveScreen(
     Screen(stringResource(R.string.edit_save), onBack, backTo = R.string.edit_short) {
         Result(session, options)
         Group { SaveChoices(options, !isWorking, ::choose) }
-        Spacer(Modifier.height(20.dp))
-        val none = hasLocation == false
+        SaveExtras(session, options, !isWorking, ::choose)
+        val none = hasLocation == false || !options.keepsDetails
         Group {
+            SwitchRow(stringResource(R.string.save_details), options.keepsDetails, enabled = !isWorking) {
+                choose(options.copy(keepsDetails = it))
+            }
+            Divider(start = RowSpace)
             SwitchRow(
                 stringResource(R.string.save_location), options.keepLocation && !none, enabled = !isWorking && !none,
             ) { choose(options.copy(keepLocation = it)) }
         }
-        GroupNote(stringResource(if (none) R.string.save_location_none else R.string.save_location_note))
+        GroupNote(stringResource(if (!options.keepsDetails) R.string.save_details_off else if (none) R.string.save_location_none else R.string.save_location_note))
 
         Column(
             Modifier.fillMaxWidth().padding(top = 26.dp),
@@ -175,7 +181,7 @@ internal fun SaveChoices(options: SaveOptions, enabled: Boolean = true, onOption
 }
 
 /** Photos from the gallery can have a place that Android only gives after asking. Picked files never do. */
-private fun EditorSession.asksForLocation(context: Context) =
+private fun PhotoSession.asksForLocation(context: Context) =
     takenAt != null && PhotoSaver.permissionForLocation(context) != null
 
 private val SaveQuality.label: Int
@@ -202,7 +208,7 @@ internal val SaveProblem?.message: Int
 
 /** What will be saved, with its size. */
 @Composable
-private fun Result(session: EditorSession, options: SaveOptions) {
+private fun Result(session: PhotoSession, options: SaveOptions) {
     val context = LocalContext.current
     val photo = session.photo
     val edits = session.edits
@@ -215,13 +221,18 @@ private fun Result(session: EditorSession, options: SaveOptions) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().height(228.dp), Alignment.Center) {
-            picture?.let { Image(it.asImageBitmap(), stringResource(R.string.edit_photo)) }
+            val shown = remember(picture, options.watermark, options.keepsHdr, options.format) {
+                picture?.let { options.shownOn(it, context) }
+            }
+            shown?.let { Image(it.asImageBitmap(), stringResource(R.string.edit_photo)) }
+            ShowsHdr(shown)
         }
         if (photo != null) {
             val (width, height) = edits.crop.resultSize(photo.width, photo.height)
-            val (savedWidth, savedHeight) = options.savedSize(width, height)
+            val enlarges = edits[Adjustment.ENLARGE] == 1
+            val (savedWidth, savedHeight) = options.savedSize(width, height, enlarges)
             val bytes = originalBytes?.let {
-                options.estimatedBytes(it, photo.width.toLong() * photo.height, width, height)
+                options.estimatedBytes(it, photo.width.toLong() * photo.height, width, height, enlarges)
             }
             Text(
                 if (bytes == null) {
@@ -237,8 +248,9 @@ private fun Result(session: EditorSession, options: SaveOptions) {
     }
 }
 
+/** One of a few words, next to what they are about or below it. */
 @Composable
-private fun <T> Choice(
+internal fun <T> Choice(
     title: Int, options: List<T>, selected: T, name: @Composable (T) -> String, enabled: Boolean, onSelect: (T) -> Unit,
 ) {
     val segments = @Composable { Segments(options, selected, name) { if (enabled && it != selected) onSelect(it) } }
@@ -266,14 +278,14 @@ internal fun Message(text: String, isGood: Boolean = false) {
 }
 
 @Composable
-internal fun Progress(part: Float) {
+internal fun Progress(part: Float, @StringRes words: Int = R.string.save_working) {
     val colors = LocalColors.current
     Column(
         Modifier.fillMaxWidth().heightIn(min = 50.dp).semantics { progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f) },
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(stringResource(R.string.save_working, (part * 100).roundToInt()), weight = FontWeight.SemiBold)
+        Text(stringResource(words, (part * 100).roundToInt()), weight = FontWeight.SemiBold)
         Spacer(
             Modifier.fillMaxWidth().height(4.dp).drawBehind {
                 val round = CornerRadius(size.height / 2)
@@ -284,7 +296,7 @@ internal fun Progress(part: Float) {
     }
 }
 
-private fun Context.share(uri: Uri, mimeType: String) {
+internal fun Context.share(uri: Uri, mimeType: String) {
     val send = Intent(Intent.ACTION_SEND)
         .setType(mimeType)
         .putExtra(Intent.EXTRA_STREAM, uri)

@@ -87,6 +87,8 @@ class Phone:
             time.sleep(0.5)
         self.shoot("missing")
         print(run("adb", "logcat", "-d", "-t", "200").stdout)
+        print("Crashes:")
+        print(run("adb", "logcat", "-d", "-b", "crash").stdout[-8000:])
         print("What the app noticed:")
         print(run("adb", "logcat", "-d", "-s", "Gyeol:W").stdout[-6000:])
         sys.exit(f"{self.name}: {pattern!r} did not appear. On screen: {[name for name, _ in seen if name]}")

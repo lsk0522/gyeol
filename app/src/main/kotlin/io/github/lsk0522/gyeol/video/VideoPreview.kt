@@ -130,7 +130,7 @@ class VideoPreview(
             val before = this.edits
             this.edits = edits
             // After a cut the same frame has another place.
-            frame = frame?.let { old ->
+            val kept = frame?.let { old ->
                 val source = before.sources[old.run.source]
                 if (edits.runs == before.runs) old.copy(moment = edits.at(old.run, old.time))
                 else edits.runs.find { edits.sources[it.source] == source && old.moment.sourceTime in it.from until it.to }
@@ -138,8 +138,10 @@ class VideoPreview(
                         val time = run.start + (old.moment.sourceTime - run.from) * 100 / run.speed
                         Frame(run, edits.at(run, time), time)
                     }
-            } ?: return@onThread
-            redraw()
+            }
+            // When its piece is gone, what is on the screen stays until the player brings the next frame.
+            frame = kept
+            if (kept != null) redraw()
         }
     }
 

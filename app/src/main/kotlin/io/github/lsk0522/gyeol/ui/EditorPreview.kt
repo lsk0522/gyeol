@@ -80,6 +80,7 @@ import io.github.lsk0522.gyeol.edit.EditorSession
 import io.github.lsk0522.gyeol.edit.Look
 import io.github.lsk0522.gyeol.edit.Loupe
 import io.github.lsk0522.gyeol.edit.Moving
+import io.github.lsk0522.gyeol.edit.PhotoSession
 import io.github.lsk0522.gyeol.edit.Preview
 import io.github.lsk0522.gyeol.edit.Region
 import io.github.lsk0522.gyeol.library.EditablePhoto
@@ -134,7 +135,8 @@ private fun QuickPhoto(session: EditorSession, surroundings: Color) {
     val resolver = LocalContext.current.contentResolver
     val photo = session.photo
     val quick by produceState(photo?.bitmap, session.uri, photo) {
-        if (value == null) value = resolver.loadPhoto(session.uri, QUICK_EDGE)
+        // A video has nothing that opens quicker than its first frame.
+        if (value == null && session is PhotoSession) value = resolver.loadPhoto(session.uri, QUICK_EDGE)
     }
     val opening = stringResource(R.string.edit_opening)
     Box(Modifier.fillMaxSize().background(surroundings).semantics { contentDescription = opening }) {

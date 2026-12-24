@@ -136,6 +136,26 @@ class VideoFlowTest {
         assertEquals(2.5, length(added.last()), 0.15)
     }
 
+    /** The frame that is seen goes with it, and so does the place where the line stood. */
+    @Test
+    fun theLastPieceCanBeRemovedAndBroughtBack() {
+        tap(R.string.viewer_manual)
+        await(R.string.video_split)
+        seek(3f)
+        tap(R.string.video_split)
+        tap(R.string.video_remove)
+        assertEquals(3.0, draft().length / SECOND.toDouble(), 0.05)
+        screen("video_cut_1_removed")
+        tap(R.string.edit_undo, byDescription = true)
+        assertEquals(4.0, draft().length / SECOND.toDouble(), 0.05)
+        tap(R.string.edit_redo, byDescription = true)
+        assertEquals(1, draft().clips.size)
+        tap(R.string.group_light)
+        slide(R.string.adjust_exposure, 150f)
+        rule.waitUntil(TIMEOUT) { draft().clips[0].edits[Adjustment.EXPOSURE] == 150 }
+        screen("video_cut_2_brighter")
+    }
+
     @Test
     fun everySceneIsCorrectedByItself() {
         tap(R.string.viewer_auto)

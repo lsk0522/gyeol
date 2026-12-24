@@ -87,7 +87,7 @@ class ScreenshotTest(name: String, qualifiers: String, fontScale: Float) : Scree
         shadowOf(app).grantPermissions(*LibraryPermissions.toRequest)
         app.library.refresh()
         rule.waitUntil(TIMEOUT) { app.library.library(MediaKind.PHOTO).value?.access == LibraryAccess.ALL }
-        gallery.add(app, FakeGallery.Row(id = 100, taken = System.currentTimeMillis()))
+        gallery.add(app, FakeGallery.Row(id = 100, taken = gallery.newest + 60_000))
         rule.waitUntil(TIMEOUT) { app.library.library(MediaKind.PHOTO).value?.arrived?.isNotEmpty() == true }
         awaitPhotos()
         shoot("photo")

@@ -205,6 +205,11 @@ class VideoExportTest {
             val seen = times.map { level(it, isExact = true) }
             val wanted = times.map { (it / 500_000 * 25 + 40).toInt() }
             assertTrue("$seen instead of $wanted", seen.zip(wanted).all { (a, b) -> abs(a - b) <= 8 })
+            // Where Android's own way gives up, this has to do as well.
+            val own = FrameDecoder(context, Uri.fromFile(file)).use { decoder ->
+                times.map { time -> decoder.frame(time, 120, 160, isExact = true)!!.run { Color.green(getPixel(width / 2, height / 2)) } }
+            }
+            assertTrue("$own instead of $wanted", own.zip(wanted).all { (a, b) -> abs(a - b) <= 8 })
             // A frame nearby is enough, but not the first one for all of them.
             val near = listOf(100_000L, 2_000_000L, 3_600_000L).map { level(it, isExact = false) }
             assertTrue("$near", near[1] > near[0] + 40 && near[2] > near[1])

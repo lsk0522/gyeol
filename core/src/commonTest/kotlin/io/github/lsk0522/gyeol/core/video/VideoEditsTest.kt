@@ -172,6 +172,10 @@ class VideoEditsTest {
         assertEquals(1280 to 720, ExportOptions(VideoSize.HD).savedSize(3840, 2160))
         assertEquals(1080 to 1920, ExportOptions(VideoSize.FULL_HD).savedSize(1215, 2160))
         assertEquals(1214 to 2160, ExportOptions().savedSize(1215, 2161))
+        // Nothing is offered that would leave the video as large as it is.
+        assertEquals(listOf(VideoSize.ORIGINAL, VideoSize.HD), VideoSize.choicesFor(1920, 1080))
+        assertEquals(listOf(VideoSize.ORIGINAL, VideoSize.FULL_HD, VideoSize.HD), VideoSize.choicesFor(2160, 3840))
+        assertEquals(listOf(VideoSize.ORIGINAL), VideoSize.choicesFor(640, 360))
         assertEquals(30f, ExportOptions(rate = VideoRate.SIXTY).savedRate(30f))
         assertEquals(24f, ExportOptions(rate = VideoRate.FILM).savedRate(60f))
         val high = ExportOptions().bitsPerSecond(3840, 2160, 30f)

@@ -2,6 +2,7 @@ package io.github.lsk0522.gyeol.video
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.ImageFormat
 import android.graphics.Matrix
 import android.media.Image
 import android.media.MediaCodec
@@ -22,6 +23,7 @@ import kotlin.math.roundToInt
  *
  * Android has a class for that, but the one of Android 7 always gives a frame that stands for itself instead of the one
  * asked for, in some videos the first for every time. Its way to read files does not always find a time either.
+ * Newer ones give up on large frames that build on many others.
  */
 @OptIn(UnstableApi::class)
 class FrameDecoder(context: Context, uri: Uri) : Closeable {
@@ -135,7 +137,9 @@ class FrameDecoder(context: Context, uri: Uri) : Closeable {
         if (turn == 0) this else Bitmap.createBitmap(this, 0, 0, width, height, Matrix().apply { setRotate(turn.toFloat()) }, false)
 
     /** Takes every second, third or later pixel where fewer are enough. */
-    private fun Image.toBitmap(format: MediaFormat, wantedWidth: Int, wantedHeight: Int): Bitmap {
+    private fun Image.toBitmap(format: MediaFormat, wantedWidth: Int, wantedHeight: Int): Bitmap? {
+        // Some keep more than eight bits for each value of an HDR video.
+        if (this.format != ImageFormat.YUV_420_888) return null
         val area = cropRect
         val isSideways = turn % 180 != 0
         val skip = minOf(

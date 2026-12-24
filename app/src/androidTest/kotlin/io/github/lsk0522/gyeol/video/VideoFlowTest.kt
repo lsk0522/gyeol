@@ -139,6 +139,8 @@ class VideoFlowTest {
     /** The frame that is seen goes with it, and so does the place where the line stood. */
     @Test
     fun theLastPieceCanBeRemovedAndBroughtBack() {
+        // The sound is a little longer than the four seconds of picture on some phones.
+        val whole = length(added.last())
         tap(R.string.viewer_manual)
         await(R.string.video_split)
         seek(3f)
@@ -147,7 +149,7 @@ class VideoFlowTest {
         assertEquals(3.0, draft().length / SECOND.toDouble(), 0.05)
         screen("video_cut_1_removed")
         tap(R.string.edit_undo, byDescription = true)
-        assertEquals(4.0, draft().length / SECOND.toDouble(), 0.05)
+        assertEquals(whole, draft().length / SECOND.toDouble(), 0.05)
         tap(R.string.edit_redo, byDescription = true)
         assertEquals(1, draft().clips.size)
         tap(R.string.group_light)

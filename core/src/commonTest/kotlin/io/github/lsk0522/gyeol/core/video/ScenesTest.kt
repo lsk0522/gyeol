@@ -47,6 +47,16 @@ class ScenesTest {
         assertTrue(looked < 20, "Looked $looked times")
     }
 
+    /** Some phones cannot read every frame of a large video. */
+    @Test
+    fun aCutStaysWhenItCannotBeLookedAtClosely() {
+        val stills = SceneFinder.times(6 * SECOND).map { Still(it, place(if (it < 3 * SECOND) 0 else 1, it / 1e5f)) }
+        assertEquals(listOf(3 * SECOND), SceneFinder.cuts(stills, frame, 6 * SECOND) { null })
+        // The ones around the cut are missing too.
+        val fewer = stills.filter { it.time !in 2 * SECOND..3 * SECOND }
+        assertEquals(1, SceneFinder.cuts(fewer, frame, 6 * SECOND) { null }.size)
+    }
+
     @Test
     fun aMovingCameraIsNoCut() {
         // A quick pan: the picture is a completely different one each second.

@@ -101,7 +101,12 @@ object SceneFinder {
                 found += b.time / 1000 * 1000
                 return
             }
-            val middle = look((a.time + b.time) / 2) ?: return
+            val middle = look((a.time + b.time) / 2)
+            if (middle == null) {
+                // There is a change, although nobody can say when exactly.
+                found += b.time / 1000 * 1000
+                return
+            }
             search(a, middle)
             search(middle, b)
         }

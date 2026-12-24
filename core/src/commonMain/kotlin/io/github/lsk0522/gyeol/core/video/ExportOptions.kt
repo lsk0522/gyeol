@@ -5,7 +5,13 @@ import kotlin.math.roundToInt
 
 /** @property edge the longest that the shorter side may be. Ids are written into the settings and must never change. */
 enum class VideoSize(val id: String, val edge: Int) {
-    ORIGINAL("original", Int.MAX_VALUE), UHD("uhd", 2160), FULL_HD("full_hd", 1080), HD("hd", 720),
+    ORIGINAL("original", Int.MAX_VALUE), UHD("uhd", 2160), FULL_HD("full_hd", 1080), HD("hd", 720);
+
+    companion object {
+        /** The ones that change something. More pixels than there are would only make the file larger. */
+        fun choicesFor(width: Int, height: Int): List<VideoSize> =
+            entries.filter { it == ORIGINAL || it.edge < minOf(width, height) }
+    }
 }
 
 /** @property rate the most frames in a second */

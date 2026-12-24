@@ -543,7 +543,7 @@ def films(language, folder, dark):
         phone.shoot(panel)
     before = saved(FILMS)
     phone.tap(words["edit_save"])
-    phone.find(words["video_format"])
+    phone.find(words["save_quality"])
     phone.shoot("save")
     phone.scroll_to(words["save_to_gallery"])
     phone.tap(words["save_to_gallery"])

@@ -639,7 +639,7 @@
     <string name="video_no_sound">이 조각에는 소리가 없어요.</string>
     <string name="video_mute">이 조각 소리 끄기</string>
     <string name="video_volume">음량</string>
-    <string name="video_wind">바람 소리 줄이기</string>
+    <string name="video_wind">바람 줄이기</string>
     <string name="video_fade_in">서서히 켜짐</string>
     <string name="video_fade_out">서서히 꺼짐</string>
     <string name="video_seconds">%1$s초</string>

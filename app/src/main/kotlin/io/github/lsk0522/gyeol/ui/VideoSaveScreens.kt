@@ -85,16 +85,16 @@ internal fun VideoSaveScreen(session: VideoSession, chosen: ExportOptions, onBac
     }
     val video = session.video ?: return
     val (width, height) = video.size
-    val original = maxOf(width, height)
+    val sizes = VideoSize.choicesFor(width, height)
     val rate = video.sources[video.clips.first().source].frameRate
 
     Screen(stringResource(R.string.edit_save), onBack, backTo = R.string.edit_short) {
         Result(session, options)
         Group {
-            // More pixels or frames than there are would only make the file larger.
+            // More frames than there are would only make the file larger.
             Choice(
-                R.string.save_size, VideoSize.entries.filter { it == VideoSize.ORIGINAL || it.edge < original },
-                options.size.takeIf { it.edge < original } ?: VideoSize.ORIGINAL, { it.shownName() }, true,
+                R.string.save_size, sizes,
+                options.size.takeIf(sizes::contains) ?: VideoSize.ORIGINAL, { it.shownName() }, true,
             ) { onOptions(options.copy(size = it)) }
             Divider(start = RowSpace)
             Choice(

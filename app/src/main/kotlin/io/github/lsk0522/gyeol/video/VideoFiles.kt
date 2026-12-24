@@ -113,7 +113,9 @@ private inline fun <T> MediaMetadataRetriever.useWith(context: Context, uri: Uri
 class FrameReader(context: Context, uri: String) : Closeable {
     private val retriever = MediaMetadataRetriever()
 
-    /** Only older versions of Android need it. */
+    /** Whether Android's own way is worth a try. The one before Android 9 gives other frames than the ones asked for. */
+    private var trustsAndroid = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+
     private val lazyDecoder = lazy {
         try {
             FrameDecoder(context, uri.toUri())
@@ -139,24 +141,37 @@ class FrameReader(context: Context, uri: String) : Closeable {
      * @param isExact otherwise a frame nearby will do, which is found much faster
      */
     fun frame(source: Source, time: Long, edge: Int, isExact: Boolean): Bitmap? {
-        val option = if (isExact) MediaMetadataRetriever.OPTION_CLOSEST else MediaMetadataRetriever.OPTION_CLOSEST_SYNC
         val scale = minOf(1f, edge.toFloat() / maxOf(source.width, source.height))
         val width = (source.width * scale).roundToInt().coerceAtLeast(1)
         val height = (source.height * scale).roundToInt().coerceAtLeast(1)
-        val found = try {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P && decoder != null) {
-                decoder?.frame(time, width, height, isExact)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && scale < 1) {
-                retriever.getScaledFrameAtTime(time, option, width, height)
-            } else {
-                retriever.getFrameAtTime(time, option)
-            }
-        } catch (e: RuntimeException) {
-            Log.w("Gyeol", "No frame at $time in ${source.uri}", e)
-            null
-        } ?: return null
+        val android = if (trustsAndroid || decoder == null) androids(time, width, height, isExact, scale < 1) else null
+        val found = android ?: own(time, width, height, isExact) ?: return null
+        if (android == null && trustsAndroid) {
+            // It gives up on large frames that build on many others, and takes its time to do so.
+            Log.w("Gyeol", "Android has no frame at $time in ${source.uri}, but the decoder has")
+            trustsAndroid = false
+        }
         val plain = if (found.config == Bitmap.Config.ARGB_8888) found else found.copy(Bitmap.Config.ARGB_8888, false)
         return if (plain.width == width && plain.height == height) plain else plain.scale(width, height)
+    }
+
+    private fun androids(time: Long, width: Int, height: Int, isExact: Boolean, isSmaller: Boolean): Bitmap? = try {
+        val option = if (isExact) MediaMetadataRetriever.OPTION_CLOSEST else MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && isSmaller) {
+            retriever.getScaledFrameAtTime(time, option, width, height)
+        } else {
+            retriever.getFrameAtTime(time, option)
+        }
+    } catch (e: RuntimeException) {
+        Log.w("Gyeol", "Android has no frame at $time", e)
+        null
+    }
+
+    private fun own(time: Long, width: Int, height: Int, isExact: Boolean): Bitmap? = try {
+        decoder?.frame(time, width, height, isExact)
+    } catch (e: RuntimeException) {
+        Log.w("Gyeol", "The decoder has no frame at $time", e)
+        null
     }
 
     override fun close() {

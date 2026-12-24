@@ -363,6 +363,8 @@ def change_places(phone, words):
     phone.slide(words["blur_amount"], 0.6)
     time.sleep(3)
     phone.shoot("blurred")
+    # How much is left for saving, which is tight on old phones.
+    print("\n".join(line for line in adb("dumpsys", "meminfo", APP).splitlines() if re.search("Heap|TOTAL", line)))
 
 
 def journey(language, folder, dark):

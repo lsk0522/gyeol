@@ -13,7 +13,6 @@ import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Histogram
 import io.github.lsk0522.gyeol.core.edit.Mask
 import io.github.lsk0522.gyeol.core.edit.MaskMaker
-import io.github.lsk0522.gyeol.core.edit.MaskMap
 import io.github.lsk0522.gyeol.core.edit.Picture
 import io.github.lsk0522.gyeol.core.edit.Placement
 import io.github.lsk0522.gyeol.core.edit.Vectorscope
@@ -196,7 +195,6 @@ class PhotoPreview(
         val now = ground ?: return
         val areas = edits.masks.filter { it.changesSomething }.map { it.area }.toSet() + setOfNotNull(look.marked?.area)
         if (areas.isNotEmpty() || edits.changesColors) {
-            val maps = HashMap<Mask, MaskMap>()
             for (area in areas) {
                 if (renderer.hasMask(area) && (area !in stale || look.isMoving)) continue
                 val map = maker.map(area, look.isMoving)
@@ -206,11 +204,11 @@ class PhotoPreview(
                         if (part.shape.needsModel && findings.known(part.shape) == null) ask(part.shape, { findings.find(part.shape) }) {}
                     }
                 } else {
-                    maps[area] = map
+                    renderer.setMasks(mapOf(area to map), areas)
                     if (look.isMoving) stale += area else stale -= area
                 }
             }
-            renderer.setMasks(maps, areas)
+            renderer.setMasks(emptyMap(), areas)
             stale.retainAll(areas)
             knownAreas = areas
         }

@@ -14,9 +14,6 @@ import androidx.annotation.RequiresApi
 import androidx.core.graphics.createBitmap
 import io.github.lsk0522.gyeol.core.edit.ColorCube
 import io.github.lsk0522.gyeol.core.edit.Edits
-import io.github.lsk0522.gyeol.core.edit.LocalMaps
-import io.github.lsk0522.gyeol.core.edit.Mask
-import io.github.lsk0522.gyeol.core.edit.MaskMap
 import io.github.lsk0522.gyeol.core.edit.Placement
 import io.github.lsk0522.gyeol.core.edit.noisePasses
 import io.github.lsk0522.gyeol.core.edit.placement
@@ -30,6 +27,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -47,6 +46,7 @@ class PhotoEngine(
 ) {
     // OpenGL is tied to a thread, so all of its work stays on this one.
     private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "photo engine") }.asCoroutineDispatcher()
+    private val oneAtATime = Mutex()
     private var context: GlContext? = null
     private var renderer: PhotoRenderer? = null
 
@@ -67,38 +67,33 @@ class PhotoEngine(
         onProgress: (Float) -> Unit = {},
     ): Bitmap {
         val repaired = preparer.repaired(photo, edits, mayChange)
-        val ground = Ground(
-            if (edits.changesColors) withContext(Dispatchers.Default) { repaired.maps } else null,
-            preparer.masks(repaired, edits), preparer.lens(repaired, edits),
-        )
-        return render(repaired, ground, edits, scale, onProgress)
-    }
-
-    /** What has to be known about a photo before it can be drawn. */
-    private class Ground(val maps: LocalMaps?, val masks: Map<Mask, MaskMap>, val lens: LensSource?)
-
-    private suspend fun render(
-        photo: EditablePhoto, ground: Ground, edits: Edits, scale: Float, onProgress: (Float) -> Unit,
-    ): Bitmap = withContext(dispatcher) {
-        try {
-            renderNow(photo, ground, edits, scale, onProgress)
-        } catch (e: GlException) {
-            // The chip can lose its work, for example when it restarts. A new connection then works again.
-            Log.w("Gyeol", "Starting the graphics chip anew", e)
-            disconnect()
-            ensureActive()
-            renderNow(photo, ground, edits, scale, onProgress)
+        return oneAtATime.withLock {
+            withContext(dispatcher) {
+                try {
+                    renderNow(repaired, edits, scale, onProgress)
+                } catch (e: GlException) {
+                    // The chip can lose its work, for example when it restarts. A new connection then works again.
+                    Log.w("Gyeol", "Starting the graphics chip anew", e)
+                    disconnect()
+                    ensureActive()
+                    renderNow(repaired, edits, scale, onProgress)
+                }
+            }
         }
     }
 
-    private suspend fun renderNow(
-        photo: EditablePhoto, ground: Ground, edits: Edits, scale: Float, onProgress: (Float) -> Unit,
-    ): Bitmap {
+    /** Hands over what has to be known before drawing, one thing after the other. All at once takes 100 MB and more. */
+    private suspend fun prepare(renderer: PhotoRenderer, photo: EditablePhoto, edits: Edits) {
+        if (edits.changesColors) renderer.setMaps(withContext(Dispatchers.Default) { photo.maps }, photo.picture)
+        val areas = edits.masks.filter { it.changesSomething }.map { it.area }.toSet()
+        preparer.masks(photo, areas) { area, map -> renderer.setMasks(mapOf(area to map), areas) }
+        renderer.setLens(preparer.lens(photo, edits))
+    }
+
+    private suspend fun renderNow(photo: EditablePhoto, edits: Edits, scale: Float, onProgress: (Float) -> Unit): Bitmap {
         val renderer = renderer ?: connect()
         try {
-            ground.maps?.let { renderer.setMaps(it, photo.picture) }
-            renderer.setMasks(ground.masks)
-            renderer.setLens(ground.lens)
+            prepare(renderer, photo, edits)
             val rim = RIM + edits.masks.filter { it.changesSomething }.sumOf { it.edits.noisePasses(scale).reach } +
                 maxOf(0, edits.noisePasses(scale).reach - USUAL_REACH)
             val (fullWidth, fullHeight) = edits.crop.resultSize(photo.width, photo.height)

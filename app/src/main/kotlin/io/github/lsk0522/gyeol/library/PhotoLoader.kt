@@ -17,6 +17,7 @@ import io.github.lsk0522.gyeol.core.edit.LocalMaps
 import io.github.lsk0522.gyeol.core.edit.Picture
 import java.io.IOException
 import java.io.InputStream
+import java.lang.ref.SoftReference
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,8 +52,11 @@ class EditablePhoto(val bitmap: Bitmap, val width: Int, val height: Int, val sou
         Picture(small.width, small.height, pixels)
     }
 
-    /** Takes a moment to work out, so ask for it away from the screen's thread. */
-    val maps: LocalMaps by lazy { LocalMaps.of(picture) }
+    private var knownMaps = SoftReference<LocalMaps>(null)
+
+    /** Takes a moment to work out, so ask for it away from the screen's thread. Its 25 MB go first when memory is short. */
+    val maps: LocalMaps
+        @Synchronized get() = knownMaps.get() ?: LocalMaps.of(picture).also { knownMaps = SoftReference(it) }
 }
 
 /**

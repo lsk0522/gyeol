@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -51,7 +52,7 @@ private sealed interface BackupResult {
  * @param newest finds the photo that the presets are shown on, or null when there is none
  */
 @Composable
-internal fun PresetsScreen(tools: EditorTools, newest: suspend () -> Uri?, onBack: () -> Unit) {
+internal fun PresetsScreen(tools: EditorTools, newest: suspend () -> Uri?, @StringRes backTo: Int, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val store = tools.presets
     val presets = store.presets.collectAsStateWithLifecycle().value ?: Presets()
@@ -77,7 +78,7 @@ internal fun PresetsScreen(tools: EditorTools, newest: suspend () -> Uri?, onBac
 
     Box(Modifier.fillMaxSize()) {
         Screen(
-            stringResource(R.string.panel_presets), onBack, R.string.tab_expert,
+            stringResource(R.string.panel_presets), onBack, backTo,
             action = {
                 Text(
                     stringResource(R.string.preset_count, presets.all.size, Presets.LIMIT),

@@ -116,15 +116,16 @@ private val Examples = listOf(
     R.string.find_tilted,
 )
 
-private sealed interface Found {
+internal sealed interface Found {
     val group: ToolGroup
+    val panel: Panel
 
     data class Value(val adjustment: Adjustment) : Found {
-        val panel = Panel.entries.first { adjustment in it.adjustments }
-        override val group = ToolGroup.entries.first { panel in it.panels }
+        override val panel = Panel.entries.first { adjustment in it.adjustments }
+        override val group = panel.group
     }
 
-    data class Place(override val group: ToolGroup, val panel: Panel) : Found
+    data class Place(override val group: ToolGroup, override val panel: Panel) : Found
 }
 
 /** Words for whole panels, in every language of the app at once, as in [Wish]. */
@@ -158,14 +159,20 @@ private val Panel.words: List<String>
         else -> emptyList()
     }
 
-/** What fits to [query], what the [wish] is about first. */
+/**
+ * What fits to [query], what the [wish] is about first.
+ *
+ * @param nameOf what a panel is called where it is looked for
+ */
 @Composable
-private fun find(query: String, wish: Wish?, groups: List<ToolGroup>, isVideo: Boolean): List<Found> {
+internal fun find(
+    query: String, wish: Wish?, groups: List<ToolGroup>, isVideo: Boolean, nameOf: (Panel) -> Int = Panel::label,
+): List<Found> {
     val squeezed = query.lowercase().filterNot { it.isWhitespace() }
     val places = groups.flatMap { group -> group.panelsFor(isVideo).map { Found.Place(group, it) } }
         .filter { (group, panel) ->
             // "Basic" is what two of them are called.
-            panel != Panel.LIGHT && panel != Panel.COLOR && stringResource(panel.label).contains(query, ignoreCase = true) ||
+            nameOf(panel) != R.string.panel_basic && stringResource(nameOf(panel)).contains(query, ignoreCase = true) ||
                 panel.words.any { it in squeezed || squeezed.length > 1 && it.startsWith(squeezed) } ||
                 stringResource(group.label).equals(query, ignoreCase = true)
         }

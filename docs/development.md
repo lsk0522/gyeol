@@ -91,6 +91,7 @@ AI 모델 두 개는 `app/src/main/assets/scene`에 들어 있고 LiteRT로 폰 
 
 `core/edit/Wish.kt`에 사람들이 쓰는 말과 그 말에 맞는 값이 있습니다. 언어 모델이 아니라 정해 둔 말만 알아듣습니다.
 패널을 찾는 말은 `ui/FinderScreen.kt`의 `Panel.words`에 있습니다. 새 패널을 만들면 여기에도 말을 더합니다.
+메뉴 탭에 나오는 도구는 `ui/MenuTools.kt`의 `PhotoMenu`와 `VideoMenu`에 있습니다. 새 패널을 만들면 여기에 넣고 `Panel.icon`에 그림도 정합니다. 빠뜨리면 `MenuToolsTest`가 실패합니다.
 새 보정값을 만들면 `ui/Help.kt`에 설명을 하나 붙입니다. 빠뜨리면 `HelpTest`가 실패합니다. 설명 아래 세 그림은 사용자의 사진에 `core/edit/Examples.kt`의 값을 넣은 것이고, 눈에 띄게 달라지지 않으면 나오지 않습니다. 다른 값이 있어야 움직이는 값은 그 표에 함께 적습니다.
 
 ## 새로 찍은 사진과 공유

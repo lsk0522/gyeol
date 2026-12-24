@@ -35,16 +35,19 @@ import io.github.lsk0522.gyeol.edit.EditorTools
  *
  * @property takenAt null for a file that was picked
  * @property start edits to begin with. Without them, those that were kept for the photo come back.
- * @property showsFilters whether the filters are what the user came for
+ * @property tool what the user came for, if it was one of the tools in the menu
  */
-data class Edited(
-    val uri: Uri, val takenAt: Long? = null, val start: Edits? = null, val showsFilters: Boolean = false,
+internal data class Edited(
+    val uri: Uri, val takenAt: Long? = null, val start: Edits? = null, val tool: ToolStart? = null,
 ) {
     companion object {
         val Saver: Saver<Edited?, Any> = listSaver(
-            save = { edited -> edited?.let { listOf(it.uri.toString(), it.takenAt, it.start?.encode(), it.showsFilters) }.orEmpty() },
-            restore = { (uri, takenAt, start, showsFilters) ->
-                Edited((uri as String).toUri(), takenAt as Long?, (start as String?)?.let(Edits::decode), showsFilters as Boolean)
+            save = { edited -> edited?.let { listOf(it.uri.toString(), it.takenAt, it.start?.encode(), it.tool?.save()) }.orEmpty() },
+            restore = { (uri, takenAt, start, tool) ->
+                Edited(
+                    (uri as String).toUri(), takenAt as Long?, (start as String?)?.let(Edits::decode),
+                    (tool as List<*>?)?.let(ToolStart::restore),
+                )
             },
         )
     }
@@ -55,7 +58,7 @@ internal enum class EditorPage { EDIT, GUIDES, TOOLS, FIND, MARGINS, EYES, MOTIO
 
 /** One photo from opening to saving it. */
 @Composable
-fun EditorPages(
+internal fun EditorPages(
     edited: Edited,
     tools: EditorTools,
     options: SaveOptions,
@@ -74,9 +77,10 @@ fun EditorPages(
         PhotoSession(tools, edited.uri, edited.takenAt, edited.start.takeIf { !started }, maxEdge)
     }
     LaunchedEffect(Unit) { started = true }
-    val state = rememberEditorState(if (edited.showsFilters) ToolGroup.COLLECTION else ToolGroup.LIGHT)
+    val state = rememberEditorState(ToolGroup.LIGHT, edited.tool)
     var page by rememberSaveable(edited) { mutableStateOf(EditorPage.EDIT) }
     val saved = rememberSaveableStateHolder()
+    MaskStart(session, state, edited.tool?.shape)
 
     AnimatedContent(
         page,

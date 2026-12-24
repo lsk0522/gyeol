@@ -13,9 +13,13 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-/** Several photos on their way to becoming one. */
+/**
+ * Several photos on their way to becoming one.
+ *
+ * @param wanted how to begin. Null leaves it to the photos.
+ */
 @Stable
-class MergeSession(private val merger: PhotoMerger, val photos: List<Uri>) : RetainObserver {
+class MergeSession(private val merger: PhotoMerger, val photos: List<Uri>, wanted: MergePlan? = null) : RetainObserver {
     private val scope = MainScope()
 
     /** Null until the photos have told how they were taken. */
@@ -45,7 +49,7 @@ class MergeSession(private val merger: PhotoMerger, val photos: List<Uri>) : Ret
         scope.launch {
             val found = merger.taken(photos)
             taken = found
-            choose(if (found.differ && found.together == 1) MergePlan.Light() else MergePlan.Views())
+            choose(wanted ?: if (found.differ && found.together == 1) MergePlan.Light() else MergePlan.Views())
         }
     }
 

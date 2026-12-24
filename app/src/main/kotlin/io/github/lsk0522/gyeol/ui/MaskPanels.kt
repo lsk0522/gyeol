@@ -22,10 +22,14 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -56,7 +60,7 @@ import io.github.lsk0522.gyeol.edit.EditorSession
 import io.github.lsk0522.gyeol.edit.MaskPicture
 
 @get:DrawableRes
-private val Shape.icon: Int
+internal val Shape.icon: Int
     get() = when (this) {
         is Shape.Painted -> R.drawable.ic_paint_brush
         is Shape.Linear -> R.drawable.ic_gradient
@@ -83,6 +87,49 @@ private val ByHand = listOf(
     Shape.Painted(emptyList()), Shape.Linear(Point.at(0.5f, 0.15f), Point.at(0.5f, 0.55f)),
     Shape.Radial(Point.at(0.5f, 0.5f), 2500, 2500), Shape.Colors(emptyList()), Shape.Brightness(50, 100), Shape.Depth(60, 100),
 )
+
+/** Everything that a mask can be begun with. */
+internal val MaskShapes = Automatic + ByHand
+
+/** What a kind of mask is called before there is one. */
+@Composable
+internal fun Shape.kindName(): String =
+    if ((this as? Shape.Found)?.thing == Thing.MOUNTAINS) stringResource(R.string.mask_landscape) else shownName()
+
+/** Adds [shape] to the mask that is being made, or asks first which one is meant. */
+private fun EditorState.choose(session: EditorSession, ai: Ai, shape: Shape) {
+    val action = {
+        when {
+            shape is Shape.Person -> open(SheetKind.PEOPLE)
+            shape is Shape.Found && shape.thing == Thing.MOUNTAINS -> open(SheetKind.LANDSCAPE)
+            shape is Shape.Painted || shape is Shape.Colors || shape is Shape.Touched -> places.draft(shape, session.edits)
+            else -> {
+                places.put(session, shape)
+                session.commit()
+            }
+        }
+    }
+    if (shape.needsModel) withAi(ai, action) else action()
+}
+
+/** Begins a mask with [shape] once the photo is open, for someone who chose it in the menu. */
+@Composable
+internal fun MaskStart(session: EditorSession, state: EditorState, shape: Shape?) {
+    if (shape == null) return
+    var isDone by rememberSaveable { mutableStateOf(false) }
+    val ai = LocalAi.current
+    val isOpen = session.photo != null
+    LaunchedEffect(isOpen) {
+        if (!isOpen || isDone) return@LaunchedEffect
+        isDone = true
+        val masks = session.edits.masks
+        // The same photo may have been opened this way before.
+        val before = masks.indexOfFirst { it.parts.singleOrNull()?.shape == shape }
+        if (before >= 0) return@LaunchedEffect state.places.select(before)
+        state.places.choose(Next(isNew = true))
+        if (masks.size < Mask.LIMIT) state.choose(session, ai, shape)
+    }
+}
 
 /** The masks of the photo above the [tabs] for the chosen one, or what there is to choose from. */
 @Composable
@@ -244,26 +291,11 @@ private fun ShapeChooser(session: EditorSession, state: EditorState) {
         return PanelNote(stringResource(R.string.mask_full, Mask.LIMIT))
     }
     val ai = LocalAi.current
-    fun choose(shape: Shape) = when (shape) {
-        is Shape.Painted, is Shape.Colors, is Shape.Touched -> places.draft(shape, session.edits)
-        else -> {
-            places.put(session, shape)
-            session.commit()
-        }
-    }
     Padded {
         PanelTitle(stringResource(R.string.mask_auto))
-        ShapeGrid(Automatic, { if ((it as? Shape.Found)?.thing == Thing.MOUNTAINS) stringResource(R.string.mask_landscape) else it.shownName() }) {
-            state.withAi(ai) {
-                when {
-                    it is Shape.Person -> state.open(SheetKind.PEOPLE)
-                    it is Shape.Found && it.thing == Thing.MOUNTAINS -> state.open(SheetKind.LANDSCAPE)
-                    else -> choose(it)
-                }
-            }
-        }
+        ShapeGrid(Automatic, { it.kindName() }) { state.choose(session, ai, it) }
         PanelTitle(stringResource(R.string.mask_by_hand))
-        ShapeGrid(ByHand, { it.shownName() }) { if (it.needsModel) state.withAi(ai) { choose(it) } else choose(it) }
+        ShapeGrid(ByHand, { it.shownName() }) { state.choose(session, ai, it) }
     }
 }
 

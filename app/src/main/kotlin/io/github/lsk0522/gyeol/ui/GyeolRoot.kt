@@ -201,6 +201,7 @@ fun GyeolRoot(
                             backTo = when {
                                 correctedVideo != null -> R.string.tab_auto
                                 viewed != null -> R.string.tab_video
+                                shown.edited.tool != null -> R.string.tab_menu
                                 else -> R.string.tab_expert
                             },
                             onBack = ::closeEditedVideo,
@@ -237,6 +238,8 @@ fun GyeolRoot(
                     backTo = when {
                         corrected != null -> R.string.tab_auto
                         viewed != null -> R.string.tab_photo
+                        shown.edited.tool?.panel == Panel.FILTERS -> R.string.tab_filter
+                        shown.edited.tool != null -> R.string.tab_menu
                         else -> R.string.tab_expert
                     },
                     onBack = { edited = null },
@@ -328,7 +331,9 @@ private fun Tabs(
                             else onCorrectMany(Batch(photos.map { it.uri }, hasPlaces = true))
                         }
                         Destination.VIDEO -> GalleryScreen(MediaKind.VIDEO, library, onView)
-                        Destination.MENU -> MenuScreen(bar, open)
+                        Destination.MENU -> WithPresets(tools, library, R.string.tab_menu) { onPresets ->
+                            MenuScreen(bar, open, onPresets, onEdit, onEditVideo, onCorrect, onCorrectMany, onMerge)
+                        }
                         Destination.EXPERT -> ExpertPages(tools, videos, library, onEdit, onEditVideo)
                         Destination.FILTER -> FilterStartScreen(
                             onBack = { open(previous) }.takeIf { current !in bar.tabs }, onEdit,

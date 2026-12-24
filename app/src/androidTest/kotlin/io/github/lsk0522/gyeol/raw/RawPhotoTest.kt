@@ -16,6 +16,7 @@ import io.github.lsk0522.gyeol.core.file.PictureColors
 import io.github.lsk0522.gyeol.core.file.TiffTags
 import io.github.lsk0522.gyeol.core.file.TiffWriter
 import io.github.lsk0522.gyeol.core.file.writeDng
+import io.github.lsk0522.gyeol.edit.Engines
 import io.github.lsk0522.gyeol.edit.PhotoEngine
 import io.github.lsk0522.gyeol.edit.PhotoSaver
 import io.github.lsk0522.gyeol.library.EditablePhoto
@@ -31,15 +32,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /** Opens raw photos that it writes itself, because photos of others do not belong into a public project. */
 @RunWith(AndroidJUnit4::class)
 class RawPhotoTest {
+    @get:Rule
+    val engines = Engines()
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val resolver = context.contentResolver
-    private val engine = PhotoEngine(context.resources)
+    private val engine = engines.add(PhotoEngine(context.resources))
     private val file = File(context.cacheDir, "test.dng")
 
     @After

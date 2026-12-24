@@ -35,17 +35,21 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /** New photos and videos that are made out of one, with pictures that are drawn here. */
 @RunWith(AndroidJUnit4::class)
 class PhotoRemakerTest {
+    @get:Rule
+    val engines = Engines()
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val models = Models(context.assets)
     private val filler = Filler(models)
     private val preparer = Preparer(ModelFinder(models), filler)
-    private val engine = PhotoEngine(context.resources, preparer = preparer)
+    private val engine = engines.add(PhotoEngine(context.resources, preparer = preparer))
     private val saver = PhotoSaver(context, engine)
     private val remaker = PhotoRemaker(context, saver, preparer, { photo, edits -> engine.render(photo, edits) }, filler::fill)
     private val file = File(context.cacheDir, "remake.png")

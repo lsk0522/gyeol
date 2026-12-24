@@ -21,14 +21,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /** Merges photos of a wall full of spots, which it draws itself. */
 @RunWith(AndroidJUnit4::class)
 class PhotoMergerTest {
+    @get:Rule
+    val engines = Engines()
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val merger = PhotoMerger(context, PhotoSaver(context, PhotoEngine(context.resources)))
+    private val merger = PhotoMerger(context, PhotoSaver(context, engines.add(PhotoEngine(context.resources))))
     private val files = ArrayList<File>()
     private var saved: Uri? = null
 

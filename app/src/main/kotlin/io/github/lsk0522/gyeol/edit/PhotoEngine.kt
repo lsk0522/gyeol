@@ -23,7 +23,9 @@ import io.github.lsk0522.gyeol.core.edit.reach
 import io.github.lsk0522.gyeol.core.edit.restoresPhoto
 import io.github.lsk0522.gyeol.core.file.PictureColors
 import io.github.lsk0522.gyeol.library.EditablePhoto
+import java.io.Closeable
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -38,6 +40,8 @@ import kotlinx.coroutines.withContext
 /**
  * Makes edited copies of photos without a screen, one at a time.
  *
+ * The app keeps one for as long as it runs. Whoever makes another has to close it.
+ *
  * @param colorFiles finds a colour file that the user has opened
  * @param preparer works out repairs, masks and depth
  * @param maxPart the largest piece that is drawn in one go, in pixels each way
@@ -47,9 +51,10 @@ class PhotoEngine(
     private val colorFiles: (String) -> ColorCube? = { null },
     private val preparer: Preparer = Preparer(null, null),
     private val maxPart: Int = LARGEST_PART,
-) {
+) : Closeable {
     // OpenGL is tied to a thread, so all of its work stays on this one.
-    private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "photo engine") }.asCoroutineDispatcher()
+    private val thread = Executors.newSingleThreadExecutor { Thread(it, "photo engine") }
+    private val dispatcher = thread.asCoroutineDispatcher()
     private val oneAtATime = Mutex()
     private var context: GlContext? = null
     private var renderer: PhotoRenderer? = null
@@ -205,6 +210,13 @@ class PhotoEngine(
         renderer = null
         context?.close()
         context = null
+    }
+
+    /** Gives the graphics chip back. A thread that just ends with its connection can disturb others on some devices. */
+    override fun close() {
+        thread.execute(::disconnect)
+        thread.shutdown()
+        thread.awaitTermination(10, TimeUnit.SECONDS)
     }
 
     private fun drawPart(

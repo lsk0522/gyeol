@@ -30,18 +30,22 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /** Masks, erasing and the blurred background, with the image models and the graphics chip of this phone. */
 @RunWith(AndroidJUnit4::class)
 class PlacesOnDeviceTest {
+    @get:Rule
+    val engines = Engines()
+
     private val app = ApplicationProvider.getApplicationContext<Context>()
     private val models = Models(app.assets)
     private val finder = ModelFinder(models)
     private val filler = Filler(models)
     private val preparer = Preparer(finder, filler)
-    private val engine = PhotoEngine(app.resources, preparer = preparer)
+    private val engine = engines.add(PhotoEngine(app.resources, preparer = preparer))
     private val scene = drawBallOnGrass(900, 675)
     private val photo = EditablePhoto(scene, 900, 675)
 
@@ -121,15 +125,15 @@ class PlacesOnDeviceTest {
 
     @Test
     fun placesHaveNoSeams() {
-        val inParts = render(rich, with = PhotoEngine(app.resources, preparer = Preparer(TwoHalves, null), maxPart = 256))
-        val whole = render(rich, with = PhotoEngine(app.resources, preparer = Preparer(TwoHalves, null)))
+        val inParts = render(rich, with = engines.add(PhotoEngine(app.resources, preparer = Preparer(TwoHalves, null), maxPart = 256)))
+        val whole = render(rich, with = engines.add(PhotoEngine(app.resources, preparer = Preparer(TwoHalves, null))))
         val difference = Difference(whole, inParts)
         assertTrue("$difference", difference.most <= 12 && difference.average < 0.3f)
     }
 
     @Test
     fun aSmallerCopyShowsTheSamePlaces() {
-        val engine = PhotoEngine(app.resources, preparer = Preparer(TwoHalves, null))
+        val engine = engines.add(PhotoEngine(app.resources, preparer = Preparer(TwoHalves, null)))
         val edits = rich.reset(listOf(Adjustment.LENS_BLUR))
         val difference = Difference(render(edits, with = engine).scale(300, 225), render(edits, scale = 1 / 3f, with = engine))
         assertTrue("$difference", difference.average < 3f)
@@ -142,7 +146,7 @@ class PlacesOnDeviceTest {
             return sqrt(lines.sumOf { (it * it).toDouble() } / lines.size)
         }
         val edits = Edits().with(Adjustment.LENS_BLUR to 80, Adjustment.LENS_BLUR_FOCUS to 90, Adjustment.LENS_BLUR_RANGE to 20)
-        val result = render(edits, with = PhotoEngine(app.resources, preparer = Preparer(TwoHalves, null)))
+        val result = render(edits, with = engines.add(PhotoEngine(app.resources, preparer = Preparer(TwoHalves, null))))
         val near = result.roughness(50) / scene.roughness(50)
         val far = result.roughness(600) / scene.roughness(600)
         assertTrue("Near is $near and far $far as rough as before", near > 0.9 && far < 0.35)

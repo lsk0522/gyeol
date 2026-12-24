@@ -22,12 +22,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /** The image models that work on all of a photo. */
 @RunWith(AndroidJUnit4::class)
 class RestorerTest {
+    @get:Rule
+    val engines = Engines()
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val restorer = Restorer(Models(context.assets))
     private val file = File(context.cacheDir, "restore.png")
@@ -85,7 +89,7 @@ class RestorerTest {
     @Test
     fun doublesTheSize() = runBlocking {
         val photo = photo { x, y -> plain(x, y).let { Color.rgb(it, it, it) } }
-        val engine = PhotoEngine(context.resources, preparer = Preparer(null, null, restorer))
+        val engine = engines.add(PhotoEngine(context.resources, preparer = Preparer(null, null, restorer)))
         val large = engine.render(photo, Edits().with(Adjustment.ENLARGE, 1), scale = 2f)
         assertEquals(WIDTH * 2 to HEIGHT * 2, large.width to large.height)
         val away = large.awayFrom { x, y -> plain(x / 2, y / 2) }

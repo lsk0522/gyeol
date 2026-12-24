@@ -26,14 +26,18 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /** The files that are written for other programs and for bright screens. */
 @RunWith(AndroidJUnit4::class)
 class SaveFormatsTest {
+    @get:Rule
+    val engines = Engines()
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val saver = PhotoSaver(context, PhotoEngine(context.resources))
+    private val saver = PhotoSaver(context, engines.add(PhotoEngine(context.resources)))
     private val file = File(context.cacheDir, "formats.jpg")
 
     /** From black on the left to white on the right, with a little colour. */

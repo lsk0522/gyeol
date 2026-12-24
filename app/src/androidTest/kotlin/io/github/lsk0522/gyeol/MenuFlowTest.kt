@@ -76,7 +76,7 @@ class MenuFlowTest {
         await(R.string.blemish_amount)
         assertOpen(R.string.panel_blemish)
         assertPicked()
-        tap(R.string.tab_menu)
+        tap(R.string.back)
 
         tap(R.string.mask_subject)
         fun masks() = app.drafts.drafts.value.orEmpty().find { it.uri == Uri.fromFile(picture) }?.edits?.masks.orEmpty()
@@ -117,7 +117,6 @@ class MenuFlowTest {
     }
 
     private fun tap(id: Int) {
-        // Going back is called after the place that it leads to.
         val matcher = (hasText(text(id)) or hasContentDescription(text(id))) and hasClickAction()
         rule.waitUntil(TIMEOUT) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
         val node = rule.onAllNodes(matcher).onFirst()

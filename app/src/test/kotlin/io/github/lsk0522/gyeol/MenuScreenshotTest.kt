@@ -120,6 +120,7 @@ class MenuScreenshotTest(name: String, qualifiers: String, fontScale: Float) : S
             rule.waitUntil(TIMEOUT) { masks().isNotEmpty() }
             awaitPhotos()
             assertEquals(listOf(Shape.Found(Thing.SKY)), masks().single().parts.map { it.shape })
+            isOpen(R.string.panel_area)
             if (it == 0) shoot("menu_mask")
             back()
         }

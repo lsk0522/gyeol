@@ -126,7 +126,8 @@ class Phone:
             if self.has(pattern):
                 return
             width, middle = self.screen[0], str((top + bottom) // 2)
-            adb("input", "swipe", str(width * 8 // 10), middle, str(width * 2 // 10), middle, "300")
+            # Not from the very right, where there is a key that stays where it is.
+            adb("input", "swipe", str(width * 6 // 10), middle, str(width // 10), middle, "300")
         self.find(pattern, 5)
 
     def told(self, name):
@@ -259,6 +260,7 @@ def develop_raw(phone, words):
     phone.tap(words["group_detail"], last=True)
     phone.tap(words["panel_restore"])
     phone.slide(words["adjust_ai_noise"], 0.9)
+    phone.scroll_to(f"{words['restore_working']}|{words['restore_done']}")
     phone.find(words["restore_done"], seconds=400)
     phone.shoot("raw_restored")
     before = saved()

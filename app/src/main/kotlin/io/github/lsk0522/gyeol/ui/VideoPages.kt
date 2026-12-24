@@ -111,7 +111,7 @@ internal fun VideoEditorPages(
                 EditorPage.TOOLS -> ToolPickerScreen(settings.tools, toEditor, onTools)
                 EditorPage.FIND -> FinderScreen(session, state, settings.tools, toEditor, onTools, ToolGroup.OfVideos)
                 // These make a new photo.
-                EditorPage.MARGINS, EditorPage.EYES -> Unit
+                EditorPage.MARGINS, EditorPage.EYES, EditorPage.MOTION -> Unit
                 EditorPage.SAVE -> VideoSaveScreen(session, settings.exportOptions, toEditor) { options ->
                     update { it.copy(exportOptions = options) }
                 }

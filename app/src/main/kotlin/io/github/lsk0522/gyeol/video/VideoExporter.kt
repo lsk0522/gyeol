@@ -122,6 +122,8 @@ class VideoExporter(
 
     private fun problemOf(error: ExportException): VideoProblem = when (error.errorCode) {
         in ExportException.ERROR_CODE_IO_UNSPECIFIED..<ExportException.ERROR_CODE_DECODER_INIT_FAILED -> VideoProblem.UNREADABLE
+        // The phone was too slow, which has nothing to do with its storage.
+        ExportException.ERROR_CODE_MUXING_TIMEOUT -> VideoProblem.NOT_SUPPORTED
         in ExportException.ERROR_CODE_MUXING_FAILED..ExportException.ERROR_CODE_MUXING_APPEND -> VideoProblem.NOT_WRITTEN
         else -> VideoProblem.NOT_SUPPORTED
     }
@@ -150,6 +152,7 @@ class VideoExporter(
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .setEncoderFactory(EncoderFactory(context, encoders))
             .setMuxerFactory(muxer)
+            .setMaxDelayBetweenMuxerSamplesMs(PATIENCE)
             .build()
     }
 
@@ -217,6 +220,9 @@ class VideoExporter(
     suspend fun hasPlace(uri: String): Boolean = withContext(Dispatchers.IO) { originOf(uri, withPlace = true).place != null }
 
     internal companion object {
+        /** How many milliseconds one step may take. The library gives up after ten seconds, too soon for a slow phone and a large video. */
+        const val PATIENCE = 120_000L
+
         /** Such as "20261224T093000.000Z". Files that know nothing say the year 1904. */
         fun millisOf(date: String): Long? = try {
             SimpleDateFormat("yyyyMMdd'T'HHmmss", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }

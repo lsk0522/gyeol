@@ -123,6 +123,26 @@ class PhotoSaver(
         }
     }
 
+    /** Saves a video that [write] makes out of the photo at [from]. */
+    suspend fun saveVideo(from: Uri, kind: String, write: suspend (File) -> Unit): Uri {
+        val directory = File(context.cacheDir, "saving/${System.nanoTime()}")
+        return try {
+            withContext(Dispatchers.IO) {
+                directory.mkdirs()
+                val file = File(directory, "video.mp4")
+                write(file)
+                currentCoroutineContext().ensureActive()
+                val name = "${nameFor(from)}_$kind"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) insert(file, "$name.mp4", "video/mp4", isVideo = true)
+                else insertLegacy(file, name, Environment.DIRECTORY_MOVIES)
+            }
+        } catch (e: IOException) {
+            throw SaveException(SaveProblem.NOT_WRITTEN, e)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     /** What the photo is called, as far as that can be a name for another file. */
     private fun nameFor(uri: Uri) =
         resolver.nameOf(uri)?.substringBeforeLast('.')?.replace(Regex("[^\\w가-힣 .()-]"), "_").orEmpty().ifBlank { "photo" }

@@ -183,7 +183,11 @@ class VideoFlowTest {
 
     private fun save(key: Int = R.string.save_to_gallery) {
         rule.onNode(hasText(text(key))).performScrollTo().performClick()
-        await(R.string.video_saving)
+        rule.waitUntil("Saving starts", TIMEOUT) { app.videoSaver.now.value != null }
+        // On a fast computer, so short a video is finished before this screen can be looked at.
+        rule.waitUntil("The screen for saving", TIMEOUT) {
+            app.videoSaver.now.value !is VideoSaving.Working || shows(R.string.video_saving)
+        }
         screen("video_9_saving")
         rule.waitUntil(4 * TIMEOUT) { app.videoSaver.now.value !is VideoSaving.Working }
         val saved = app.videoSaver.now.value
@@ -238,8 +242,9 @@ class VideoFlowTest {
         rule.waitForIdle()
     }
 
-    private fun await(id: Int) =
-        rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasText(text(id))).fetchSemanticsNodes().isNotEmpty() }
+    private fun shows(id: Int) = rule.onAllNodes(hasText(text(id))).fetchSemanticsNodes().isNotEmpty()
+
+    private fun await(id: Int) = rule.waitUntil(TIMEOUT) { shows(id) }
 
     private fun tap(id: Int, byDescription: Boolean = false) = tap(text(id), byDescription)
 

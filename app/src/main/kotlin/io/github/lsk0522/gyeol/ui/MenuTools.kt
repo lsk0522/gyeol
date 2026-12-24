@@ -38,6 +38,7 @@ internal val Panel.icon: Int
         Panel.VIGNETTE -> R.drawable.ic_frame_corners
         Panel.GRAIN -> R.drawable.ic_grains
         Panel.BLUR -> R.drawable.ic_aperture
+        Panel.MOTION -> R.drawable.ic_film_slate
         Panel.NOISE -> R.drawable.ic_dots_nine
         Panel.RESTORE -> R.drawable.ic_star_four
         Panel.WARP -> R.drawable.ic_perspective
@@ -70,7 +71,7 @@ internal class MenuGroup(val group: ToolGroup, vararg val panels: Panel)
 internal val PhotoMenu = listOf(
     MenuGroup(ToolGroup.LIGHT, Panel.LIGHT, Panel.CURVE, Panel.ZONES, Panel.HDR),
     MenuGroup(ToolGroup.COLOR, Panel.COLOR, Panel.MIX, Panel.PICK, Panel.GRADE, Panel.MONO, Panel.PROFILE),
-    MenuGroup(ToolGroup.EFFECT, Panel.BLUR, Panel.TEXTURE, Panel.GLOW, Panel.GRAIN, Panel.VIGNETTE),
+    MenuGroup(ToolGroup.EFFECT, Panel.BLUR, Panel.TEXTURE, Panel.GLOW, Panel.GRAIN, Panel.VIGNETTE, Panel.MOTION),
     MenuGroup(ToolGroup.DETAIL, Panel.SHARPEN, Panel.NOISE, Panel.RESTORE),
     MenuGroup(ToolGroup.CROP, Panel.CROP, Panel.WARP, Panel.LENS, Panel.MARGINS),
     MenuGroup(ToolGroup.MASK, Panel.MASK_AREA),

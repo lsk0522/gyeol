@@ -61,6 +61,7 @@ internal enum class Panel(@StringRes val label: Int, val adjustments: List<Adjus
         values(Adjustment.ABERRATION..Adjustment.DEFRINGE_GREEN_RANGE) + values(Adjustment.LENS_PROFILE..Adjustment.LENS_SHADE_FAR),
     ),
 
+    MOTION(R.string.panel_motion),
     BLUR(R.string.panel_lens_blur, values(Adjustment.LENS_BLUR..Adjustment.LENS_BLUR_LIGHTS)),
 
     MASK_AREA(R.string.panel_area),
@@ -121,7 +122,7 @@ internal enum class Panel(@StringRes val label: Int, val adjustments: List<Adjus
 
     val height: Dp
         get() = when (this) {
-            FILTERS, GRAIN, TEXTURE, CROP, ERASE_OBJECT, HEAL, CLONE, BLEMISH, RED_EYE, DUST, PEOPLE, EYES, MARGINS -> 208.dp
+            FILTERS, GRAIN, TEXTURE, CROP, ERASE_OBJECT, HEAL, CLONE, BLEMISH, RED_EYE, DUST, PEOPLE, EYES, MARGINS, MOTION -> 208.dp
             MASK_AREA, MASK_LIGHT, MASK_COLOR, MASK_EFFECT, MASK_DETAIL -> 236.dp
             CURVE, ZONES, GRADE, WARP, GLOW -> 312.dp
             else -> 276.dp
@@ -143,7 +144,7 @@ internal enum class ToolGroup(
     ),
     EFFECT(
         R.string.group_effect, R.drawable.ic_sparkle, R.drawable.ic_sparkle_fill,
-        Panel.TEXTURE, Panel.VIGNETTE, Panel.GRAIN, Panel.GLOW, Panel.BLUR,
+        Panel.TEXTURE, Panel.VIGNETTE, Panel.GRAIN, Panel.GLOW, Panel.BLUR, Panel.MOTION,
     ),
     DETAIL(
         R.string.group_detail, R.drawable.ic_triangle, R.drawable.ic_triangle_fill,
@@ -168,7 +169,7 @@ internal enum class ToolGroup(
     fun panelsFor(isVideo: Boolean): List<Panel> = if (isVideo) panels.filter { it !in PhotoPanels } else panels.toList()
 
     companion object {
-        private val PhotoPanels = setOf(Panel.HDR, Panel.RESTORE, Panel.BLUR, Panel.MARGINS)
+        private val PhotoPanels = setOf(Panel.HDR, Panel.RESTORE, Panel.BLUR, Panel.MOTION, Panel.MARGINS)
 
         /** The tools for a photo, in their order. */
         val OfPhotos = entries - TIME - SOUND

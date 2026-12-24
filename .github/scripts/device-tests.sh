@@ -22,7 +22,9 @@ unsent="$(mktemp -u)"
 report_unsent() {
   sleep 200 || return
   adb logcat -d -s TestRunner:I | grep -q 'started' && return
-  echo "The app did not arrive on the device"
+  echo "The app did not arrive on the device. What it is doing:"
+  adb shell 'ps | grep -E "dex2oat|installd|adbd"; ls -l /data/local/tmp /data/app/vmdl*' | cut -c1-200
+  adb logcat -d | grep -iE 'PackageManager|installd|dex2oat|PackageInstaller|adbd|lowmem' | tail -n 25 | cut -c1-240
   touch "$unsent"
   adb reconnect
 }

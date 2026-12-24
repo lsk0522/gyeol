@@ -230,7 +230,19 @@ def grant():
 
 
 def install(apk, *options):
-    result = run("adb", "install", *options, apk)
+    # On the old Android, sending a large file sometimes never ends. Then the connection has to start over.
+    for _ in range(3):
+        try:
+            result = subprocess.run(
+                ["adb", "install", "--no-streaming", *options, apk], capture_output=True, text=True, timeout=120,
+            )
+            break
+        except subprocess.TimeoutExpired:
+            print(f"Sending {apk} did not end, trying again")
+            run("adb", "reconnect")
+            run("adb", "wait-for-device")
+    else:
+        sys.exit(f"Could not send {apk}")
     if "Success" not in result.stdout:
         sys.exit(f"Could not install {apk}: {result.stdout}{result.stderr}")
 

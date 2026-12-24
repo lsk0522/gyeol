@@ -65,7 +65,7 @@
 <h2 align="center">지금은</h2>
 
 <p align="center">
-  <b>안드로이드 7 이상이면 바로 써 볼 수 있어요.</b> 아직 다듬는 중인 시험 버전이에요.<br>
+  <b>안드로이드 7 이상이면 바로 써 볼 수 있어요.</b> 계획한 기능이 거의 다 들어간 1.0 베타예요.<br>
   사진과 영상을 모두 보정할 수 있어요. iOS 18 이상은 그다음에 만나요.
 </p>
 
@@ -95,7 +95,7 @@ It means *grain*, the pattern that layers and fibers leave behind. Koreans hear 
 
 Photos have a grain too, in their light and color. Gyeol reads the scene in a photo, offers three fitting corrections, and lets you pick one, with full manual control for those who want it. Everything happens on your device: the app has no permission to use the internet, and there are no ads.
 
-Test versions for Android 7+ are on the [releases page](https://github.com/lsk0522/gyeol/releases). They correct both photos and videos. iOS 18+ comes after that. The pictures on this page are illustrations, not app screenshots.
+The 1.0 beta for Android 7+ is on the [releases page](https://github.com/lsk0522/gyeol/releases). It corrects both photos and videos. iOS 18+ comes after that. The pictures on this page are illustrations, not app screenshots.
 
 </details>
 

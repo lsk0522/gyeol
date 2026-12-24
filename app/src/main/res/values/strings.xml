@@ -782,7 +782,7 @@
         <item quantity="other">%1$d blemishes</item>
     </plurals>
 
-    <!-- Videos (0.9.0) -->
+    <!-- Videos -->
     <string name="video_channel">Saving videos</string>
     <string name="video_saving_percent">Saving video, %1$d%%</string>
     <string name="video_saved">Video saved</string>

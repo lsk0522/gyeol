@@ -157,6 +157,12 @@ class ScreenshotTest(name: String, qualifiers: String, fontScale: Float) : Scree
         rule.onNode(hasContentDescription(string(R.string.batch_leave_out, 4))).performScrollTo().performClick()
         rule.waitForIdle()
         shoot("batch")
+        tap(R.string.batch_same)
+        shoot("batch_looks")
+        tap(R.string.filter_warm)
+        awaitPhotos()
+        shoot("batch_same")
+        tap(R.string.batch_each)
         rule.onNode(hasText(plural(R.plurals.batch_save, 5)) and hasClickAction()).performClick()
         rule.waitUntil(TIMEOUT) { tools.saver.progress.value?.done == 2 }
         awaitPhotos()

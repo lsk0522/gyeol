@@ -16,6 +16,7 @@ import io.github.lsk0522.gyeol.core.auto.PhotoFacts
 import io.github.lsk0522.gyeol.core.auto.Plan
 import io.github.lsk0522.gyeol.core.auto.Style
 import io.github.lsk0522.gyeol.core.edit.Edits
+import io.github.lsk0522.gyeol.core.edit.Preset
 import io.github.lsk0522.gyeol.edit.GlException
 import io.github.lsk0522.gyeol.library.openToEdit
 import kotlinx.coroutines.MainScope
@@ -46,6 +47,10 @@ class BatchSession(private val tools: AutoTools, uris: List<Uri>, private val se
     var style by mutableStateOf<Style?>(null)
         private set
 
+    /** The same edits for every photo, instead of a correction of its own for each. */
+    var look by mutableStateOf<Preset?>(null)
+        private set
+
     /** Those that would be saved now. */
     val chosen: List<BatchItem> get() = items.filter { !it.isLeftOut && !it.isUnreadable }
     val read: Int get() = items.count { it.isRead }
@@ -63,14 +68,22 @@ class BatchSession(private val tools: AutoTools, uris: List<Uri>, private val se
         }
     }
 
+    fun use(look: Preset) {
+        this.look = look
+    }
+
     /** One style for all, also for those that had been given another one. */
     fun choose(style: Style?) {
+        look = null
         this.style = style
         items.forEach { it.choice = it.choice.copy(style = null) }
     }
 
     fun plan(item: BatchItem): Plan? =
         item.facts?.plan(item.choice.copy(style = item.choice.style ?: style), settings)
+
+    /** What will be done to a photo. Null while nobody knows. */
+    fun edits(item: BatchItem): Edits? = if (item.isUnreadable) null else look?.applyTo(Edits()) ?: plan(item)?.edits
 
     /** The corrected photo, small. Null when it cannot be made. */
     suspend fun picture(item: BatchItem, edits: Edits): Bitmap? {
@@ -86,7 +99,7 @@ class BatchSession(private val tools: AutoTools, uris: List<Uri>, private val se
         return picture
     }
 
-    fun jobs(): List<SaveJob> = chosen.mapNotNull { item -> plan(item)?.let { SaveJob(item.uri, it.edits) } }
+    fun jobs(): List<SaveJob> = chosen.mapNotNull { item -> edits(item)?.let { SaveJob(item.uri, it) } }
 
     override fun onRetained() = Unit
     override fun onEnteredComposition() = Unit

@@ -36,6 +36,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -67,6 +69,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -86,6 +89,12 @@ import io.github.lsk0522.gyeol.auto.BatchSaver
 import io.github.lsk0522.gyeol.auto.BatchSession
 import io.github.lsk0522.gyeol.core.AppSettings
 import io.github.lsk0522.gyeol.core.auto.Style
+import io.github.lsk0522.gyeol.core.edit.Edits
+import io.github.lsk0522.gyeol.core.edit.Filter
+import io.github.lsk0522.gyeol.core.edit.LookChoice
+import io.github.lsk0522.gyeol.core.edit.Part
+import io.github.lsk0522.gyeol.core.edit.Preset
+import io.github.lsk0522.gyeol.edit.EditorTools
 import io.github.lsk0522.gyeol.library.loadPhoto
 
 /** @property hasPlaces whether the photos come from the gallery, where Android asks before telling where they were taken */
@@ -118,10 +127,11 @@ internal fun BatchPages(
         if (index == null) {
             pages.SaveableStateProvider("all") {
                 Review(
-                    session, settings, batch.hasPlaces, onBack, { opened = it },
+                    session, tools, settings, batch.hasPlaces, onBack, { opened = it },
                 ) {
                     // Photos that were set one by one say what the user likes.
-                    val decided = session.chosen.filter { it.choice.style != null }.mapNotNull(session::plan)
+                    val decided = if (session.look != null) emptyList()
+                    else session.chosen.filter { it.choice.style != null }.mapNotNull(session::plan)
                     update { now ->
                         val auto = decided.fold(now.auto) { auto, plan ->
                             auto.learned(plan.reading.subject, plan.style, plan.strength)
@@ -150,7 +160,7 @@ internal fun BatchPages(
 
 @Composable
 private fun Review(
-    session: BatchSession, settings: AppSettings, hasPlaces: Boolean,
+    session: BatchSession, tools: AutoTools, settings: AppSettings, hasPlaces: Boolean,
     onBack: () -> Unit, onOpen: (Int) -> Unit, onSave: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -158,6 +168,7 @@ private fun Review(
     val grid = rememberLazyGridState()
     val request = rememberSaveRequest(hasPlaces && settings.saveOptions.keepLocation, notifies = true, save = onSave)
     val context = LocalContext.current
+    var choosesLook by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(
             WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
@@ -173,10 +184,20 @@ private fun Review(
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                BarTextScale {
-                    Segments(
-                        listOf(null) + Style.entries, session.style,
-                        { stringResource(it?.shortLabel ?: R.string.batch_each) }, fills = true, onSelect = session::choose,
+                val look = session.look
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BarTextScale {
+                        // The place in the list, because "no style" is one of the choices.
+                        val styles = listOf(null) + Style.entries
+                        Segments(
+                            styles.indices.toList(), if (look == null) styles.indexOf(session.style) else null,
+                            { stringResource(styles[it]?.shortLabel ?: R.string.batch_each) }, fills = true,
+                            onSelect = { session.choose(styles[it]) },
+                        )
+                    }
+                    TextKey(
+                        if (look == null) stringResource(R.string.batch_same) else stringResource(R.string.batch_same_change, look.name),
+                        { choosesLook = true },
                     )
                 }
             }
@@ -185,7 +206,7 @@ private fun Review(
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
-                    stringResource(R.string.batch_note), Modifier.padding(top = 8.dp),
+                    stringResource(if (session.look == null) R.string.batch_note else R.string.batch_same_note), Modifier.padding(top = 8.dp),
                     size = 13.5.sp, color = colors.muted, align = TextAlign.Center,
                 )
             }
@@ -206,6 +227,40 @@ private fun Review(
                 request.start, enabled = session.read == total && count > 0,
             )
         }
+    }
+    Sheet(choosesLook, { choosesLook = false }) {
+        LooksPage(tools.editor, session.look, { choosesLook = false }) {
+            session.use(it)
+            choosesLook = false
+        }
+    }
+}
+
+/** The user's own edits and the filters, to give all photos the same. */
+@Composable
+private fun LooksPage(tools: EditorTools, chosen: Preset?, onClose: () -> Unit, onChoose: (Preset) -> Unit) = SheetPage(
+    stringResource(R.string.batch_same_title), { SheetBar(it, end = { TextKey(stringResource(R.string.edit_cancel), onClose) }) },
+) {
+    val presets by tools.presets.presets.collectAsState()
+    val copied = tools.copied?.let { Preset.of(stringResource(R.string.batch_copied), it, Part.Usual) }
+    val own = listOfNotNull(copied) + presets?.all.orEmpty().mapIndexed { index, preset -> preset.copy(name = preset.shownName(index)) }
+    val filters = Filter.entries.map { Preset(stringResource(it.label), Edits().withFilter(LookChoice(it.id)), setOf(Part.FILTER)) }
+    GroupTitle(stringResource(R.string.batch_own), first = true)
+    if (own.isEmpty()) GroupNote(stringResource(R.string.batch_own_none)) else Looks(own, chosen, onChoose)
+    GroupTitle(stringResource(R.string.tab_filter))
+    Looks(filters, chosen, onChoose)
+}
+
+@Composable
+private fun Looks(looks: List<Preset>, chosen: Preset?, onChoose: (Preset) -> Unit) = Group(Modifier.selectableGroup()) {
+    looks.forEachIndexed { index, look ->
+        if (index > 0) Divider(start = SideSpace)
+        val touch = rememberTouch()
+        val on = look == chosen
+        ListRow(
+            look.name,
+            Modifier.selectable(on, touch.interaction, null, role = Role.RadioButton) { onChoose(look) }.pressedRow(touch),
+        ) { if (on) Icon(R.drawable.ic_check, size = 20.dp, color = LocalColors.current.tint) }
     }
 }
 
@@ -231,10 +286,13 @@ private fun Photo(session: BatchSession, item: BatchItem, number: Int, settings:
     val colors = LocalColors.current
     val touch = rememberTouch()
     val plan = session.plan(item)
-    val picture by produceState<Bitmap?>(null, item, plan?.edits) { plan?.let { value = session.picture(item, it.edits) } }
+    val look = session.look
+    val edits = session.edits(item)
+    val picture by produceState<Bitmap?>(null, item, edits) { edits?.let { value = session.picture(item, it) } }
     val words = when {
         item.isUnreadable -> stringResource(R.string.batch_unreadable)
         item.isLeftOut -> stringResource(R.string.batch_left_out)
+        look != null -> look.name
         plan == null -> stringResource(R.string.auto_reading)
         else -> stringResource(plan.style.label)
     }
@@ -244,7 +302,7 @@ private fun Photo(session: BatchSession, item: BatchItem, number: Int, settings:
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(1.1f)
-                .touchable(touch, enabled = plan != null, onClick = onOpen)
+                .touchable(touch, enabled = plan != null && look == null, onClick = onOpen)
                 .shrinks(touch, by = 3.dp)
                 .alpha(if (item.isLeftOut || item.isUnreadable) 0.35f else 1f)
                 .clip(RoundedCornerShape(8.dp))
@@ -254,7 +312,7 @@ private fun Photo(session: BatchSession, item: BatchItem, number: Int, settings:
             picture?.let {
                 Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
-            if (plan != null) {
+            if (plan != null && look == null) {
                 Row(
                     Modifier
                         .align(Alignment.BottomStart)

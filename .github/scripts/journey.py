@@ -17,7 +17,7 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageStat
 
 APP = "io.github.lsk0522.gyeol"
 PHOTO = "/sdcard/Pictures/gyeol-journey.jpg"
@@ -43,6 +43,9 @@ class Words:
     def __init__(self, folder):
         tree = ET.parse(ROOT / f"app/src/main/res/{folder}/strings.xml")
         self.all = {s.get("name"): "".join(s.itertext()) for s in tree.getroot().iter("string")}
+        # The form for many. The number in it fits any.
+        for many in tree.getroot().iter("plurals"):
+            self.all[many.get("name")] = "".join(many.find("item[@quantity='other']").itertext())
 
     def __getitem__(self, name):
         text = self.all[name].replace("\\n", "\n").replace("\\'", "'").replace("%%", "%")
@@ -178,37 +181,39 @@ def make_photo():
     ])
     file = Path("journey.jpg")
     small.resize(SIZE, Image.Resampling.BICUBIC).save(file, quality=92)
-    adb("mkdir", "-p", "/sdcard/Pictures")
-    run("adb", "push", str(file), PHOTO)
-    file.unlink()
-    # Right after the start Android may not be listening yet.
-    end = time.time() + 240
+    # Right after the start the storage may not be there yet, and Android may not be listening.
+    end = time.time() + 180
     while Path(PHOTO).name not in adb("content", "query", "--uri", IMAGES, "--projection", "_data"):
         if time.time() > end:
-            sys.exit("Android does not see the photo")
+            sys.exit(f"Android does not see the photo. {adb('ls', '-l', '/sdcard/Pictures')} {adb('dumpsys', 'mount')[-3000:]}")
+        if adb("stat", "-c", "%s", PHOTO).strip() != str(file.stat().st_size):
+            adb("mkdir", "-p", "/sdcard/Pictures")
+            print("Copying the photo:", run("adb", "push", str(file), PHOTO).stdout.strip())
         adb("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file://{PHOTO}")
         adb("content", "call", "--uri", "content://media/", "--method", "scan_volume", "--arg", "external_primary")
-        time.sleep(3)
+        time.sleep(5)
+    file.unlink()
 
 
 def saved():
     """What this app has put into the gallery."""
     rows = adb("content", "query", "--uri", IMAGES, "--projection", "_id:_data")
-    return dict(re.findall(r"_id=(\d+), _data=(\S*_Gyeol\S*)", rows))
+    return dict(re.findall(r"_id=(\d+), _data=(.*_Gyeol.*)", rows))  # Android may add " (1)" to a name.
 
 
-def wait_for_new(before):
-    end = time.time() + 90
+def wait_for_new(before, count=1):
+    """The places of [count] photos that were not there before, or of the only one."""
+    end = time.time() + 90 * count
     while time.time() < end:
-        new = {key: path for key, path in saved().items() if key not in before}
-        if new:
-            return next(iter(new.values()))
+        new = [path for key, path in saved().items() if key not in before]
+        if len(new) >= count:
+            return new if count > 1 else new[0]
         time.sleep(1)
-    sys.exit("Nothing new came into the gallery")
+    sys.exit(f"Less than {count} new photos came into the gallery")
 
 
 def picture(path):
-    data = subprocess.run(["adb", "exec-out", "cat", path], capture_output=True).stdout
+    data = subprocess.run(["adb", "exec-out", f"cat '{path}'"], capture_output=True).stdout
     image = Image.open(io.BytesIO(data)).convert("RGB")
     image.load()
     return image
@@ -475,6 +480,31 @@ def journey(language, folder, dark):
         "--eu", "android.intent.extra.STREAM", f"{IMAGES}/{sent}", "-n", f"{APP}/.MainActivity")
     phone.find(words["auto_compare"], seconds=120)
     phone.shoot("shared")
+
+    # The same filter for every photo at once.
+    adb("am", "force-stop", APP)
+    phone.open()
+    phone.tap(words["tab_photo"], last=True)
+    phone.tap(words["select"])
+    phone.tap(words["select_all"])
+    phone.shoot("selected")
+    before = saved()
+    phone.tap(words["select_go"])
+    phone.find(words["batch_save"], seconds=180)
+    phone.tap(words["batch_same"])
+    phone.scroll_to(words["filter_strong_mono"])
+    phone.tap(words["filter_strong_mono"])
+    time.sleep(6)
+    phone.shoot("same_for_all")
+    phone.tap(words["batch_save"])
+    phone.find(words["batch_saved"], seconds=300)
+    phone.shoot("all_saved")
+    all_gray = [picture(path) for path in wait_for_new(before, count=len(before) + 1)]
+    for gray in all_gray:
+        red, green, blue = ImageStat.Stat(gray).mean
+        if gray.size != SIZE or max(red, green, blue) - min(red, green, blue) > 3:
+            sys.exit(f"A black and white photo came out with {gray.size} and {red:.0f}, {green:.0f}, {blue:.0f}")
+    print(f"{phone.name}: the same filter on {len(all_gray)} photos")
     phone.check_health()
     for key in saved():
         adb("content", "delete", "--uri", f"{IMAGES}/{key}")

@@ -17,10 +17,28 @@ report_standstill() {
   pkill -f connectedDebugAndroidTest
 }
 
+# On the old Android, sending a large APK sometimes never ends. Nothing has been tested then, so it is sent once more.
+unsent="$(mktemp -u)"
+report_unsent() {
+  sleep 200 || return
+  adb logcat -d -s TestRunner:I | grep -q 'started' && return
+  echo "The app did not arrive on the device"
+  touch "$unsent"
+  adb reconnect
+}
+
 report_standstill &
 watcher=$!
+report_unsent &
+sender=$!
 ./gradlew :app:connectedDebugAndroidTest
 status=$?
+pkill -P $sender
+if [ -e "$unsent" ]; then
+  adb wait-for-device
+  ./gradlew :app:connectedDebugAndroidTest
+  status=$?
+fi
 pkill -P $watcher
 mkdir -p app/build/outputs/device
 adb pull /data/local/tmp/gyeol-screens app/build/outputs/device/ || true

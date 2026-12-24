@@ -147,12 +147,15 @@ class ScreenshotTest(name: String, qualifiers: String, fontScale: Float) : Scree
         repeat(6) { rule.onAllNodes(isPhoto())[if (it < 2) it else it + 1].performClick() }
         awaitPhotos()
         shoot("select")
+        // One less fits on a small screen.
+        val count = if (rule.onAllNodes(hasText(plural(R.plurals.select_go, 6))).fetchSemanticsNodes().isEmpty()) 5 else 6
         rule.onNode(hasText(string(R.string.merge_go)) and hasClickAction()).performClick()
         awaitPhotos()
         shoot("merge")
         back()
-        rule.onNode(hasText(plural(R.plurals.select_go, 6)) and hasClickAction()).performClick()
-        rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasText(plural(R.plurals.batch_save, 6))).fetchSemanticsNodes().isNotEmpty() }
+        awaitPhotos()
+        rule.onNode(hasText(plural(R.plurals.select_go, count)) and hasClickAction()).performClick()
+        rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasText(plural(R.plurals.batch_save, count))).fetchSemanticsNodes().isNotEmpty() }
         awaitPhotos()
         rule.onNode(hasContentDescription(string(R.string.batch_leave_out, 4))).performScrollTo().performClick()
         rule.waitForIdle()
@@ -163,7 +166,7 @@ class ScreenshotTest(name: String, qualifiers: String, fontScale: Float) : Scree
         awaitPhotos()
         shoot("batch_same")
         tap(R.string.batch_each)
-        rule.onNode(hasText(plural(R.plurals.batch_save, 5)) and hasClickAction()).performClick()
+        rule.onNode(hasText(plural(R.plurals.batch_save, count - 1)) and hasClickAction()).performClick()
         rule.waitUntil(TIMEOUT) { tools.saver.progress.value?.done == 2 }
         awaitPhotos()
         shoot("batch_saving")

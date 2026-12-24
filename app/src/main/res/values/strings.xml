@@ -963,7 +963,7 @@
     <string name="merge_round">Sphere</string>
     <string name="merge_cylinder">Cylinder</string>
     <string name="merge_flat">Flat</string>
-    <string name="merge_clean">Movement</string>
+    <string name="merge_clean">Motion</string>
     <string name="merge_clean_none">Leave</string>
     <string name="merge_clean_little">Low</string>
     <string name="merge_clean_usual">Medium</string>

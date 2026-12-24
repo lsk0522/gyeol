@@ -40,13 +40,19 @@ import io.github.lsk0522.gyeol.video.VideoTools
  *
  * @property takenAt null for a file that was picked
  * @property start edits to begin with. Without them, those that were kept for the video come back.
+ * @property tool what the user came for, if it was one of the tools in the menu
  */
-data class EditedVideo(val uri: Uri, val takenAt: Long? = null, val start: VideoEdits? = null) {
+internal data class EditedVideo(
+    val uri: Uri, val takenAt: Long? = null, val start: VideoEdits? = null, val tool: ToolStart? = null,
+) {
     companion object {
         val Saver: Saver<EditedVideo?, Any> = listSaver(
-            save = { edited -> edited?.let { listOf(it.uri.toString(), it.takenAt, it.start?.encode()) }.orEmpty() },
-            restore = { (uri, takenAt, start) ->
-                EditedVideo((uri as String).toUri(), takenAt as Long?, (start as String?)?.let(VideoEdits::decode))
+            save = { edited -> edited?.let { listOf(it.uri.toString(), it.takenAt, it.start?.encode(), it.tool?.save()) }.orEmpty() },
+            restore = { (uri, takenAt, start, tool) ->
+                EditedVideo(
+                    (uri as String).toUri(), takenAt as Long?, (start as String?)?.let(VideoEdits::decode),
+                    (tool as List<*>?)?.let(ToolStart::restore),
+                )
             },
         )
     }
@@ -71,7 +77,7 @@ internal fun VideoEditorPages(
         VideoSession(context.applicationContext, tools, videos, edited.uri, edited.takenAt, edited.start.takeIf { !started })
     }
     LaunchedEffect(Unit) { started = true }
-    val state = rememberEditorState(ToolGroup.TIME)
+    val state = rememberEditorState(ToolGroup.TIME, edited.tool)
     var page by rememberSaveable { mutableStateOf(EditorPage.EDIT) }
     val saved = rememberSaveableStateHolder()
     val more = rememberLauncherForActivityResult(PickMultipleVisualMedia(MOST_ADDED), session::add)

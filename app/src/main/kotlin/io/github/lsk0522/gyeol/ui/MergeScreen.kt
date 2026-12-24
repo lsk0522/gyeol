@@ -35,17 +35,25 @@ import io.github.lsk0522.gyeol.edit.PhotoMerger
 import io.github.lsk0522.gyeol.edit.SaveException
 import io.github.lsk0522.gyeol.raw.PhotoMerge
 
-/** Photos that are to become one. */
-data class Merged(val photos: List<Uri>) {
+/**
+ * Photos that are to become one.
+ *
+ * @property kind what the user asked for in the menu
+ */
+internal data class Merged(val photos: List<Uri>, val kind: MergeKind? = null) {
     companion object {
         val Saver: Saver<Merged?, Any> = listSaver(
-            save = { merged -> merged?.photos?.map(Uri::toString).orEmpty() },
-            restore = { all -> Merged(all.map { it.toUri() }) },
+            save = { merged -> merged?.let { listOf(it.kind?.name.orEmpty()) + it.photos.map(Uri::toString) }.orEmpty() },
+            restore = { all -> Merged(all.drop(1).map { it.toUri() }, MergeKind.entries.find { it.name == all[0] }) },
         )
     }
 }
 
-private enum class Kind(@StringRes val label: Int) { LIGHT(R.string.merge_hdr), VIEWS(R.string.merge_panorama) }
+internal enum class MergeKind(@StringRes val label: Int) {
+    LIGHT(R.string.merge_hdr), VIEWS(R.string.merge_panorama);
+
+    fun plan(): MergePlan = if (this == LIGHT) MergePlan.Light() else MergePlan.Views()
+}
 
 private val PhotoMerge.Shape.label: Int
     get() = when (this) {
@@ -59,10 +67,10 @@ private val Cleaning = listOf(R.string.merge_clean_none, R.string.merge_clean_li
 /** Makes one photo out of several, and goes on to edit it. */
 @Composable
 internal fun MergeScreen(merged: Merged, merger: PhotoMerger, onBack: () -> Unit, onEdit: (Uri) -> Unit) {
-    val session = retain(merged) { MergeSession(merger, merged.photos) }
+    val session = retain(merged) { MergeSession(merger, merged.photos, merged.kind?.plan()) }
     BackHandler { if (session.isSaving) session.stop() else onBack() }
     val request = rememberSaveRequest(keepsLocation = true) { session.finish(onEdit) }
-    Screen(stringResource(R.string.merge_title), onBack, backTo = R.string.tab_photo) {
+    Screen(stringResource(R.string.merge_title), onBack, backTo = if (merged.kind == null) R.string.tab_photo else R.string.tab_menu) {
         Preview(session)
         val plan = session.plan
         if (plan != null) MergeChoices(session, plan)
@@ -119,9 +127,10 @@ private fun MergeChoices(session: MergeSession, plan: MergePlan) {
     val enabled = !session.isSaving
     val together = session.taken?.together ?: 1
     Group {
-        Choice(R.string.merge_kind, Kind.entries, if (plan is MergePlan.Light) Kind.LIGHT else Kind.VIEWS, { stringResource(it.label) }, enabled) {
-            session.choose(if (it == Kind.LIGHT) MergePlan.Light() else MergePlan.Views())
-        }
+        Choice(
+            R.string.merge_kind, MergeKind.entries, if (plan is MergePlan.Light) MergeKind.LIGHT else MergeKind.VIEWS,
+            { stringResource(it.label) }, enabled,
+        ) { session.choose(it.plan()) }
     }
     if (plan is MergePlan.Views && together > 1) GroupNote(stringResource(R.string.merge_rows, together))
     Spacer(Modifier.height(20.dp))

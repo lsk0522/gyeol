@@ -63,7 +63,7 @@ internal fun AutoStartScreen(
 }
 
 /** Android's picker allows no more than this on some phones. */
-private const val MOST_PICKED = 100
+internal const val MOST_PICKED = 100
 
 /** The page for automatic correction in the settings. */
 @Composable

@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -50,7 +51,13 @@ import kotlinx.coroutines.flow.first
 @Composable
 internal fun ExpertPages(
     tools: EditorTools, videos: VideoDrafts, library: LibraryStore, onEdit: (Edited) -> Unit, onEditVideo: (EditedVideo) -> Unit,
-) {
+) = WithPresets(tools, library, R.string.tab_expert) { onPresets ->
+    ExpertScreen(tools.drafts, videos, onEdit, onEditVideo, onPresets)
+}
+
+/** A page of a tab that leads to the user's presets, called [name]. */
+@Composable
+internal fun WithPresets(tools: EditorTools, library: LibraryStore, @StringRes name: Int, page: @Composable (onPresets: () -> Unit) -> Unit) {
     var showsPresets by rememberSaveable { mutableStateOf(false) }
     AnimatedContent(
         showsPresets,
@@ -59,12 +66,12 @@ internal fun ExpertPages(
             slideInHorizontally(tween(220)) { side * it / 8 } + fadeIn(tween(180)) togetherWith
                 slideOutHorizontally(tween(220)) { -side * it / 8 } + fadeOut(tween(140))
         },
-        label = "expert",
+        label = "presets",
     ) { presets ->
         if (presets) {
-            PresetsScreen(tools, { tools.newestPhoto(library) }) { showsPresets = false }
+            PresetsScreen(tools, { tools.newestPhoto(library) }, name) { showsPresets = false }
         } else {
-            ExpertScreen(tools.drafts, videos, onEdit, onEditVideo) { showsPresets = true }
+            page { showsPresets = true }
         }
     }
 }

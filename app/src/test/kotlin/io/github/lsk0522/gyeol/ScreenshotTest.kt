@@ -26,8 +26,6 @@ class ScreenshotTest(name: String, qualifiers: String, fontScale: Float) : Scree
         rule.setContent { App() }
 
         shoot("photo_denied")
-        tap(R.string.tab_menu)
-        shoot("menu")
         tap(R.string.tab_settings)
         shoot("settings")
         rule.onNode(hasText(string(R.string.settings_donate))).performScrollTo()

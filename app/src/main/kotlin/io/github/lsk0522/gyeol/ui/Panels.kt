@@ -111,6 +111,8 @@ internal enum class Panel(@StringRes val label: Int, val adjustments: List<Adjus
         else -> edits.reset(adjustments)
     }
 
+    val group: ToolGroup get() = ToolGroup.entries.first { this in it.panels }
+
     /** Whether [repair] is made and undone here. */
     operator fun contains(repair: Repair): Boolean = when (repair) {
         is Repair.Erase -> this == if (repair.found is Shape.Person) PEOPLE else ERASE_OBJECT
@@ -308,6 +310,29 @@ internal class EditorState(group: ToolGroup = ToolGroup.LIGHT) {
     }
 }
 
+/**
+ * Where the editor opens for someone who chose a tool before the photo.
+ *
+ * @property adjustment the value in [panel] that was looked for
+ * @property shape what kind of mask to begin
+ */
+internal data class ToolStart(val panel: Panel, val adjustment: Adjustment? = null, val shape: Shape? = null) {
+    fun save(): List<Any?> = arrayListOf(panel, adjustment, shape?.let(MaskShapes::indexOf))
+
+    companion object {
+        val Saver: Saver<ToolStart?, Any> = listSaver({ it?.save().orEmpty() }, ::restore)
+
+        fun restore(saved: List<*>) =
+            ToolStart(saved[0] as Panel, saved[1] as Adjustment?, (saved[2] as Int?)?.let(MaskShapes::getOrNull))
+    }
+}
+
+/** @param group what is open unless [start] says something else */
 @Composable
-internal fun rememberEditorState(start: ToolGroup): EditorState =
-    rememberSaveable(saver = EditorState.Saver) { EditorState(start) }
+internal fun rememberEditorState(group: ToolGroup, start: ToolStart? = null): EditorState =
+    rememberSaveable(saver = EditorState.Saver) {
+        EditorState(group).apply {
+            if (start != null) open(start.panel.group, start.panel)
+            start?.adjustment?.let(::open)
+        }
+    }

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isToggleable
@@ -179,9 +180,9 @@ class AppFlowTest {
     fun menuSearchFindsFeatures() {
         openTab(Destination.MENU)
         val search = rule.onNode(hasContentDescription(text(R.string.menu_search)))
-        search.performTextInput(text(R.string.tool_crop))
-        // Cropping is one of the expert tools, so that tab is found next to the one in the bar.
-        rule.onAllNodes(hasText(text(R.string.tab_expert)) and hasClickAction()).assertCountEquals(2)
+        search.performTextInput(text(R.string.panel_perspective))
+        // Once for photos and once for videos.
+        rule.onAllNodes(hasText(text(R.string.panel_perspective)) and hasClickAction() and !hasSetTextAction()).assertCountEquals(2)
         rule.onAllNodesWithText(text(R.string.tool_stabilize)).assertCountEquals(0)
         search.performTextInput("zzz")
         rule.onNode(hasText(text(R.string.menu_no_results))).assertExists()

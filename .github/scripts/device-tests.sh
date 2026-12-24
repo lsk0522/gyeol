@@ -39,7 +39,10 @@ for try in 1 2 3; do
   pkill -P $watcher
   [ -e "$unsent" ] || break
   echo "Attempt $try ended before any test began"
-  adb wait-for-device
+  # An emulator that got stuck like this takes nothing large any more until it starts anew.
+  timeout 60 adb reboot; sleep 10
+  timeout 240 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+  sleep 10
 done
 mkdir -p app/build/outputs/device
 adb pull /data/local/tmp/gyeol-screens app/build/outputs/device/ || true

@@ -8,18 +8,18 @@ public class T {
     GLES30.glTexParameteri(3553,10241,min);GLES30.glTexParameteri(3553,10240,9729);GLES30.glTexParameteri(3553,10242,33071);GLES30.glTexParameteri(3553,10243,33071);return id[0];}
   static void frag(int p,String n,float a,float b,float c,int k){int l=GLES30.glGetUniformLocation(p,n); if(l<0)System.out.println("no "+n); if(k==3)GLES30.glUniform3f(l,a,b,c); else GLES30.glUniform2f(l,a,b);}
   
-  static EGLContext c; static EGLSurface s; static int p; static int target;
-  static void open(){ c=EGL14.eglCreateContext(d,cfg,EGL14.EGL_NO_CONTEXT,new int[]{0x3098,3,0x3038},0);
-    s=EGL14.eglCreatePbufferSurface(d,cfg,new int[]{0x3057,1,0x3056,1,0x3038},0);
-    if(!EGL14.eglMakeCurrent(d,s,s,c))System.out.println("no current"); }
-  static void close(){ EGL14.eglMakeCurrent(d,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT);EGL14.eglDestroySurface(d,s);EGL14.eglDestroyContext(d,c);EGL14.eglReleaseThread(); }
+  static class G { EGLContext c; EGLSurface s; } static final ThreadLocal<G> own=ThreadLocal.withInitial(G::new);
+  static void open(){ G g=own.get(); g.c=EGL14.eglCreateContext(d,cfg,EGL14.EGL_NO_CONTEXT,new int[]{0x3098,3,0x3038},0);
+    g.s=EGL14.eglCreatePbufferSurface(d,cfg,new int[]{0x3057,1,0x3056,1,0x3038},0);
+    if(!EGL14.eglMakeCurrent(d,g.s,g.s,g.c))System.out.println("no current"); }
+  static void close(){ G g=own.get(); EGL14.eglMakeCurrent(d,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT);EGL14.eglDestroySurface(d,g.s);EGL14.eglDestroyContext(d,g.c);EGL14.eglReleaseThread(); }
   static String e(){ return "0x"+Integer.toHexString(GLES30.glGetError()); }
   static int get(int n){ int[] v=new int[1]; GLES30.glGetIntegerv(n,v,0); return v[0]; }
   static ByteBuffer read(){ ByteBuffer q=ByteBuffer.allocateDirect(1280);GLES30.glReadPixels(0,100,320,1,6408,5121,q);return q; }
   static String told(ByteBuffer q){ java.util.TreeMap<String,Integer> m=new java.util.TreeMap<>(); for(int i=0;i<320;i++)m.merge(Integer.toHexString(q.getInt(i*4)),1,Integer::sum); return m.toString(); }
   static boolean draw(float tilt,int i,ByteBuffer photo,ByteBuffer near){
     int[] fb=new int[1];GLES30.glGenFramebuffers(1,fb,0);
-    p=GLES30.glCreateProgram();
+    int p=GLES30.glCreateProgram();
     int[] t={35633,35632};String[] src={VS,FS};int[] shs=new int[2];
     for(int k=0;k<2;k++){int sh=GLES30.glCreateShader(t[k]);shs[k]=sh;GLES30.glShaderSource(sh,src[k]);GLES30.glCompileShader(sh);GLES30.glAttachShader(p,sh);}
     GLES30.glLinkProgram(p);int[] st=new int[1];GLES30.glGetProgramiv(p,35714,st,0);if(st[0]==0)System.out.println("link "+GLES30.glGetProgramInfoLog(p));
@@ -61,19 +61,22 @@ public class T {
     ByteBuffer photo=ByteBuffer.allocateDirect(320*200*4),near=ByteBuffer.allocateDirect(320*200);
     for(int i=0;i<64000;i++){int x=i%320;boolean r=x>=80&&x<90,b=x>=240&&x<250;photo.put((byte)(b?0:255)).put((byte)(r||b?0:255)).put((byte)(r?0:255)).put((byte)255);near.put((byte)(x>=60&&x<=110?255:0));}
     int n=Integer.parseInt(a[1]);
-    // new: a context for each picture, as in the test. tidy: the same, with everything deleted first. wait: the same as new,
-    // with a pause after closing. one: a single context for all pictures.
+    // left: other threads end without closing their context, like those of a PhotoEngine that nobody closed.
+    // closed: the same threads close it first. alone: no other threads.
     for(String mode:a[0].split(",")){
-      tidy=mode.equals("tidy")||mode.equals("one"); int bad=0,i=0;long t0=System.currentTimeMillis();
-      if(mode.equals("one"))open();
-      for(;i<n&&System.currentTimeMillis()-t0<240000;i++){
-        if(!mode.equals("one"))open();
-        if(!draw(i%2==0?0f:.06f,i,photo,near))bad++;
-        if(!mode.equals("one"))close();
-        if(mode.equals("wait"))Thread.sleep(60);
+      tidy=false; int bad=0,i=0;long t0=System.currentTimeMillis();
+      final java.util.concurrent.atomic.AtomicInteger badThere=new java.util.concurrent.atomic.AtomicInteger();
+      for(;i<n&&System.currentTimeMillis()-t0<150000;i++){
+        final boolean closes=mode.equals("closed"); Thread th=null;
+        if(!mode.equals("alone")){
+          final ByteBuffer p2=photo.duplicate(),n2=near.duplicate(); final int k=i;
+          th=new Thread(){public void run(){ open(); if(!draw(0f,1000000+k,p2,n2))badThere.incrementAndGet(); if(closes)close(); }};
+          th.start();
+        }
+        open(); if(!draw(i%2==0?0f:.06f,i,photo,near))bad++; close();
+        if(th!=null)th.join();
       }
-      if(mode.equals("one"))close();
-      System.out.println("RESULT "+mode+": "+bad+" bad of "+i+" in "+(System.currentTimeMillis()-t0)/1000+" s");
+      System.out.println("RESULT "+mode+": "+bad+" bad of "+i+", "+badThere+" bad in other threads, in "+(System.currentTimeMillis()-t0)/1000+" s");
     }
   }
 }

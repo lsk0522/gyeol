@@ -9,6 +9,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.opengl.EGL14
 import android.opengl.GLES30
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -172,14 +173,36 @@ class PhotoRemakerTest {
                     if (isRed) red > 200 && blue < 100 else blue > 200 && red < 100
                 }
                 if (found.isEmpty()) {
+                    // What else still works, one step after the other, each with the error that it leaves.
+                    val report = StringBuilder("No ${if (isRed) "near" else "far"} bar with a tilt of $tilt: ")
                     fun ByteBuffer.told() = List(width) { "%08x".format(getInt(it * 4)) }.groupingBy { it }.eachCount()
-                    val again = row().told()
-                    val state = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
-                    drawer.draw(Motion.View(0.5f, 0.5f, 1f, tilt), width, 200)
-                    fail(
-                        "No ${if (isRed) "near" else "far"} bar with a tilt of $tilt: ${pixels.told()}, error $readError, " +
-                            "read again $again, target $state, drawn again ${row().told()}, error ${GLES30.glGetError()}",
+                    fun step(name: String, told: Any = "") =
+                        report.append("\n$name $told error 0x${GLES30.glGetError().toString(16)}")
+                    fun number(name: Int) = IntArray(1).also { GLES30.glGetIntegerv(name, it, 0) }[0]
+                    report.append("${pixels.told()} error 0x${readError.toString(16)}")
+                    step("read again", row().told())
+                    step("target", GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER).toString(16))
+                    step(
+                        "framebuffer, program, pack buffer, samples",
+                        listOf(
+                            GLES30.GL_FRAMEBUFFER_BINDING, GLES30.GL_CURRENT_PROGRAM, GLES30.GL_PIXEL_PACK_BUFFER_BINDING,
+                            GLES30.GL_SAMPLES,
+                        ).map(::number),
                     )
+                    step("texture ${texture[0]} is there:", GLES30.glIsTexture(texture[0]))
+                    GLES30.glClearColor(0f, 0f, 1f, 1f)
+                    GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+                    step("cleared")
+                    step("read", row().told())
+                    step("drawn again", runCatching { drawer.draw(Motion.View(0.5f, 0.5f, 1f, tilt), width, 200) })
+                    step("read", row().told())
+                    Thread.sleep(300)
+                    step("read later", row().told())
+                    report.append("\nEGL error 0x${EGL14.eglGetError().toString(16)}\nOther threads:")
+                    for ((thread, stack) in Thread.getAllStackTraces()) {
+                        if (stack.any { "gyeol" in it.className || "opengl" in it.className }) report.append("\n${thread.name}: ${stack.take(4)}")
+                    }
+                    fail(report.toString())
                 }
                 return found.average().toFloat()
             }

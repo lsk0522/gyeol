@@ -365,7 +365,7 @@ def grant():
 
 def install(apk, *options):
     # On the old Android, sending a large file sometimes never ends. Then the connection has to start over.
-    for _ in range(3):
+    for _ in range(7):
         try:
             result = subprocess.run(
                 ["adb", "install", "--no-streaming", *options, apk], capture_output=True, text=True, timeout=120,

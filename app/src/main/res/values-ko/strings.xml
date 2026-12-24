@@ -1082,7 +1082,6 @@
     </plurals>
     <string name="panel_eyes">감은 눈</string>
     <string name="panel_margins">여백</string>
-    <string name="panel_motion">움직임</string>
     <string name="remake_working">만드는 중…</string>
     <string name="remake_as_edited">지금까지 고친 모습에 더해요</string>
     <string name="remake_save">새 사진으로 저장하고 이어서 편집</string>
@@ -1107,20 +1106,4 @@
     <string name="eyes_none">비슷한 때에 찍은 사진을 찾지 못했어요. 같은 자리에서 눈을 뜬 사진을 골라 주세요.</string>
     <string name="eyes_nobody">고른 사진에서 같은 자리에 있는 얼굴을 찾지 못했어요.</string>
     <string name="eyes_note">눈을 새로 만들지 않고 실제로 찍힌 눈만 써요. 원본은 그대로 남아요.</string>
-    <string name="motion_open">움직이는 영상 만들기</string>
-    <string name="motion_about">사진 한 장을 천천히 움직이는 짧은 영상으로 만들어요.</string>
-    <string name="motion_title">움직임</string>
-    <string name="motion_save">영상으로 저장</string>
-    <string name="motion_note">소리 없는 MP4로 갤러리에 저장돼요. 사진은 그대로 남아요.</string>
-    <string name="motion_saved">영상을 저장했어요</string>
-    <string name="motion_strength">움직임</string>
-    <string name="motion_seconds">길이(초)</string>
-    <string name="motion_closer">다가가기</string>
-    <string name="motion_away">멀어지기</string>
-    <string name="motion_left">왼쪽</string>
-    <string name="motion_right">오른쪽</string>
-    <string name="motion_deep">입체로</string>
-    <string name="motion_deep_note">가까운 것과 먼 것이 다르게 움직여요. 가장자리가 조금 늘어나 보일 수 있어요.</string>
-    <string name="motion_needs_ai">설정에서 AI를 켜면 입체로 움직이게 할 수도 있어요.</string>
-    <string name="motion_no_depth">이 사진에서는 가깝고 먼 것을 알 수 없어요.</string>
 </resources>

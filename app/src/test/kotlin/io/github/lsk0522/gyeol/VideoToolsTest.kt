@@ -18,7 +18,7 @@ class VideoToolsTest {
             val useless = if (panel == Panel.LENS) emptyList() else panel.adjustments.filter { it in OnlyForPhotos }
             assertEquals("$panel offers $useless", emptyList<Any>(), useless)
         }
-        assertTrue(panels.none { it == Panel.MARGINS || it == Panel.MOTION })
+        assertTrue(Panel.MARGINS !in panels)
     }
 
     @Test

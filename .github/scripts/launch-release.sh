@@ -5,9 +5,9 @@ app=io.github.lsk0522.gyeol
 
 adb uninstall "$app" >/dev/null 2>&1 || true
 # On the old Android, sending a large file sometimes never ends. Then the connection has to start over.
-for try in 1 2 3; do
-  timeout 120 adb install --no-streaming app/build/outputs/apk/release/app-release.apk && break
-  [ $try = 3 ] && exit 1
+for try in 1 2 3 4 5 6 7 8; do
+  timeout 90 adb install --no-streaming app/build/outputs/apk/release/app-release.apk && break
+  [ $try = 8 ] && exit 1
   adb reconnect
   adb wait-for-device
 done

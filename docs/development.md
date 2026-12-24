@@ -51,7 +51,7 @@ AI 모델 두 개는 `app/src/main/assets/scene`에 들어 있고 LiteRT로 폰 
 - AI 노이즈 제거와 선명화는 `Restorer`가 가장 센 값으로 한 번만 계산하고, 슬라이더는 원본과 섞는 양이다. 2배 확대는 저장할 때만 한다.
 - 렌즈 정보 `assets/lenses.txt`는 `tools/lenses/make.py`가 Lensfun 자료에서 만든다.
 - HDR과 파노라마 합치기는 `merge.cpp`가 하고, 결과는 DNG로 저장해 다시 연다.
-- 여백 채우기, 감은 눈, 움직임 영상은 보정값으로 남길 수 없어서 `PhotoRemaker`가 새 파일로 만든다. 계산은 `core/edit`의 `Margins`, `EyeSwap`, `Motion`에 있다.
+- 여백 채우기와 감은 눈은 보정값으로 남길 수 없어서 `PhotoRemaker`가 새 파일로 만든다. 계산은 `core/edit`의 `Margins`, `EyeSwap`에 있다.
 
 ## 영상 보정
 

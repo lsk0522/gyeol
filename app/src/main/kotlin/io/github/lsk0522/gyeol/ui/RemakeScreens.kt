@@ -1,70 +1,46 @@
 package io.github.lsk0522.gyeol.ui
 
-import android.content.res.Resources
 import android.graphics.Bitmap
 import android.net.Uri
-import android.util.Log
-import android.view.Surface
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.annotation.StringRes
-import androidx.compose.foundation.AndroidEmbeddedExternalSurface
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.retain.retain
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.auto.Face
-import io.github.lsk0522.gyeol.core.edit.Cover
 import io.github.lsk0522.gyeol.core.edit.MarginShape
 import io.github.lsk0522.gyeol.core.edit.Margins
-import io.github.lsk0522.gyeol.core.edit.Motion
-import io.github.lsk0522.gyeol.core.edit.MotionKind
 import io.github.lsk0522.gyeol.edit.EditorSession
 import io.github.lsk0522.gyeol.edit.EyesSession
-import io.github.lsk0522.gyeol.edit.GlContext
-import io.github.lsk0522.gyeol.edit.GlException
 import io.github.lsk0522.gyeol.edit.MarginSession
-import io.github.lsk0522.gyeol.edit.MotionDrawer
-import io.github.lsk0522.gyeol.edit.MotionSession
 import io.github.lsk0522.gyeol.edit.PhotoSession
 import io.github.lsk0522.gyeol.edit.RemakeSession
-import java.util.concurrent.Executors
 import kotlin.math.roundToInt
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /** What a panel shows whose tool has a page of its own, because it makes a new file. */
@@ -230,99 +206,3 @@ private fun FaceThumb(photo: Bitmap?, face: Face) {
     }
     Thumb(part, Modifier.fillMaxSize())
 }
-
-/** Makes a short video that moves over the photo. */
-@Composable
-internal fun MotionScreen(editor: EditorSession, onBack: () -> Unit) {
-    val remaker = editor.tools.remaker ?: return
-    val session = retain(editor, editor.edits) { MotionSession(remaker, editor.uri, editor.edits) }
-    val ai = LocalAi.current
-    val motion = session.motion
-    RemakePage(
-        session, R.string.motion_title, R.string.motion_save, R.string.motion_note,
-        canSave = !session.isWorking && !(motion.kind == MotionKind.DEEP && session.depth == null), onBack, session::save,
-        picture = { MotionPicture(session) },
-        done = { if (session.isSaved) Message(stringResource(R.string.motion_saved), isGood = true) },
-    ) {
-        val enabled = session.saving == null
-        val kinds = MotionKind.entries.filter { it != MotionKind.DEEP || ai.isOn }
-        Group {
-            Row(Modifier.fillMaxWidth().padding(horizontal = RowSpace, vertical = 8.dp).scrollsSideways(), Arrangement.Center) {
-                Segments(kinds, motion.kind, { stringResource(it.label) }, isSmall = true) {
-                    if (enabled && it != motion.kind) session.choose(motion.copy(kind = it))
-                }
-            }
-            Divider(start = RowSpace)
-            Column(Modifier.padding(horizontal = RowSpace)) {
-                PlainSlider(R.string.motion_strength, motion.strength, 0..100, 50) { if (enabled) session.choose(motion.copy(strength = it)) }
-                PlainSlider(R.string.motion_seconds, motion.seconds, Motion.Seconds, 5) { if (enabled) session.choose(motion.copy(seconds = it)) }
-            }
-        }
-        if (!ai.isOn) GroupNote(stringResource(R.string.motion_needs_ai))
-        if (motion.kind == MotionKind.DEEP) {
-            GroupNote(stringResource(if (session.hasNoDepth) R.string.motion_no_depth else R.string.motion_deep_note))
-        }
-    }
-}
-
-private val MotionKind.label: Int
-    get() = when (this) {
-        MotionKind.CLOSER -> R.string.motion_closer
-        MotionKind.AWAY -> R.string.motion_away
-        MotionKind.LEFT -> R.string.motion_left
-        MotionKind.RIGHT -> R.string.motion_right
-        MotionKind.DEEP -> R.string.motion_deep
-    }
-
-/** The motion over and over, as it will be in the video. */
-@Composable
-private fun MotionPicture(session: MotionSession) {
-    val photo = session.photo?.bitmap ?: return
-    val motion = rememberUpdatedState(session.motion)
-    val depth = session.depth
-    val resources = LocalResources.current
-    // The graphics chip wants to be spoken to from one thread only.
-    val thread = remember { Executors.newSingleThreadExecutor().asCoroutineDispatcher() }
-    DisposableEffect(thread) { onDispose { thread.close() } }
-    val name = stringResource(R.string.motion_title)
-    androidx.compose.runtime.key(depth) {
-        AndroidEmbeddedExternalSurface(
-            Modifier.aspectRatio(photo.width.toFloat() / photo.height, matchHeightConstraintsFirst = photo.height > photo.width)
-                .semantics { contentDescription = name },
-        ) {
-            onSurface { surface, width, height ->
-                var size = width to height
-                surface.onChanged { newWidth, newHeight -> size = newWidth to newHeight }
-                withContext(thread) { play(resources, surface, photo, depth, { size }) { motion.value } }
-            }
-        }
-    }
-}
-
-private suspend fun CoroutineScope.play(
-    resources: Resources, surface: Surface, photo: Bitmap, depth: Cover?, size: () -> Pair<Int, Int>, motion: () -> Motion,
-) {
-    try {
-        GlContext().use { context ->
-            val window = context.windowFor(surface)
-            context.use(window)
-            val drawer = MotionDrawer(resources, photo, depth)
-            val start = System.nanoTime()
-            while (isActive) {
-                val now = motion()
-                val (width, height) = size()
-                val seconds = (System.nanoTime() - start) / 1e9f
-                // Without the depth there is nothing to see of that motion yet.
-                val shown = if (now.kind == MotionKind.DEEP && depth == null) Motion.View(0.5f, 0.5f, 1f) else now.at(seconds / now.seconds % 1f)
-                drawer.draw(shown, width, height)
-                if (!context.present(window)) break
-                delay(FRAME)
-            }
-        }
-    } catch (e: GlException) {
-        // The surface can go away between two pictures.
-        Log.w("Gyeol", "The motion cannot be shown", e)
-    }
-}
-
-private const val FRAME = 16L

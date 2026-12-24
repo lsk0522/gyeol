@@ -1102,7 +1102,6 @@
     </plurals>
     <string name="panel_eyes">Closed eyes</string>
     <string name="panel_margins">Margins</string>
-    <string name="panel_motion">Motion</string>
     <string name="remake_working">Working…</string>
     <string name="remake_as_edited">Goes on top of your edits</string>
     <string name="remake_save">Save as a new photo and go on</string>
@@ -1127,20 +1126,4 @@
     <string name="eyes_none">No shots from the same moment were found. Choose a photo from the same spot with open eyes.</string>
     <string name="eyes_nobody">The chosen photos have no face in the same place.</string>
     <string name="eyes_note">Only eyes from your own photos are used, nothing is made up. The original stays.</string>
-    <string name="motion_open">Make a moving video</string>
-    <string name="motion_about">Turns the photo into a short video that slowly moves.</string>
-    <string name="motion_title">Motion</string>
-    <string name="motion_save">Save as a video</string>
-    <string name="motion_note">Saved to the gallery as an MP4 without sound. The photo stays.</string>
-    <string name="motion_saved">The video was saved</string>
-    <string name="motion_strength">Movement</string>
-    <string name="motion_seconds">Seconds</string>
-    <string name="motion_closer">Closer</string>
-    <string name="motion_away">Away</string>
-    <string name="motion_left">Left</string>
-    <string name="motion_right">Right</string>
-    <string name="motion_deep">3D</string>
-    <string name="motion_deep_note">Near and far things move differently. Edges can look a little stretched.</string>
-    <string name="motion_needs_ai">Turn on the AI in the settings to move in 3D too.</string>
-    <string name="motion_no_depth">It cannot be told what is near or far in this photo.</string>
 </resources>

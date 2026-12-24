@@ -175,9 +175,10 @@ def make_photo():
 
 
 def make_film():
-    """Three dark seconds and three bright ones in another place, with a tone. As sharp as what most phones film."""
+    """Three dark seconds and three bright ones in another place, with a tone. In 4K, where the phone is a new one."""
     file = Path("journey.mp4")
-    picture = "testsrc2=size=1920x1080:rate=30:duration=3,format=yuv420p"
+    size = "3840x2160" if int(adb("getprop", "ro.build.version.sdk")) >= 33 else "1920x1080"
+    picture = f"testsrc2=size={size}:rate=30:duration=3,format=yuv420p"
     run(get_ffmpeg_exe(), "-y", "-f", "lavfi", "-i", f"{picture},eq=brightness=-0.35:saturation=0.4",
         "-f", "lavfi", "-i", f"{picture},hflip,negate,eq=brightness=0.2:saturation=0.5",
         "-f", "lavfi", "-i", "sine=frequency=440:duration=6", "-filter_complex", "[0:v][1:v]concat[v]",

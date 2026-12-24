@@ -14,9 +14,10 @@ import androidx.annotation.RequiresApi
 import androidx.core.graphics.createBitmap
 import io.github.lsk0522.gyeol.core.edit.ColorCube
 import io.github.lsk0522.gyeol.core.edit.Edits
-import io.github.lsk0522.gyeol.core.edit.LocalMaps
 import io.github.lsk0522.gyeol.core.edit.Placement
+import io.github.lsk0522.gyeol.core.edit.noisePasses
 import io.github.lsk0522.gyeol.core.edit.placement
+import io.github.lsk0522.gyeol.core.edit.reach
 import io.github.lsk0522.gyeol.library.EditablePhoto
 import java.util.concurrent.Executors
 import kotlin.math.ceil
@@ -26,21 +27,26 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
  * Makes edited copies of photos without a screen, one at a time.
  *
  * @param colorFiles finds a colour file that the user has opened
+ * @param preparer works out repairs, masks and depth
  * @param maxPart the largest piece that is drawn in one go, in pixels each way
  */
 class PhotoEngine(
     private val resources: Resources,
     private val colorFiles: (String) -> ColorCube? = { null },
+    private val preparer: Preparer = Preparer(null, null),
     private val maxPart: Int = LARGEST_PART,
 ) {
     // OpenGL is tied to a thread, so all of its work stays on this one.
     private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "photo engine") }.asCoroutineDispatcher()
+    private val oneAtATime = Mutex()
     private var context: GlContext? = null
     private var renderer: PhotoRenderer? = null
 
@@ -49,6 +55,7 @@ class PhotoEngine(
      *
      * [photo] can be a smaller copy; then ask for a scale it is large enough for. Canceling stops it between two parts.
      *
+     * @param mayChange whether the pixels of [photo] may be painted over
      * @param onProgress gets the finished part, from 0 to 1
      * @throws GlException when the graphics chip gives up
      */
@@ -56,28 +63,39 @@ class PhotoEngine(
         photo: EditablePhoto,
         edits: Edits,
         scale: Float = photo.bitmap.width.toFloat() / photo.width,
+        mayChange: Boolean = false,
         onProgress: (Float) -> Unit = {},
     ): Bitmap {
-        val maps = if (edits.changesColors) withContext(Dispatchers.Default) { photo.maps } else null
-        return withContext(dispatcher) {
-            try {
-                renderNow(photo, maps, edits, scale, onProgress)
-            } catch (e: GlException) {
-                // The chip can lose its work, for example when it restarts. A new connection then works again.
-                Log.w("Gyeol", "Starting the graphics chip anew", e)
-                disconnect()
-                ensureActive()
-                renderNow(photo, maps, edits, scale, onProgress)
+        val repaired = preparer.repaired(photo, edits, mayChange)
+        return oneAtATime.withLock {
+            withContext(dispatcher) {
+                try {
+                    renderNow(repaired, edits, scale, onProgress)
+                } catch (e: GlException) {
+                    // The chip can lose its work, for example when it restarts. A new connection then works again.
+                    Log.w("Gyeol", "Starting the graphics chip anew", e)
+                    disconnect()
+                    ensureActive()
+                    renderNow(repaired, edits, scale, onProgress)
+                }
             }
         }
     }
 
-    private suspend fun renderNow(
-        photo: EditablePhoto, maps: LocalMaps?, edits: Edits, scale: Float, onProgress: (Float) -> Unit,
-    ): Bitmap {
+    /** Hands over what has to be known before drawing, one thing after the other. All at once takes 100 MB and more. */
+    private suspend fun prepare(renderer: PhotoRenderer, photo: EditablePhoto, edits: Edits) {
+        if (edits.changesColors) renderer.setMaps(withContext(Dispatchers.Default) { photo.maps }, photo.picture)
+        val areas = edits.masks.filter { it.changesSomething }.map { it.area }.toSet()
+        preparer.masks(photo, areas) { area, map -> renderer.setMasks(mapOf(area to map), areas) }
+        renderer.setLens(preparer.lens(photo, edits))
+    }
+
+    private suspend fun renderNow(photo: EditablePhoto, edits: Edits, scale: Float, onProgress: (Float) -> Unit): Bitmap {
         val renderer = renderer ?: connect()
         try {
-            maps?.let { renderer.setMaps(it, photo.picture) }
+            prepare(renderer, photo, edits)
+            val rim = RIM + edits.masks.filter { it.changesSomething }.sumOf { it.edits.noisePasses(scale).reach } +
+                maxOf(0, edits.noisePasses(scale).reach - USUAL_REACH)
             val (fullWidth, fullHeight) = edits.crop.resultSize(photo.width, photo.height)
             val width = Math.round(fullWidth * scale).coerceAtLeast(1)
             val height = Math.round(fullHeight * scale).coerceAtLeast(1)
@@ -85,12 +103,12 @@ class PhotoEngine(
             val result = emptyLike(photo.bitmap, width, height)
             val canvas = Canvas(result)
             val limit = renderer.largestTexture
-            val parts = partsOf(width, height, edge = minOf(maxPart, limit / 2)).flatMap {
-                it.splitFor(limit) { part -> sourceOf(part.withRim(width, height), placement, photo.bitmap, width, height) }
+            val parts = partsOf(width, height, minOf(maxPart, limit / 2), rim).flatMap {
+                it.splitFor(limit) { part -> sourceOf(part.withRim(rim, width, height), placement, photo.bitmap, width, height) }
             }
             parts.forEachIndexed { index, part ->
                 currentCoroutineContext().ensureActive()
-                drawPart(renderer, photo.bitmap, edits, placement, part, width, height, scale, canvas)
+                drawPart(renderer, photo.bitmap, edits, placement, part, rim, width, height, scale, canvas)
                 onProgress((index + 1f) / parts.size)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -121,10 +139,10 @@ class PhotoEngine(
 
     private fun drawPart(
         renderer: PhotoRenderer, photo: Bitmap, edits: Edits, placement: Placement,
-        part: Rect, width: Int, height: Int, scale: Float, canvas: Canvas,
+        part: Rect, rim: Int, width: Int, height: Int, scale: Float, canvas: Canvas,
     ) {
         // Sharpening and noise reduction look at neighbours, so a rim is drawn too and then left out.
-        val drawn = part.withRim(width, height)
+        val drawn = part.withRim(rim, width, height)
         val region = Region(
             drawn.left.toFloat() / width, drawn.top.toFloat() / height,
             drawn.width().toFloat() / width, drawn.height().toFloat() / height,
@@ -149,8 +167,8 @@ class PhotoEngine(
         piece.recycle()
     }
 
-    private fun Rect.withRim(width: Int, height: Int) =
-        Rect(maxOf(0, left - RIM), maxOf(0, top - RIM), minOf(width, right + RIM), minOf(height, bottom + RIM))
+    private fun Rect.withRim(rim: Int, width: Int, height: Int) =
+        Rect(maxOf(0, left - rim), maxOf(0, top - rim), minOf(width, right + rim), minOf(height, bottom + rim))
 
     /** Quarters, if it is made from more of the photo than fits into [limit] pixels. */
     private fun Rect.splitFor(limit: Int, source: (Rect) -> Rect): List<Rect> {
@@ -188,8 +206,8 @@ class PhotoEngine(
         )
     }
 
-    private fun partsOf(width: Int, height: Int, edge: Int): List<Rect> {
-        val step = edge - 2 * RIM
+    private fun partsOf(width: Int, height: Int, edge: Int, rim: Int): List<Rect> {
+        val step = edge - 2 * rim
         return (0 until height step step).flatMap { y ->
             (0 until width step step).map { x -> Rect(x, y, minOf(x + step, width), minOf(y + step, height)) }
         }
@@ -204,6 +222,9 @@ class PhotoEngine(
 
         /** As far as four rounds of noise reduction and the widest sharpening can see. */
         const val RIM = 40
+
+        /** How much of that is meant for noise reduction. */
+        const val USUAL_REACH = 30
     }
 }
 
@@ -255,7 +276,13 @@ private fun Gainmap.placed(placement: Placement, width: Int, height: Int, longes
         }
         contents.setPixels(to, 0, across, 0, 0, across, down)
     }
-    return Gainmap(contents).also { new ->
+    return withContents(contents)
+}
+
+/** Another map that is to be read in the same way. */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+internal fun Gainmap.withContents(contents: Bitmap): Gainmap =
+    Gainmap(contents).also { new ->
         ratioMin.let { new.setRatioMin(it[0], it[1], it[2]) }
         ratioMax.let { new.setRatioMax(it[0], it[1], it[2]) }
         gamma.let { new.setGamma(it[0], it[1], it[2]) }
@@ -264,4 +291,3 @@ private fun Gainmap.placed(placement: Placement, width: Int, height: Int, longes
         new.displayRatioForFullHdr = displayRatioForFullHdr
         new.minDisplayRatioForHdrTransition = minDisplayRatioForHdrTransition
     }
-}

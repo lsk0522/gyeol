@@ -64,7 +64,7 @@ internal fun LookKey(name: String, @DrawableRes icon: Int, onClick: () -> Unit) 
 
 /** @param on null for something that cannot be chosen */
 @Composable
-private fun LookFrame(name: String, on: Boolean?, onClick: () -> Unit, picture: @Composable () -> Unit) {
+internal fun LookFrame(name: String, on: Boolean?, onClick: () -> Unit, picture: @Composable () -> Unit) {
     val colors = LocalColors.current
     val touch = rememberTouch()
     val shape = RoundedCornerShape(8.dp)

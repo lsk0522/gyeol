@@ -113,35 +113,7 @@ private class Box(private val width: Int, private val height: Int) {
         }
     }
 
-    private fun mean(values: FloatArray, radius: Int): FloatArray {
-        val rows = FloatArray(size)
-        for (y in 0 until height) slide(values, rows, y * width, width, radius)
-        val result = FloatArray(size)
-        // Whole rows at a time, because jumping down columns is slow.
-        val sums = DoubleArray(width)
-        fun addRow(y: Int, sign: Int) {
-            for (x in 0 until width) sums[x] += (sign * rows[y * width + x]).toDouble()
-        }
-        for (y in 0..minOf(radius, height - 1)) addRow(y, 1)
-        for (y in 0 until height) {
-            val count = minOf(y + radius, height - 1) - maxOf(y - radius, 0) + 1
-            for (x in 0 until width) result[y * width + x] = (sums[x] / count).toFloat()
-            if (y + radius + 1 < height) addRow(y + radius + 1, 1)
-            if (y - radius >= 0) addRow(y - radius, -1)
-        }
-        return result
-    }
-
-    private fun slide(from: FloatArray, to: FloatArray, start: Int, length: Int, radius: Int) {
-        var sum = 0.0
-        for (i in 0..minOf(radius, length - 1)) sum += from[start + i]
-        for (i in 0 until length) {
-            val count = minOf(i + radius, length - 1) - maxOf(i - radius, 0) + 1
-            to[start + i] = (sum / count).toFloat()
-            if (i + radius + 1 < length) sum += from[start + i + radius + 1]
-            if (i - radius >= 0) sum -= from[start + i - radius]
-        }
-    }
+    private fun mean(values: FloatArray, radius: Int) = averages(values, width, height, radius)
 
     fun smallest(values: FloatArray, radius: Int): FloatArray {
         val rows = FloatArray(size)

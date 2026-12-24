@@ -50,6 +50,10 @@ private val Needs: Map<Adjustment, Pair<Adjustment, Int>> = buildMap {
         Adjustment.GLOW, 70, Adjustment.GLOW_STYLE, Adjustment.GLOW_RANGE, Adjustment.GLOW_SPREAD,
         Adjustment.GLOW_WARMTH, Adjustment.GLOW_ANGLE, Adjustment.GLOW_SOFTNESS,
     )
+    need(
+        Adjustment.LENS_BLUR, 70, Adjustment.LENS_BLUR_SHAPE, Adjustment.LENS_BLUR_FOCUS, Adjustment.LENS_BLUR_RANGE,
+        Adjustment.LENS_BLUR_LIGHTS,
+    )
     need(Adjustment.DEFRINGE_PURPLE, 70, Adjustment.DEFRINGE_PURPLE_RANGE)
     need(Adjustment.DEFRINGE_GREEN, 70, Adjustment.DEFRINGE_GREEN_RANGE)
 }

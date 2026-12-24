@@ -84,6 +84,9 @@ class Phone:
             time.sleep(0.5)
         self.shoot("missing")
         print(run("adb", "logcat", "-d", "-t", "200").stdout)
+        print(run("adb", "logcat", "-d", "-b", "crash").stdout[-6000:])
+        print("\n".join(line for line in run("adb", "logcat", "-d", "-b", "all").stdout.splitlines()
+                        if re.search(rf"lowmemorykiller|am_proc_died|am_kill|has died|Gyeol|OutOfMemory|Process: {APP}", line))[-6000:])
         print("What the app noticed:")
         print(run("adb", "logcat", "-d", "-s", "Gyeol:W").stdout[-6000:])
         sys.exit(f"{self.name}: {pattern!r} did not appear. On screen: {[name for name, _ in seen if name]}")
@@ -100,6 +103,16 @@ class Phone:
     def has(self, pattern):
         return any(re.fullmatch(pattern, name, re.DOTALL) for name, _ in self.nodes())
 
+    def wait_for_work(self, *patterns, seconds=180):
+        """Until the photo has shown none of these for a while. A busy old phone misses parts of a swipe."""
+        end, calm = time.time() + seconds, 0
+        while calm < 3:
+            if time.time() > end:
+                self.shoot("still_working")
+                sys.exit(f"{self.name}: still showing one of {patterns} after {seconds} seconds")
+            calm = 0 if any(self.has(pattern) for pattern in patterns) else calm + 1
+            time.sleep(1)
+
     def tap(self, pattern, seconds=60, last=False):
         left, top, right, bottom = self.find(pattern, seconds, last)
         print(f"{self.name}: tap {pattern}")
@@ -111,6 +124,17 @@ class Phone:
                 return
             width, height = self.screen
             adb("input", "swipe", str(width // 2), str(height * 7 // 10), str(width // 2), str(height * 4 // 10), "300")
+        self.find(pattern, 5)
+
+    def scroll_across(self, pattern, row):
+        """Moves the row that [row] is in to the left until something shows up."""
+        _, top, _, bottom = self.find(row)
+        for _ in range(4):
+            if self.has(pattern):
+                return
+            width, middle = self.screen[0], str((top + bottom) // 2)
+            # Not from the right end, where "Reset" is.
+            adb("input", "swipe", str(width * 6 // 10), middle, str(width // 10), middle, "300")
         self.find(pattern, 5)
 
     def told(self, name):
@@ -217,7 +241,19 @@ def grant():
 
 
 def install(apk, *options):
-    result = run("adb", "install", *options, apk)
+    # On the old Android, sending a large file sometimes never ends. Then the connection has to start over.
+    for _ in range(3):
+        try:
+            result = subprocess.run(
+                ["adb", "install", "--no-streaming", *options, apk], capture_output=True, text=True, timeout=120,
+            )
+            break
+        except subprocess.TimeoutExpired:
+            print(f"Sending {apk} did not end, trying again")
+            run("adb", "reconnect")
+            run("adb", "wait-for-device")
+    else:
+        sys.exit(f"Could not send {apk}")
     if "Success" not in result.stdout:
         sys.exit(f"Could not install {apk}: {result.stdout}{result.stderr}")
 
@@ -305,6 +341,43 @@ def speak(language):
     adb("input", "keyevent", "82")
 
 
+def change_places(phone, words):
+    """Makes the sky brighter with a mask, erases something, and blurs the background."""
+    def drag(*places):
+        left, top, right, bottom = phone.find(words["edit_photo"])
+        at = [str(int(a + (b - a) * place)) for place, a, b in zip(places, (left, top) * 2, (right, bottom) * 2)]
+        adb("input", "swipe", *at, "500")
+
+    phone.tap(words["group_mask"], last=True)
+    phone.tap(words["mask_sky"])
+    phone.find(words["mask_add"], seconds=120)
+    time.sleep(3)
+    phone.shoot("mask_sky")
+    before = light(preview())
+    phone.tap(words["group_light"])
+    phone.slide(words["adjust_exposure"], 0.7)
+    time.sleep(3)
+    phone.shoot("mask_brighter")
+    print(f"{phone.name}: the sky went from {before:.0f} to {light(preview()):.0f}")
+
+    phone.tap(words["group_erase"], last=True)
+    drag(0.4, 0.6, 0.6, 0.6)
+    phone.shoot("erase_painted")
+    phone.tap(words["erase_go"])
+    phone.find(words["erase_place"], seconds=120)
+    phone.wait_for_work(words["erase_working"])
+    phone.shoot("erased")
+
+    phone.tap(words["group_effect"], last=True)
+    phone.scroll_across(words["panel_lens_blur"], row=words["panel_texture"])
+    phone.tap(words["panel_lens_blur"])
+    phone.slide(words["blur_amount"], 0.6)
+    phone.wait_for_work(words["mask_looking"], words["erase_working"])
+    phone.shoot("blurred")
+    # How much is left for saving, which is tight on old phones.
+    print("\n".join(line for line in adb("dumpsys", "meminfo", APP).splitlines() if re.search("Heap|TOTAL", line)))
+
+
 def journey(language, folder, dark):
     """From the first start through automatic correction and the editor to saved photos, and back to them."""
     phone, words = Phone(f"{language}_{'dark' if dark else 'light'}"), Words(folder)
@@ -374,6 +447,9 @@ def journey(language, folder, dark):
     phone.tap(words["edit_done"])
     phone.tap(words["group_light"], last=True)
 
+    change_places(phone, words)
+    phone.tap(words["group_light"], last=True)
+
     phone.slide(words["adjust_exposure"], 0.2)
     time.sleep(2)
     phone.shoot("darker")
@@ -383,7 +459,7 @@ def journey(language, folder, dark):
     adb("am", "kill", APP)
     phone.open()
     phone.find(words["edit_histogram"], seconds=120)
-    time.sleep(2)
+    phone.wait_for_work(words["mask_looking"], words["erase_working"])
     phone.shoot("reopened")
     if abs(light(preview()) - shown) > 4:
         sys.exit(f"Android closed the app, and the photo went from {shown:.0f} to {light(preview()):.0f}")

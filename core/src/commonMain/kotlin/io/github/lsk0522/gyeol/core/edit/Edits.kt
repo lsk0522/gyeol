@@ -151,6 +151,25 @@ enum class Adjustment(val id: String, val range: IntRange, val default: Int = 0)
     DEFRINGE_PURPLE_RANGE("defringe_purple_range", 0..100, 50),
     DEFRINGE_GREEN("defringe_green", 0..100),
     DEFRINGE_GREEN_RANGE("defringe_green_range", 0..100, 50),
+
+    /** Blurs what is nearer or further than [LENS_BLUR_FOCUS], as a lens with a wide opening does. */
+    LENS_BLUR("lens_blur", 0..100),
+
+    /** The place of a [LightShape]. */
+    LENS_BLUR_SHAPE("lens_blur_shape", 0..5),
+
+    /** 0 is the furthest place of the photo and 100 the nearest. */
+    LENS_BLUR_FOCUS("lens_blur_focus", 0..100, 80),
+    LENS_BLUR_RANGE("lens_blur_range", 0..100, 25),
+    LENS_BLUR_LIGHTS("lens_blur_lights", 0..100, 50),
+
+    BLEMISHES("blemishes", 0..100),
+    SKIN_SMOOTH("skin_smooth", 0..100),
+    RED_EYE_SIZE("red_eye_size", 0..100, 50),
+    RED_EYE_DARK("red_eye_dark", 0..100, 50),
+
+    /** Coloured patterns that fine cloth gets in photos. */
+    MOIRE("moire", 0..100),
     ;
 
     companion object {
@@ -172,8 +191,10 @@ data class Edits private constructor(
     val pickedColors: List<PickedColor>,
     val profile: LookChoice?,
     val filter: LookChoice?,
+    val masks: List<Mask>,
+    val repairs: List<Repair>,
 ) {
-    constructor() : this(emptyMap(), Curves(), Crop(), emptyList(), null, null)
+    constructor() : this(emptyMap(), Curves(), Crop(), emptyList(), null, null, emptyList(), emptyList())
 
     operator fun get(adjustment: Adjustment): Int = values[adjustment] ?: adjustment.default
 
@@ -196,14 +217,19 @@ data class Edits private constructor(
 
     fun withFilter(filter: LookChoice?): Edits = copy(filter = filter)
 
+    fun withMasks(masks: List<Mask>): Edits = copy(masks = masks.take(Mask.LIMIT))
+
+    fun withRepairs(repairs: List<Repair>): Edits = copy(repairs = repairs.take(Repair.LIMIT))
+
     fun with(vararg changes: Pair<Adjustment, Int>): Edits =
         changes.fold(this) { edits, (adjustment, value) -> edits.with(adjustment, value) }
 
     fun reset(adjustments: Collection<Adjustment>): Edits = copy(values = values - adjustments.toSet())
 
-    /** Without the crop, the curves and every value that is not [wanted]. */
-    internal fun keeping(wanted: (Adjustment) -> Boolean): Edits =
-        copy(values = values.filterKeys(wanted), curves = Curves(), crop = Crop())
+    /** Without the crop, the curves, what belongs to single places, and every value that is not [wanted]. */
+    internal fun keeping(wanted: (Adjustment) -> Boolean): Edits = copy(
+        values = values.filterKeys(wanted), curves = Curves(), crop = Crop(), masks = emptyList(), repairs = emptyList(),
+    )
 
     val isUnchanged: Boolean get() = this == Edits()
 
@@ -226,6 +252,8 @@ data class Edits private constructor(
         pickedColors.forEach { add("$PICKED=${it.encode()}") }
         profile?.let { add("$PROFILE=${it.encode()}") }
         filter?.let { add("$FILTER=${it.encode()}") }
+        repairs.forEach { add("$REPAIR=${it.encode()}") }
+        masks.forEach { add("$MASK=${it.encode()}") }
     }.joinToString(";")
 
     companion object {
@@ -236,6 +264,8 @@ data class Edits private constructor(
         private const val PICKED = "picked"
         private const val PROFILE = "profile"
         private const val FILTER = "filter"
+        private const val REPAIR = "repair"
+        private const val MASK = "mask"
 
         /** Skips what it does not know, so edits saved by a newer version still open. */
         fun decode(text: String): Edits = text.split(';').fold(Edits()) { edits, part ->
@@ -250,6 +280,8 @@ data class Edits private constructor(
                 name == PICKED -> PickedColor.decode(value)?.let { edits.with(edits.pickedColors + it) }
                 name == PROFILE -> edits.withProfile(LookChoice.decode(value))
                 name == FILTER -> edits.withFilter(LookChoice.decode(value))
+                name == REPAIR -> Repair.decode(value)?.let { edits.withRepairs(edits.repairs + it) }
+                name == MASK -> Mask.decode(value)?.let { edits.withMasks(edits.masks + it) }
                 else -> null
             } ?: edits
         }

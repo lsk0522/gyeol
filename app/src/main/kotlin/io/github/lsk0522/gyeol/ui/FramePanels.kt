@@ -26,6 +26,7 @@ import io.github.lsk0522.gyeol.core.edit.glowStyle
 import io.github.lsk0522.gyeol.core.edit.mirroredSideways
 import io.github.lsk0522.gyeol.core.edit.mirroredUpDown
 import io.github.lsk0522.gyeol.core.edit.turned
+import io.github.lsk0522.gyeol.edit.EditTarget
 import io.github.lsk0522.gyeol.edit.EditorSession
 import io.github.lsk0522.gyeol.library.EditablePhoto
 
@@ -49,35 +50,53 @@ private val GlowStyle.selectedIcon: Int
         GlowStyle.HALO -> R.drawable.ic_film_strip_fill
     }
 
-/** The ways in which light can spill over, and how much it does. */
+/** A few choices with a picture and a name each. [icon] is told whether it is the chosen one. */
 @Composable
-internal fun GlowPanel(session: EditorSession) = Padded {
-    val style = session.edits.glowStyle
+internal fun <T> IconSegments(
+    options: List<T>, selected: T, name: @Composable (T) -> String, icon: T.(Boolean) -> Int, onSelect: (T) -> Unit,
+) {
+    val columns = if (hasLargeText() && options.size > 5) options.size / 2 else options.size
     BarTextScale {
-        Row(Modifier.fillMaxWidth().padding(bottom = 2.dp).selectableGroup()) {
-            GlowStyle.entries.forEach { option ->
-                val on = option == style
-                val touch = rememberTouch()
-                val color = if (on) LocalColors.current.tint else LocalColors.current.muted
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .selectable(on, touch.interaction, null, role = Role.RadioButton) {
-                            session.apply(session.edits.with(Adjustment.GLOW_STYLE, option.ordinal))
-                        }
-                        .fades(touch)
-                        .shrinks(touch, by = 3.dp)
-                        .padding(vertical = 5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(if (on) option.selectedIcon else option.icon, color = color)
-                    Text(
-                        stringResource(option.label), Modifier.padding(top = 4.dp), size = 13.sp, color = color,
-                        weight = if (on) FontWeight.SemiBold else FontWeight.Normal, align = TextAlign.Center, maxLines = 1,
-                    )
-                }
+        Column(Modifier.fillMaxWidth().padding(bottom = 2.dp).selectableGroup()) {
+            options.chunked(columns).forEach { row -> IconSegmentRow(row, selected, name, icon, onSelect) }
+        }
+    }
+}
+
+@Composable
+private fun <T> IconSegmentRow(
+    options: List<T>, selected: T, name: @Composable (T) -> String, icon: T.(Boolean) -> Int, onSelect: (T) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth()) {
+        options.forEach { option ->
+            val on = option == selected
+            val touch = rememberTouch()
+            val color = if (on) LocalColors.current.tint else LocalColors.current.muted
+            Column(
+                Modifier
+                    .weight(1f)
+                    .selectable(on, touch.interaction, null, role = Role.RadioButton) { onSelect(option) }
+                    .fades(touch)
+                    .shrinks(touch, by = 3.dp)
+                    .padding(vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(option.icon(on), color = color)
+                Text(
+                    name(option), Modifier.padding(top = 4.dp), size = 13.sp, color = color,
+                    weight = if (on) FontWeight.SemiBold else FontWeight.Normal, align = TextAlign.Center, maxLines = 1,
+                )
             }
         }
+    }
+}
+
+/** The ways in which light can spill over, and how much it does. */
+@Composable
+internal fun GlowPanel(session: EditTarget) = Padded {
+    val style = session.edits.glowStyle
+    IconSegments(GlowStyle.entries, style, { stringResource(it.label) }, { if (it) selectedIcon else icon }) {
+        session.apply(session.edits.with(Adjustment.GLOW_STYLE, it.ordinal))
     }
     Panel.GLOW.adjustments.forEach {
         if (it != Adjustment.GLOW_STYLE && (it != Adjustment.GLOW_ANGLE || style.hasRays)) EditSlider(session, it)

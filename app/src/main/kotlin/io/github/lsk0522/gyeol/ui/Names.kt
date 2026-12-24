@@ -5,11 +5,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.github.lsk0522.gyeol.R
 import io.github.lsk0522.gyeol.core.edit.Adjustment
+import io.github.lsk0522.gyeol.core.edit.BodyPart
 import io.github.lsk0522.gyeol.core.edit.Filter
 import io.github.lsk0522.gyeol.core.edit.GlowStyle
 import io.github.lsk0522.gyeol.core.edit.GradedZone
 import io.github.lsk0522.gyeol.core.edit.HueBand
+import io.github.lsk0522.gyeol.core.edit.LightShape
+import io.github.lsk0522.gyeol.core.edit.Mask
 import io.github.lsk0522.gyeol.core.edit.Profile
+import io.github.lsk0522.gyeol.core.edit.Repair
+import io.github.lsk0522.gyeol.core.edit.Shape
+import io.github.lsk0522.gyeol.core.edit.Thing
 
 /** The name next to its slider, short because the panel says the rest. See [fullName]. */
 @get:StringRes
@@ -108,6 +114,16 @@ internal val Adjustment.label: Int
         Adjustment.DEFRINGE_PURPLE_RANGE -> R.string.defringe_purple_range
         Adjustment.DEFRINGE_GREEN -> R.string.defringe_green
         Adjustment.DEFRINGE_GREEN_RANGE -> R.string.defringe_green_range
+        Adjustment.LENS_BLUR -> R.string.blur_amount
+        Adjustment.LENS_BLUR_SHAPE -> R.string.blur_shape
+        Adjustment.LENS_BLUR_FOCUS -> R.string.blur_focus
+        Adjustment.LENS_BLUR_RANGE -> R.string.blur_range
+        Adjustment.LENS_BLUR_LIGHTS -> R.string.blur_lights
+        Adjustment.BLEMISHES -> R.string.blemish_amount
+        Adjustment.SKIN_SMOOTH -> R.string.blemish_smooth
+        Adjustment.RED_EYE_SIZE -> R.string.red_eye_size
+        Adjustment.RED_EYE_DARK -> R.string.red_eye_dark
+        Adjustment.MOIRE -> R.string.mask_moire
     }
 
 @get:StringRes
@@ -139,6 +155,7 @@ private val Adjustment.owner: Int?
         in Adjustment.GLOW_STYLE..Adjustment.GLOW_SOFTNESS -> R.string.panel_glow
         in Adjustment.WARP_VERTICAL..Adjustment.WARP_Y -> R.string.panel_perspective
         Adjustment.DEFRINGE_PURPLE, Adjustment.DEFRINGE_GREEN -> R.string.defringe
+        Adjustment.RED_EYE_DARK -> R.string.panel_red_eye
         else -> null
     }
 
@@ -148,6 +165,7 @@ internal fun Adjustment.fullName(): String = when (this) {
     Adjustment.VIGNETTE -> stringResource(R.string.panel_vignette)
     Adjustment.GRAIN -> stringResource(R.string.panel_grain)
     Adjustment.GLOW -> stringResource(R.string.panel_glow)
+    Adjustment.LENS_BLUR -> stringResource(R.string.panel_lens_blur)
     else -> owner?.let { stringResource(R.string.name_of, stringResource(it), stringResource(label)) }
         ?: stringResource(label)
 }
@@ -188,3 +206,67 @@ internal val GlowStyle.label: Int
         GlowStyle.STAR -> R.string.glow_star
         GlowStyle.HALO -> R.string.glow_halo
     }
+
+@get:StringRes
+internal val LightShape.label: Int
+    get() = when (this) {
+        LightShape.CIRCLE -> R.string.blur_circle
+        LightShape.BUBBLE -> R.string.blur_bubble
+        LightShape.PENTAGON -> R.string.blur_pentagon
+        LightShape.RING -> R.string.blur_ring
+        LightShape.CAT_EYE -> R.string.blur_cat_eye
+        LightShape.OVAL -> R.string.blur_oval
+    }
+
+@get:StringRes
+internal val Thing.label: Int
+    get() = when (this) {
+        Thing.SUBJECT -> R.string.mask_subject
+        Thing.BACKGROUND -> R.string.mask_background
+        Thing.SKY -> R.string.mask_sky
+        Thing.MOUNTAINS -> R.string.mask_mountains
+        Thing.WATER -> R.string.mask_water
+        Thing.PLANTS -> R.string.mask_plants
+        Thing.BUILDINGS -> R.string.mask_buildings
+        Thing.GROUND -> R.string.mask_ground
+        Thing.ROADS -> R.string.mask_roads
+    }
+
+@get:StringRes
+internal val BodyPart.label: Int
+    get() = when (this) {
+        BodyPart.FACE -> R.string.mask_face
+        BodyPart.SKIN -> R.string.mask_skin
+        BodyPart.HAIR -> R.string.mask_hair
+        BodyPart.CLOTHES -> R.string.mask_clothes
+    }
+
+/** What this part of a mask is called. */
+@Composable
+internal fun Shape.shownName(): String = when (this) {
+    is Shape.Painted -> stringResource(R.string.mask_brush)
+    is Shape.Linear -> stringResource(R.string.mask_linear)
+    is Shape.Radial -> stringResource(R.string.mask_radial)
+    is Shape.Colors -> stringResource(R.string.mask_colors)
+    is Shape.Brightness -> stringResource(R.string.mask_brightness)
+    is Shape.Depth -> stringResource(R.string.mask_depth)
+    is Shape.Found -> stringResource(thing.label)
+    is Shape.Touched -> stringResource(R.string.mask_object)
+    is Shape.Person -> when {
+        parts.isNotEmpty() -> parts.sorted().map { stringResource(it.label) }.joinToString()
+        number == Shape.Person.EVERYONE -> stringResource(R.string.mask_person)
+        else -> stringResource(R.string.mask_person_number, number + 1)
+    }
+}
+
+/** The name that the user gave, or else what it is made of. */
+@Composable
+internal fun Mask.shownName(): String = name.ifEmpty { parts.firstOrNull()?.shape?.shownName().orEmpty() }
+
+/** What a repair is called, counting from 1 among those of its kind. */
+@Composable
+internal fun Repair.shownName(number: Int): String = when (this) {
+    is Repair.Erase -> stringResource(R.string.erase_place, number)
+    is Repair.Patch -> stringResource(if (heals) R.string.erase_healed_place else R.string.erase_cloned_place, number)
+    is Repair.RedEye -> stringResource(R.string.panel_red_eye)
+}

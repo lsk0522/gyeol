@@ -14,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.lsk0522.gyeol.GyeolApp
 import io.github.lsk0522.gyeol.MainActivity
+import io.github.lsk0522.gyeol.ai.Models
 import io.github.lsk0522.gyeol.core.auto.AutoSettings
 import io.github.lsk0522.gyeol.core.auto.Problem
 import io.github.lsk0522.gyeol.core.auto.Subject
@@ -60,7 +61,7 @@ class AutoOnDeviceTest {
     /** The numbers come from the same models run on a computer. */
     @Test
     fun theModelsSeeWhatTheySawInTraining() = runBlocking<Unit> {
-        val models = SceneModels(app.assets)
+        val models = SceneModels(Models(app.assets), app.assets)
         val scenery = models.look(scenery())
         assertEquals(Subject.LANDSCAPE, scenery?.guess?.subject)
         assertEquals(0.896f, scenery!!.guess.confidence, 0.03f)

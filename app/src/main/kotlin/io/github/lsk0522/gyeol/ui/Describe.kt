@@ -17,10 +17,12 @@ import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.Filter
 import io.github.lsk0522.gyeol.core.edit.GlowStyle
 import io.github.lsk0522.gyeol.core.edit.GradedZone
+import io.github.lsk0522.gyeol.core.edit.LightShape
 import io.github.lsk0522.gyeol.core.edit.LookChoice
 import io.github.lsk0522.gyeol.core.edit.Part
 import io.github.lsk0522.gyeol.core.edit.Preset
 import io.github.lsk0522.gyeol.core.edit.Profile
+import io.github.lsk0522.gyeol.core.edit.Repair
 import io.github.lsk0522.gyeol.core.edit.changesTo
 import io.github.lsk0522.gyeol.core.edit.countIn
 import java.text.SimpleDateFormat
@@ -39,6 +41,7 @@ internal val Part.label: Int
         Part.EFFECT -> R.string.group_effect
         Part.DETAIL -> R.string.group_detail
         Part.FRAME -> R.string.group_crop
+        Part.PLACES -> R.string.part_places
     }
 
 /** What [edits] have of this part, next to its name. */
@@ -46,7 +49,7 @@ internal val Part.label: Int
 internal fun Part.detail(edits: Edits): String = when (this) {
     Part.FILTER -> edits.filter?.name().orEmpty()
     Part.CURVE -> stringResource(R.string.history_changed)
-    Part.FRAME -> stringResource(R.string.part_frame_note)
+    Part.FRAME, Part.PLACES -> stringResource(R.string.part_frame_note)
     else -> edits.countIn(this).let { pluralStringResource(R.plurals.part_count, it, it) }
 }
 
@@ -73,6 +76,7 @@ private fun Edits.worthTelling(next: Edits): List<Change> {
 @Composable
 private fun Adjustment.told(value: Int): String = when {
     this == Adjustment.GLOW_STYLE -> stringResource(GlowStyle.entries[value].label)
+    this == Adjustment.LENS_BLUR_SHAPE -> stringResource(LightShape.entries[value].label)
     range == 0..1 -> stringResource(if (value == 1) R.string.value_on else R.string.value_off)
     else -> format(value)
 }
@@ -87,6 +91,14 @@ private fun Change.name(): String = when (this) {
     Change.Picked -> stringResource(R.string.panel_pick)
     is Change.Profiled -> stringResource(R.string.panel_profile)
     is Change.Filtered -> stringResource(R.string.panel_filters)
+    is Change.Masked -> stringResource(R.string.history_mask)
+    is Change.Repaired -> stringResource(
+        when (val last = repair) {
+            is Repair.Patch -> if (last.heals) R.string.panel_heal else R.string.panel_clone
+            is Repair.RedEye -> R.string.panel_red_eye
+            is Repair.Erase, null -> R.string.history_repair
+        },
+    )
 }
 
 /** How it is now, or null when there is nothing short to say. */
@@ -97,6 +109,8 @@ private fun Change.value(): String? = when (this) {
     is Change.Frame -> ratioName(ratio)
     is Change.Profiled -> choice?.name() ?: stringResource(R.string.history_removed)
     is Change.Filtered -> choice?.name() ?: stringResource(R.string.history_removed)
+    is Change.Masked -> count?.let { pluralStringResource(R.plurals.mask_count, it, it) }
+    is Change.Repaired -> if (repair == null) null else stringResource(R.string.mask_added)
 }
 
 /** One step of the history: what was changed, and how. */

@@ -23,6 +23,7 @@ import androidx.exifinterface.media.ExifInterface
 import io.github.lsk0522.gyeol.core.edit.Edits
 import io.github.lsk0522.gyeol.core.edit.SaveFormat
 import io.github.lsk0522.gyeol.core.edit.SaveOptions
+import io.github.lsk0522.gyeol.core.edit.repairsPhoto
 import io.github.lsk0522.gyeol.library.openToEdit
 import java.io.File
 import java.io.IOException
@@ -159,10 +160,10 @@ class PhotoSaver(
         val (width, height) = edits.crop.resultSize(full.width, full.height)
         val scale = options.scale(width, height)
         val edge = ceil(maxOf(full.width, full.height) * scale).toInt()
-        val photo = resolver.openToEdit(uri, edge) ?: throw SaveException(SaveProblem.UNREADABLE)
+        val photo = resolver.openToEdit(uri, edge, canChange = edits.repairsPhoto) ?: throw SaveException(SaveProblem.UNREADABLE)
         onProgress(OPENED)
         try {
-            return engine.render(photo, edits, scale) { onProgress(OPENED + (1 - OPENED) * it) }
+            return engine.render(photo, edits, scale, mayChange = true) { onProgress(OPENED + (1 - OPENED) * it) }
         } finally {
             photo.bitmap.recycle()
         }

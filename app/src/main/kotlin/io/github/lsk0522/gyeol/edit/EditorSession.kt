@@ -49,6 +49,12 @@ class EditorTools(
 ) {
     /** Edits that were copied to be used on another photo. */
     var copied by mutableStateOf<Edits?>(null)
+
+    /** Takes a photo off the list of edited ones. The photo itself, saved copies and named versions stay. */
+    fun forget(uri: Uri) {
+        drafts.remove(uri)
+        histories.forget(uri)
+    }
 }
 
 /** What became of the last wish to save or share. */

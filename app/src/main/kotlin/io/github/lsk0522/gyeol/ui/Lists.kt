@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -66,14 +67,18 @@ fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
 }
 
 @Composable
-fun GroupTitle(text: String, note: String? = null, first: Boolean = false) {
+fun GroupTitle(text: String, note: String? = null, first: Boolean = false, action: (@Composable () -> Unit)? = null) {
     val muted = LocalColors.current.muted
+    // A key is taller than the words, so it takes the place of most of the space around them.
+    val space = if (action == null) PaddingValues(top = if (first) 6.dp else 24.dp, bottom = 7.dp) else PaddingValues(top = if (first) 0.dp else 8.dp)
     Row(
-        Modifier.fillMaxWidth().padding(start = RowSpace, end = RowSpace, top = if (first) 6.dp else 24.dp, bottom = 7.dp),
+        Modifier.fillMaxWidth().padding(horizontal = RowSpace).padding(space),
         horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = if (action == null) Alignment.Top else Alignment.CenterVertically,
     ) {
-        Text(text, Modifier.semantics { heading() }, size = 14.sp, color = muted)
+        Text(text, if (action == null) Modifier.semantics { heading() } else Modifier.weight(1f).semantics { heading() }, size = 14.sp, color = muted)
         if (note != null) Text(note, size = 14.sp, color = muted)
+        if (action != null) action()
     }
 }
 

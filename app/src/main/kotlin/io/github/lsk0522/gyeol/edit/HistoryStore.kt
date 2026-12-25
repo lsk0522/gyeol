@@ -30,6 +30,11 @@ class HistoryStore(private val directory: File, scope: CoroutineScope) {
         }
     }
 
+    /** Forgets the steps. Versions stay, because the user made them on purpose. */
+    fun forget(uri: Uri) {
+        work.trySend { file(uri, STEPS).deleteWhole() }
+    }
+
     suspend fun versions(uri: Uri): List<Version> =
         read { file(uri, VERSIONS).readWhole()?.let(Version::decode).orEmpty() }
 

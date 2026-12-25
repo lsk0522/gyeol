@@ -117,6 +117,18 @@ class ExpertStoresTest {
         assertEquals(emptyList<Version>(), again.versions("content://a/2".toUri()))
     }
 
+    @Test
+    fun forgettingAPhotoKeepsItsVersions() = test {
+        val app = Started()
+        val versions = listOf(Version("밝게", brighter, 1_000))
+        app.histories.put(photo, EditHistory(Edits()).change(brighter).commit())
+        app.histories.put(photo, versions)
+        app.histories.forget(photo)
+        assertNull(app.histories.history(photo))
+        assertEquals(versions, app.histories.versions(photo))
+        assertNull(Started().histories.history(photo))
+    }
+
     private fun preset(name: String, edits: Edits) = Preset.of(name, edits, Part.entries.toSet())
 
     private fun test(body: suspend () -> Unit) = runBlocking<Unit> { withTimeout(10_000) { body() } }

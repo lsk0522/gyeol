@@ -14,7 +14,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.core.net.toUri
 import io.github.lsk0522.gyeol.core.edit.Adjustment
+import io.github.lsk0522.gyeol.core.edit.Edits
+import io.github.lsk0522.gyeol.core.video.Source
+import io.github.lsk0522.gyeol.core.video.VideoEdits
+import io.github.lsk0522.gyeol.edit.Draft
+import io.github.lsk0522.gyeol.video.VideoDraft
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -57,6 +64,50 @@ class EditorScreenshotTest(name: String, qualifiers: String, fontScale: Float) :
         tap(R.string.tab_recent)
         awaitPhotos()
         shoot("recent")
+    }
+
+    @Test
+    fun editsCanBeDeletedFromTheList() {
+        openGallery()
+        val brighter = Edits().with(Adjustment.EXPOSURE, 35)
+        val now = System.currentTimeMillis()
+        val store = tools.editor.drafts
+        repeat(3) { store.put(Draft("content://media/$it".toUri(), brighter, editedAt = now - (it + 1) * DAY)) }
+        repeat(2) { store.put(Draft("content://media/1$it".toUri(), brighter, editedAt = now - (it + 1) * DAY, isSaved = true)) }
+        val film = "content://media/20".toUri()
+        val films = app.videoTools.drafts
+        films.put(VideoDraft(film, VideoEdits(Source("$film", 1920, 1080, 6_000_000)).split(2_000_000), editedAt = now), null)
+        rule.waitUntil(TIMEOUT) { store.drafts.value?.size == 5 && films.drafts.value?.size == 1 }
+        tap(R.string.tab_expert)
+        awaitPhotos()
+        shoot("expert_list")
+        val trash = hasContentDescription(string(R.string.recent_delete_named, ""), substring = true) and hasClickAction()
+
+        // The newest one is the video. Asking changes nothing yet.
+        rule.onAllNodes(trash).onFirst().performScrollTo().performClick()
+        shoot("recent_delete_ask")
+        tap(R.string.edit_cancel)
+        assertEquals(1, films.drafts.value?.size)
+        rule.onAllNodes(trash).onFirst().performClick()
+        tap(R.string.recent_delete)
+        rule.waitUntil(TIMEOUT) { films.drafts.value?.isEmpty() == true }
+        assertEquals(5, store.drafts.value?.size)
+
+        // Only the list it belongs to becomes empty.
+        tap(R.string.tab_menu)
+        tap(R.string.tab_recent)
+        awaitPhotos()
+        shoot("recent_lists")
+        rule.onAllNodes(hasText(string(R.string.recent_delete_all)) and hasClickAction()).onFirst().performScrollTo().performClick()
+        rule.onNode(hasText(plural(R.plurals.recent_delete_all_ask, 3))).assertIsDisplayed()
+        shoot("recent_delete_all_ask")
+        tap(R.string.recent_delete)
+        rule.waitUntil(TIMEOUT) { store.drafts.value?.size == 2 }
+        assertTrue(store.drafts.value.orEmpty().all { it.isSaved })
+        tap(R.string.recent_delete_all)
+        tap(R.string.recent_delete)
+        rule.waitUntil(TIMEOUT) { store.drafts.value?.isEmpty() == true }
+        rule.onNode(hasText(string(R.string.recent_empty))).assertIsDisplayed()
     }
 
     @Test
@@ -322,5 +373,9 @@ class EditorScreenshotTest(name: String, qualifiers: String, fontScale: Float) :
         tap(R.string.edit_done)
         tap(R.string.panel_lens)
         shoot("editor_lens")
+    }
+
+    private companion object {
+        const val DAY = 86_400_000L
     }
 }

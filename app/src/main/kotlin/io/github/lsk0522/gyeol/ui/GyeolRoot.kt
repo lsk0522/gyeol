@@ -353,7 +353,7 @@ private fun Tabs(
                             page = SettingsPage.AUTO
                         }
                         Destination.RECENT -> RecentScreen(
-                            tools.drafts, videos, onBack = { open(previous) }.takeIf { current !in bar.tabs }, onEdit, onEditVideo,
+                            tools, videos, onBack = { open(previous) }.takeIf { current !in bar.tabs }, onEdit, onEditVideo,
                         )
                     }
                 }

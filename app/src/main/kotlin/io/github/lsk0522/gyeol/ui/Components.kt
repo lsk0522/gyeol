@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lsk0522.gyeol.R
@@ -169,12 +170,13 @@ fun TextKey(
     modifier: Modifier = Modifier,
     @DrawableRes icon: Int? = null,
     enabled: Boolean = true,
+    size: TextUnit = 17.sp,
 ) {
     val tint = LocalColors.current.tint
     BareKey(onClick, modifier, enabled) {
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) Icon(icon, size = 20.dp, color = tint)
-            Text(text, color = tint, maxLines = 1)
+            Text(text, size = size, color = tint, maxLines = 1)
         }
     }
 }

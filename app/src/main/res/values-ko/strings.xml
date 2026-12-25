@@ -888,6 +888,14 @@
 
     <string name="recent_saved">저장한 사진과 영상</string>
     <string name="recent_saved_note">누르면 마지막 편집에서 이어서 바꿀 수 있어요. 사진과 영상이 최근 50개씩 남아요.</string>
+    <string name="recent_delete">편집 지우기</string>
+    <string name="recent_delete_named">%1$s 편집 지우기</string>
+    <string name="recent_delete_all">모두 지우기</string>
+    <string name="recent_delete_ask">이 편집을 지울까요?</string>
+    <plurals name="recent_delete_all_ask">
+        <item quantity="other">편집 %1$d개를 모두 지울까요?</item>
+    </plurals>
+    <string name="recent_delete_note">하던 편집과 되돌리기 기록이 없어져요. 원본과 이미 저장한 사진, 영상은 그대로예요.</string>
     <string name="recent_empty">아직 보정한 사진이나 영상이 없어요</string>
     <string name="recent_empty_detail">전문가나 자동 보정에서 사진이나 영상을 바꾸면 여기에 모여요.</string>
     <string name="settings_format_detail">자동 보정과 여러 장 저장에도 이대로 써요. 저장 화면에서 바꾸면 여기도 바뀌어요. 원본은 언제나 그대로 남아요.</string>

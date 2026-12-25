@@ -501,6 +501,39 @@ def change_places(phone, words):
     print("\n".join(line for line in adb("dumpsys", "meminfo", APP).splitlines() if re.search("Heap|TOTAL", line)))
 
 
+def open_recent(phone, words):
+    adb("am", "force-stop", APP)
+    phone.open()
+    phone.tap(words["tab_menu"], last=True)
+    phone.scroll_to(words["tab_recent"])
+    phone.tap(words["tab_recent"])
+
+
+def forget_edits(phone, words):
+    """Deletes every kept edit from the list. They stay away, and no photo goes with them."""
+    before = saved()
+    open_recent(phone, words)
+    phone.find(words["recent_delete_named"])
+    phone.shoot("recent_delete")
+    deleted = 0
+    while not phone.has(words["recent_empty"]):
+        if deleted == 20:
+            sys.exit(f"{phone.name}: the list does not become empty")
+        phone.tap(words["recent_delete_named"])
+        phone.find(words["recent_delete"])
+        time.sleep(1)
+        if deleted == 0:
+            phone.shoot("recent_delete_ask")
+        phone.tap(words["recent_delete"])
+        deleted += 1
+        time.sleep(2)
+    open_recent(phone, words)
+    phone.find(words["recent_empty"])
+    if saved() != before:
+        sys.exit(f"{phone.name}: photos changed with the deleted edits: {before} became {saved()}")
+    print(f"{phone.name}: deleted {deleted} edits from the list")
+
+
 def journey(language, folder, dark):
     """From the first start through automatic correction and the editor to saved photos, and back to them."""
     phone, words = Phone(f"{language}_{'dark' if dark else 'light'}"), Words(folder)
@@ -656,6 +689,7 @@ def journey(language, folder, dark):
         if gray.size != SIZE or max(red, green, blue) - min(red, green, blue) > 3:
             sys.exit(f"A black and white photo came out with {gray.size} and {red:.0f}, {green:.0f}, {blue:.0f}")
     print(f"{phone.name}: the same filter on {len(all_gray)} photos")
+    forget_edits(phone, words)
     phone.check_health()
     for key in saved():
         adb("content", "delete", "--uri", f"{IMAGES}/{key}")

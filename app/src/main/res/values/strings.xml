@@ -876,6 +876,15 @@
 
     <string name="recent_saved">Saved photos and videos</string>
     <string name="recent_saved_note">Touch one to go on from its last edits. The latest 50 of each are kept.</string>
+    <string name="recent_delete">Delete edits</string>
+    <string name="recent_delete_named">Delete edits from %1$s</string>
+    <string name="recent_delete_all">Delete all</string>
+    <string name="recent_delete_ask">Delete these edits?</string>
+    <plurals name="recent_delete_all_ask">
+        <item quantity="one">Delete the edits of %1$d item?</item>
+        <item quantity="other">Delete the edits of all %1$d items?</item>
+    </plurals>
+    <string name="recent_delete_note">The edits and their undo steps will be gone. The original and everything you already saved stay as they are.</string>
     <string name="recent_empty">Nothing edited yet</string>
     <string name="recent_empty_detail">Photos and videos you change with Auto or Expert gather here.</string>
     <string name="settings_format_detail">Auto and saving many photos use this too. Changing it on the save screen changes it here. The original always stays as it is.</string>

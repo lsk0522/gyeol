@@ -73,6 +73,11 @@
   RAW 현상과 AI 노이즈 제거, HDR과 파노라마 합치기까지.
 </p>
 
+<p align="center">
+  하던 편집은 언제든 이어서 하고, 필요 없어지면 목록에서 바로 지워요.<br>
+  무엇을 하든 원본은 그대로 남아요.
+</p>
+
 <br>
 
 <picture>
@@ -128,7 +133,7 @@
 
 It means *grain*, the pattern that layers and fibers leave behind. Koreans hear it in 나뭇결 (wood grain), 물결 (ripples on water), 비단결 (the weave of silk) and 숨결 (breath).
 
-Photos have a grain too, in their light and color. Gyeol reads the scene in a photo, offers three fitting corrections, and lets you pick one. For those who want more there are curves, color grading, filters, presets, masks, object removal, RAW, AI noise reduction, and HDR and panorama merging. Videos are corrected scene by scene, and can be cut, joined, sped up and given better sound.
+Photos have a grain too, in their light and color. Gyeol reads the scene in a photo, offers three fitting corrections, and lets you pick one. For those who want more there are curves, color grading, filters, presets, masks, object removal, RAW, AI noise reduction, and HDR and panorama merging. You can pick up an edit where you left off or delete it from the list, and the original always stays as it was. Videos are corrected scene by scene, and can be cut, joined, sped up and given better sound.
 
 Everything happens on your device: the app has no permission to use the internet, and there are no ads.
 

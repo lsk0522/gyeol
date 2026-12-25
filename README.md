@@ -50,23 +50,53 @@
 
 <br>
 
-<img src="docs/readme/correction.webp" alt="어둡고 탁한 바다 노을 사진과 보정한 모습의 비교, 그 아래 자연스럽게, 선명하게, 분위기 있게 세 가지 보정안" width="100%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/app-auto-dark.webp">
+  <img src="docs/readme/app-auto-light.webp" alt="Gyeol 앱 화면 세 개. 날짜별로 모인 사진 탭, 노을 사진의 원본과 보정 후를 비교하고 세 가지 보정을 고르는 자동 보정, 모든 도구가 있는 메뉴" width="100%">
+</picture>
 
+<br>
 <br>
 
 <p align="center">
-  사진을 보고 어떤 장면인지 알아서 읽고, 어울리는 보정 세 가지를 보여 줘요.<br>
-  마음에 드는 하나만 고르면 끝. 더 만지고 싶다면 빛, 색, 곡선, 마스크, 지우기, RAW까지 직접 조절할 수 있어요.<br>
-  영상은 장면마다 알맞은 보정을 찾고, 자르고 이어 붙이고 소리까지 다듬어요.
+  사진을 열면 어떤 장면인지 알아서 읽고, 어울리는 보정 세 가지를 보여 줘요.<br>
+  마음에 드는 하나만 고르면 끝. 여러 장도 한꺼번에 할 수 있어요.
 </p>
 
 <br>
 
-<h2 align="center">지금은</h2>
+<h2 align="center">더 만지고 싶다면, 끝까지</h2>
 
 <p align="center">
-  <b>안드로이드 7 이상이면 바로 써 볼 수 있어요.</b> 계획한 기능이 거의 다 들어간 1.0 베타예요.<br>
-  사진과 영상을 모두 보정할 수 있어요. iOS 18 이상은 그다음에 만나요.
+  빛과 곡선, 색 그레이딩, 필터와 프리셋.<br>
+  하늘이나 사람만 골라 바꾸는 마스크, 필요 없는 것을 지우는 지우기.<br>
+  RAW 현상과 AI 노이즈 제거, HDR과 파노라마 합치기까지.
+</p>
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/app-expert-dark.webp">
+  <img src="docs/readme/app-expert-light.webp" alt="Gyeol 전문가 편집 화면 세 개. 밝기와 빨강, 초록, 파랑 곡선, 어두운 곳과 중간과 밝은 곳의 색을 고르는 그레이딩, 하늘과 사람 등을 고르는 마스크" width="100%">
+</picture>
+
+<br>
+<br>
+
+<h2 align="center">영상의 결도 읽어요</h2>
+
+<p align="center">
+  장면이 바뀌는 곳을 찾아 장면마다 알맞게 보정하고,<br>
+  자르고, 이어 붙이고, 빠르기와 소리까지 다듬어요.<br>
+  사진 한 장을 천천히 움직이는 영상으로 만들 수도 있어요.
+</p>
+
+<br>
+
+<h2 align="center">지금은 1.0 베타</h2>
+
+<p align="center">
+  안드로이드 7 이상이면 바로 써 볼 수 있어요. iOS 18 이상은 그다음에 만나요.
 </p>
 
 <p align="center">
@@ -75,7 +105,12 @@
 </p>
 
 <p align="center">
-  사진과 영상은 폰 밖으로 나가지 않아요. 앱에 인터넷 권한이 아예 없거든요. 광고도 하나도 없어요.
+  사진과 영상은 폰 밖으로 나가지 않아요. 앱에 인터넷 권한이 아예 없거든요.<br>
+  광고도 하나도 없어요.
+</p>
+
+<p align="center">
+  <sub>아직 다듬는 중이에요. 영상에서는 마스크, 지우기, AI 복원을 쓸 수 없고, 영상 손떨림 보정도 아직 없어요.</sub>
 </p>
 
 <br>
@@ -93,9 +128,11 @@
 
 It means *grain*, the pattern that layers and fibers leave behind. Koreans hear it in 나뭇결 (wood grain), 물결 (ripples on water), 비단결 (the weave of silk) and 숨결 (breath).
 
-Photos have a grain too, in their light and color. Gyeol reads the scene in a photo, offers three fitting corrections, and lets you pick one, with full manual control for those who want it. Everything happens on your device: the app has no permission to use the internet, and there are no ads.
+Photos have a grain too, in their light and color. Gyeol reads the scene in a photo, offers three fitting corrections, and lets you pick one. For those who want more there are curves, color grading, filters, presets, masks, object removal, RAW, AI noise reduction, and HDR and panorama merging. Videos are corrected scene by scene, and can be cut, joined, sped up and given better sound.
 
-The 1.0 beta for Android 7+ is on the [releases page](https://github.com/lsk0522/gyeol/releases). It corrects both photos and videos. iOS 18+ comes after that. The pictures on this page are illustrations, not app screenshots.
+Everything happens on your device: the app has no permission to use the internet, and there are no ads.
+
+The 1.0 beta for Android 7+ is on the [releases page](https://github.com/lsk0522/gyeol/releases), in Korean and English. iOS 18+ comes after that. Masks, object removal and AI restoration do not work on videos yet, and there is no video stabilization.
 
 </details>
 

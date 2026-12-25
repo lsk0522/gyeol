@@ -104,6 +104,18 @@
   안드로이드 7 이상이면 바로 써 볼 수 있어요. iOS 18 이상은 그다음에 만나요.
 </p>
 
+<br>
+
+<img src="docs/readme/app-intro.webp" alt="처음 열 때 나오는 소개 화면 세 개. 비단 위의 결이라는 글자, 노을 사진에 어울리는 보정 고르기, 시작하기" width="100%">
+
+<br>
+<br>
+
+<p align="center">
+  처음 열면 여섯 장짜리 짧은 소개가 맞아 줘요.<br>
+  흐린 노을 한 장을 직접 되살려 보고 시작해요. 바쁘면 건너뛰어도 돼요.
+</p>
+
 <p align="center">
   <a href="https://github.com/lsk0522/gyeol/releases"><b>안드로이드용 내려받기</b></a><br>
   <sub>맨 위 버전의 Assets에서 apk 파일을 받아 설치하면 돼요.</sub>
@@ -137,7 +149,7 @@ Photos have a grain too, in their light and color. Gyeol reads the scene in a ph
 
 Everything happens on your device: the app has no permission to use the internet, and there are no ads.
 
-The 1.0 beta for Android 7+ is on the [releases page](https://github.com/lsk0522/gyeol/releases), in Korean and English. iOS 18+ comes after that. Masks, object removal and AI restoration do not work on videos yet, and there is no video stabilization.
+The 1.0 beta for Android 7+ is on the [releases page](https://github.com/lsk0522/gyeol/releases), in Korean and English. A short introduction, which you can skip, lets you bring a dull sunset back to life the first time you open it. iOS 18+ comes after that. Masks, object removal and AI restoration do not work on videos yet, and there is no video stabilization.
 
 </details>
 

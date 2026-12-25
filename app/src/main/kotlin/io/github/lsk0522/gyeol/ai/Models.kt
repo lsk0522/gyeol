@@ -32,9 +32,11 @@ class Models(private val assets: AssetManager, private val mostOpen: Int = 3) {
      *
      * @param staysOpen whether it is likely to be needed again soon
      */
-    suspend fun <T : Any> use(file: String, staysOpen: Boolean = true, work: (Interpreter) -> T): T? = oneAtATime.withLock {
-        withContext(Dispatchers.Default) {
-            if (file in broken) return@withContext null
+    suspend fun <T : Any> use(file: String, staysOpen: Boolean = true, work: (Interpreter) -> T): T? = withContext(Dispatchers.Default) {
+        // Taken and given back in here. Otherwise the next one would wait until the one who asked has the answer, and that
+        // may be never when its screen was closed in the meantime.
+        oneAtATime.withLock {
+            if (file in broken) return@withLock null
             try {
                 val model = open.getOrPut(file) {
                     closeAllBut(mostOpen - 1)

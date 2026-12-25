@@ -45,6 +45,10 @@ class LibraryStore(
     private val live: Flow<Boolean> = flowOf(true),
 ) {
     private val access = MutableStateFlow(LibraryPermissions.current(context))
+
+    /** What the user allows at the moment. */
+    val allowed: StateFlow<LibraryAccess> = access.asStateFlow()
+
     private val rereads = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val libraries = MediaKind.entries.associateWith { kind ->
         MutableStateFlow<Library?>(null).also { followWhileShown(kind, it) }

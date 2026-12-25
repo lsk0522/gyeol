@@ -219,6 +219,9 @@ class VideoPreview(
         surface?.release()
         frames?.release()
         drawer?.forget()
+        // A frame that came in the meantime finds nothing to go to.
+        frames = null
+        drawer = null
     }
 
     private companion object {

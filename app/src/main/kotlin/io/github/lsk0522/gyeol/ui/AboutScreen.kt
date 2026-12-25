@@ -31,7 +31,9 @@ private const val PROJECT = "https://github.com/lsk0522/gyeol"
 
 /** Which version this is, where newer ones are, and what it is made with. */
 @Composable
-internal fun AboutScreen(settings: AppSettings, onBack: () -> Unit, onOpen: (SettingsPage) -> Unit) {
+internal fun AboutScreen(
+    settings: AppSettings, onBack: () -> Unit, onIntroduction: () -> Unit, onOpen: (SettingsPage) -> Unit,
+) {
     val context = LocalContext.current
     val colors = LocalColors.current
     var hasNoBrowser by remember { mutableStateOf(false) }
@@ -48,6 +50,9 @@ internal fun AboutScreen(settings: AppSettings, onBack: () -> Unit, onOpen: (Set
                 size = 22.sp, weight = FontWeight.Bold,
             )
             Text(stringResource(R.string.about_version, remember(context) { context.version }), color = colors.muted)
+        }
+        Group(Modifier.padding(bottom = 22.dp)) {
+            LinkRow(stringResource(R.string.about_introduction), R.drawable.ic_sparkle, onClick = onIntroduction)
         }
         Group {
             LinkRow(stringResource(R.string.about_update), R.drawable.ic_arrows_clockwise) { open("releases") }

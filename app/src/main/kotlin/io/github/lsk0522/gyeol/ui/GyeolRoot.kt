@@ -96,6 +96,8 @@ fun GyeolRoot(
     var merged by rememberSaveable(stateSaver = Merged.Saver) { mutableStateOf<Merged?>(null) }
     var editedVideo by rememberSaveable(stateSaver = EditedVideo.Saver) { mutableStateOf<EditedVideo?>(null) }
     var correctedVideo by rememberSaveable(stateSaver = Corrected.Saver) { mutableStateOf<Corrected?>(null) }
+    // Someone who has seen the introduction can open it again from the settings.
+    var showsIntroduction by rememberSaveable { mutableStateOf(false) }
     val selection = rememberGallerySelection()
     val showsVideoSaving by videos.saver.isShown.collectAsState()
     val showsSaving by tools.saver.isShown.collectAsState()
@@ -119,6 +121,7 @@ fun GyeolRoot(
     // What was open is kept as a draft, so what another app sends can take its place.
     LaunchedEffect(arrival) {
         val uris = arrival?.uris ?: return@LaunchedEffect
+        showsIntroduction = false
         tools.saver.hide()
         viewed = null
         batch = null
@@ -144,7 +147,7 @@ fun GyeolRoot(
         LocalColorFiles provides tools.editor.colorFiles.files.collectAsState().value,
     ) {
         val top = when {
-            !settings.welcomed -> Top.Welcome
+            !settings.welcomed || showsIntroduction -> Top.Welcome
             showsSaving -> Top.Saving
             showsVideoSaving -> Top.VideoSaving
             else -> edited?.let(Top::Editor) ?: editedVideo?.let(Top::VideoEditor) ?: corrected?.let(Top::Auto)
@@ -158,7 +161,10 @@ fun GyeolRoot(
             label = "top",
         ) { shown ->
             when (shown) {
-                Top.Welcome -> WelcomeScreen(library) { update { it.copy(welcomed = true) } }
+                Top.Welcome -> WelcomeScreen(library, settings.sceneColors, isFirst = !settings.welcomed) {
+                    showsIntroduction = false
+                    update { it.copy(welcomed = true) }
+                }
                 is Top.Viewer -> ViewerScreen(
                     shown.viewed, { viewed = null },
                     onAuto = {
@@ -258,7 +264,7 @@ fun GyeolRoot(
                     Tabs(
                         settings, library, tools.editor, videos.drafts, selection,
                         { viewed = it }, { edited = it }, { editedVideo = it }, { corrected = it }, { correctedVideo = it },
-                        { batch = it }, { merged = it }, update,
+                        { batch = it }, { merged = it }, { showsIntroduction = true }, update,
                     )
                 }
             }
@@ -300,6 +306,7 @@ private fun Tabs(
     onCorrectVideo: (Corrected) -> Unit,
     onCorrectMany: (Batch) -> Unit,
     onMerge: (Merged) -> Unit,
+    onIntroduction: () -> Unit,
     update: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     val bar = settings.bottomBar
@@ -338,7 +345,7 @@ private fun Tabs(
                         Destination.FILTER -> FilterStartScreen(
                             onBack = { open(previous) }.takeIf { current !in bar.tabs }, onEdit,
                         )
-                        Destination.SETTINGS -> SettingsPages(place.page, { page = it }, settings, update)
+                        Destination.SETTINGS -> SettingsPages(place.page, { page = it }, settings, onIntroduction, update)
                         Destination.AUTO -> AutoStartScreen(
                             onBack = { open(previous) }.takeIf { current !in bar.tabs }, onCorrect, onCorrectMany, onCorrectVideo,
                         ) {
@@ -362,6 +369,7 @@ private fun SettingsPages(
     page: SettingsPage,
     onOpen: (SettingsPage) -> Unit,
     settings: AppSettings,
+    onIntroduction: () -> Unit,
     update: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     val back = { onOpen(SettingsPage.HOME) }
@@ -381,7 +389,7 @@ private fun SettingsPages(
             update { it.copy(sceneColors = change(it.sceneColors)) }
         }
         SettingsPage.ICON -> IconScreen(settings.icon, back) { choice -> update { it.copy(icon = choice) } }
-        SettingsPage.ABOUT -> AboutScreen(settings, back, onOpen)
+        SettingsPage.ABOUT -> AboutScreen(settings, back, onIntroduction, onOpen)
         SettingsPage.LICENSES -> LicensesScreen { onOpen(page.parent) }
     }
 }

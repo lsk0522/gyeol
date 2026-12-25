@@ -22,9 +22,15 @@ import io.github.lsk0522.gyeol.library.LibraryStore
 /** @property blocked true once Android stopped showing its question, which leaves only the phone's settings */
 class LibraryRequest(val blocked: Boolean, val ask: () -> Unit)
 
-/** Shows Android's question about the gallery. [onAnswer] comes after any answer, also a no. */
+/**
+ * Shows Android's question about the gallery. [onAnswer] comes after any answer, also a no.
+ *
+ * @param more permissions to ask for right after it
+ */
 @Composable
-fun rememberLibraryRequest(library: LibraryStore, onAnswer: () -> Unit = {}): LibraryRequest {
+fun rememberLibraryRequest(
+    library: LibraryStore, more: List<String> = emptyList(), onAnswer: () -> Unit = {},
+): LibraryRequest {
     val activity = LocalActivity.current
     var blocked by rememberSaveable { mutableStateOf(false) }
     // Android only tells apart "no" and "never ask again" by whether an explanation is due, before and after.
@@ -40,7 +46,7 @@ fun rememberLibraryRequest(library: LibraryStore, onAnswer: () -> Unit = {}): Li
     }
     return LibraryRequest(blocked) {
         explainedBefore = explanationIsDue()
-        launcher.launch(LibraryPermissions.toRequest)
+        launcher.launch(LibraryPermissions.toRequest + more)
     }
 }
 

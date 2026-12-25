@@ -26,7 +26,7 @@ import io.github.lsk0522.gyeol.library.shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -167,10 +167,14 @@ class AutoOnDeviceTest {
         }
     }
 
-    private suspend fun await(seconds: Long, check: suspend () -> Boolean) =
-        withTimeout(seconds * 1000) { while (!check()) delay(200) }
-
-    private suspend fun await(check: suspend () -> Boolean) = withTimeout(60_000) { while (!check()) delay(20) }
+    private suspend fun await(seconds: Long = 60, check: suspend () -> Boolean) {
+        // Made here, because after the wait nobody knows anymore which line asked for it.
+        val late = AssertionError("Still not so after $seconds s")
+        withTimeoutOrNull(seconds * 1000) {
+            while (!check()) delay(20)
+            true
+        } ?: throw late
+    }
 
     private fun picture(color: (Int, Int) -> Triple<Int, Int, Int>) = Picture(WIDTH, HEIGHT, IntArray(WIDTH * HEIGHT) {
         val (r, g, b) = color(it % WIDTH, it / WIDTH)

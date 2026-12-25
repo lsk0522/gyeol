@@ -3,13 +3,14 @@ package io.github.lsk0522.gyeol.edit
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.PixelFormat
+import android.media.ImageReader
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.opengl.EGL14
 import android.opengl.GLES30
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -25,7 +26,6 @@ import io.github.lsk0522.gyeol.core.edit.Motion
 import io.github.lsk0522.gyeol.core.edit.MotionKind
 import io.github.lsk0522.gyeol.library.openToEdit
 import java.io.File
-import java.nio.ByteBuffer
 import java.util.Random
 import kotlin.math.abs
 import kotlin.math.exp
@@ -34,7 +34,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -136,6 +135,26 @@ class PhotoRemakerTest {
         return widths
     }
 
+    /** The colours in one row of the next picture that [reader] gets. */
+    private fun pixels(reader: ImageReader, row: Int): IntArray {
+        val end = System.currentTimeMillis() + 20_000
+        while (true) {
+            val image = reader.acquireNextImage()
+            if (image == null) {
+                assertTrue("The picture did not come", System.currentTimeMillis() < end)
+                Thread.sleep(10)
+                continue
+            }
+            return image.use {
+                val plane = it.planes[0]
+                IntArray(it.width) { x ->
+                    val at = row * plane.rowStride + x * plane.pixelStride
+                    Color.rgb(plane.buffer.get(at).toInt() and 0xFF, plane.buffer.get(at + 1).toInt() and 0xFF, plane.buffer.get(at + 2).toInt() and 0xFF)
+                }
+            }
+        }
+    }
+
     @Test
     fun nearThingsMoveAgainstFarOnes() {
         val width = 320
@@ -147,72 +166,33 @@ class PhotoRemakerTest {
             photo.setPixel(240 + x, y, Color.BLUE)
         }
         val depth = Cover(width, 200, FloatArray(width * 200) { if (it % width in 60..110) 1f else 0f })
-        fun places(tilt: Float): Pair<Float, Float> = GlContext().use {
-            val target = IntArray(1)
-            GLES30.glGenFramebuffers(1, target, 0)
-            val texture = IntArray(1)
-            // On a slot that the drawer does not use.
-            val drawer = MotionDrawer(context.resources, photo, depth)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE5)
-            GLES30.glGenTextures(1, texture, 0)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture[0])
-            GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, width, 200)
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, target[0])
-            GLES30.glFramebufferTexture2D(
-                GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, texture[0], 0,
-            )
-            // A colour that the photo does not have, to tell a picture that was not drawn from one that cannot be read.
-            GLES30.glClearColor(0f, 1f, 0f, 1f)
-            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-            drawer.draw(Motion.View(0.5f, 0.5f, 1f, tilt), width, 200)
-            fun row() = ByteBuffer.allocateDirect(width * 4).also {
-                GLES30.glReadPixels(0, 100, width, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, it)
-            }
-            val pixels = row()
-            val readError = GLES30.glGetError()
-            fun middle(isRed: Boolean): Float {
-                val found = (0 until width).filter { x ->
-                    val red = pixels.get(x * 4).toInt() and 0xFF
-                    val blue = pixels.get(x * 4 + 2).toInt() and 0xFF
-                    if (isRed) red > 200 && blue < 100 else blue > 200 && red < 100
-                }
-                if (found.isEmpty()) {
-                    // What else still works, one step after the other, each with the error that it leaves.
-                    val report = StringBuilder("No ${if (isRed) "near" else "far"} bar with a tilt of $tilt: ")
-                    fun ByteBuffer.told() = List(width) { "%08x".format(getInt(it * 4)) }.groupingBy { it }.eachCount()
-                    fun step(name: String, told: Any = "") =
-                        report.append("\n$name $told error 0x${GLES30.glGetError().toString(16)}")
-                    fun number(name: Int) = IntArray(1).also { GLES30.glGetIntegerv(name, it, 0) }[0]
-                    report.append("${pixels.told()} error 0x${readError.toString(16)}")
-                    step("read again", row().told())
-                    step("target", GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER).toString(16))
-                    step(
-                        "framebuffer, program, pack buffer, samples",
-                        listOf(
-                            GLES30.GL_FRAMEBUFFER_BINDING, GLES30.GL_CURRENT_PROGRAM, GLES30.GL_PIXEL_PACK_BUFFER_BINDING,
-                            GLES30.GL_SAMPLES,
-                        ).map(::number),
-                    )
-                    step("texture ${texture[0]} is there:", GLES30.glIsTexture(texture[0]))
-                    GLES30.glClearColor(0f, 0f, 1f, 1f)
-                    GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-                    step("cleared")
-                    step("read", row().told())
-                    step("drawn again", runCatching { drawer.draw(Motion.View(0.5f, 0.5f, 1f, tilt), width, 200) })
-                    step("read", row().told())
-                    Thread.sleep(300)
-                    step("read later", row().told())
-                    report.append("\nEGL error 0x${EGL14.eglGetError().toString(16)}\nOther threads:")
-                    for ((thread, stack) in Thread.getAllStackTraces()) {
-                        if (stack.any { "gyeol" in it.className || "opengl" in it.className }) report.append("\n${thread.name}: ${stack.take(4)}")
+        fun places(tilt: Float): Pair<Float, Float> = GlContext().use { context ->
+            // Into a window like the one of an encoder. Emulators now and then refuse to read from anything else.
+            ImageReader.newInstance(width, 200, PixelFormat.RGBA_8888, 1).use { reader ->
+                val window = context.windowFor(reader.surface)
+                context.use(window)
+                val drawer = MotionDrawer(this.context.resources, photo, depth)
+                // A colour that the photo does not have, to tell a picture that was not drawn from a wrong one.
+                GLES30.glClearColor(0f, 1f, 0f, 1f)
+                GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+                drawer.draw(Motion.View(0.5f, 0.5f, 1f, tilt), width, 200)
+                assertTrue("The picture was not taken", context.present(window))
+                val row = pixels(reader, 100)
+                context.release(window)
+                fun middle(isRed: Boolean): Float {
+                    val found = row.indices.filter { x ->
+                        val red = Color.red(row[x])
+                        val blue = Color.blue(row[x])
+                        if (isRed) red > 200 && blue < 100 else blue > 200 && red < 100
                     }
-                    fail(report.toString())
+                    val seen = row.toList().groupingBy { Integer.toHexString(it) }.eachCount()
+                    assertTrue("No ${if (isRed) "near" else "far"} bar with a tilt of $tilt: $seen", found.isNotEmpty())
+                    return found.average().toFloat()
                 }
-                return found.average().toFloat()
+                middle(true) to middle(false)
             }
-            middle(true) to middle(false)
         }
-        // Many times, because it once went wrong without a reason that could be seen.
+        // Many times, because it once went wrong only now and then.
         repeat(20) {
             val (nearBefore, farBefore) = places(0f)
             val (near, far) = places(0.06f)

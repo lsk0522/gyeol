@@ -138,14 +138,32 @@ class AppFlowTest {
     @Test
     fun theIntroductionIsShownOnlyOnce() {
         onApp { AppSettings() }
-        title(R.string.welcome_title).assertExists()
-        rule.onNode(hasText(text(R.string.welcome_later)) and hasClickAction()).performClick()
+        fun press(name: Int) = rule.onNode(hasText(text(name)) and hasClickAction()).performClick()
+        press(R.string.intro_next)
+        title(R.string.intro_photo).assertExists()
+        press(R.string.intro_next)
+        rule.onNode(hasText(text(R.string.style_mood))).performScrollTo().performClick().assertIsSelected()
+        press(R.string.intro_next)
+        press(R.string.intro_next)
+        title(R.string.intro_allow).assertExists()
+        // Tests on a device may already have every permission, and then nothing is left to ask.
+        if (rule.onAllNodes(hasText(text(R.string.welcome_later))).fetchSemanticsNodes().isEmpty()) press(R.string.intro_next)
+        else press(R.string.welcome_later)
+        press(R.string.intro_start)
         title(R.string.tab_photo).assertExists()
         waitUntilSaved { it.welcomed }
 
         rule.activityRule.scenario.recreate()
         title(R.string.tab_photo).assertExists()
-        title(R.string.welcome_title).assertDoesNotExist()
+        rule.onNode(hasText(text(R.string.intro_skip))).assertDoesNotExist()
+    }
+
+    @Test
+    fun theIntroductionCanBeSeenAgain() {
+        openSettings(R.string.settings_about)
+        rule.onNode(hasText(text(R.string.about_introduction)) and hasClickAction()).performClick()
+        rule.onNode(hasText(text(R.string.intro_skip)) and hasClickAction()).performClick()
+        rule.onNode(hasText(text(R.string.about_introduction))).assertExists()
     }
 
     @Test

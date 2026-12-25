@@ -1,5 +1,6 @@
 package io.github.lsk0522.gyeol.ui
 
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -35,13 +36,16 @@ fun rememberSaveRequest(keepsLocation: Boolean, notifies: Boolean = false, save:
     return SaveRequest(isDenied) {
         val missing = PhotoSaver.permissionsToSave(context) + listOfNotNull(
             PhotoSaver.permissionForLocation(context).takeIf { keepsLocation },
-            NOTIFICATIONS.takeIf {
-                notifies && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
-            },
+            context.notificationsToAskFor().takeIf { notifies },
         )
         if (missing.isEmpty()) save() else launcher.launch(missing.toTypedArray())
     }
+}
+
+/** Null where Android does not ask about it: before version 13, and once it is allowed. */
+internal fun Context.notificationsToAskFor(): String? = NOTIFICATIONS.takeIf {
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
 }
 
 private const val NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"

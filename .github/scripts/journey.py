@@ -63,7 +63,8 @@ class Phone:
         self.name = name
         self.shots = 0
 
-    def nodes(self):
+    def nodes(self, named=lambda node: node.get("text") or node.get("content-desc") or ""):
+        """What is on screen, as names and bounds."""
         adb("rm", "-f", "/sdcard/ui.xml")
         adb("uiautomator", "dump", "/sdcard/ui.xml")
         try:
@@ -74,7 +75,7 @@ class Phone:
         for node in root.iter("node"):
             left, top, right, bottom = map(int, re.findall(r"-?\d+", node.get("bounds")))
             if right > left and bottom > top:
-                found.append((node.get("text") or node.get("content-desc") or "", (left, top, right, bottom)))
+                found.append((named(node), (left, top, right, bottom)))
         return found
 
     def find(self, pattern, seconds=60, last=False):
@@ -139,6 +140,23 @@ class Phone:
         left, top, right, bottom = self.find(pattern, seconds, last)
         print(f"{self.name}: tap {pattern}")
         adb("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+
+    def allow_until(self, pattern):
+        """Says yes to each of Android's questions about permissions, until the app goes on."""
+        yes, answered = r".*:id/permission_allow(_all|_foreground_only)?_button", 0
+        for _ in range(60):
+            if self.has(pattern):
+                print(f"{self.name}: allowed {answered} times")
+                return answered
+            asked = [bounds for name, bounds in self.nodes(lambda node: node.get("resource-id") or "") if re.fullmatch(yes, name)]
+            if asked:
+                left, top, right, bottom = asked[0]
+                self.shoot("question")
+                adb("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+                answered += 1
+            time.sleep(1)
+        print("On screen:", self.nodes(lambda node: f"{node.get('resource-id')} {node.get('text')}"))
+        self.find(pattern, 5)
 
     def scroll_to(self, pattern):
         for _ in range(6):
@@ -501,17 +519,58 @@ def change_places(phone, words):
     print("\n".join(line for line in adb("dumpsys", "meminfo", APP).splitlines() if re.search("Heap|TOTAL", line)))
 
 
+def see_introduction(phone, words, allows):
+    """Reads all of it and allows what Android asks for, or skips it and allows nothing."""
+    phone.find(words["intro_skip"])
+    phone.shoot("intro_name")
+    phone.find(words["intro_name_answer"])
+    time.sleep(2)
+    phone.shoot("intro_grain")
+    if not allows:
+        phone.tap(words["intro_skip"])
+        phone.find(words["intro_allow"])
+        phone.shoot("intro_allow")
+        phone.tap(words["welcome_later"])
+        phone.find(words["intro_ready_none"])
+        phone.shoot("intro_start")
+        phone.tap(words["intro_start"])
+        phone.find(words["library_denied"])
+        return
+    phone.tap(words["intro_next"])
+    phone.find(words["intro_photo"])
+    phone.shoot("intro_photo")
+    phone.tap(words["intro_next"])
+    phone.tap(words["style_mood"])
+    phone.shoot("intro_choose")
+    phone.tap(words["intro_next"])
+    phone.find(words["intro_adjust"])
+    phone.shoot("intro_adjust")
+    phone.tap(words["intro_next"])
+    phone.find(words["intro_allow"])
+    phone.shoot("intro_allow")
+    phone.tap(words["intro_ask"])
+    answered = phone.allow_until(words["intro_start"])
+    # Photos and videos, and since Android 13 notifications.
+    expected = 2 if int(adb("getprop", "ro.build.version.sdk")) >= 33 else 1
+    if answered != expected:
+        sys.exit(f"Android asked {answered} questions instead of {expected}")
+    phone.find(words["intro_ready_all"])
+    phone.shoot("intro_start")
+    phone.tap(words["intro_start"])
+
+
 def journey(language, folder, dark):
     """From the first start through automatic correction and the editor to saved photos, and back to them."""
     phone, words = Phone(f"{language}_{'dark' if dark else 'light'}"), Words(folder)
-    adb("pm", "clear", APP)
+    adb("pm", "clear", APP)  # Android asks for permissions again after this.
     speak(language)
-    grant()
     adb("logcat", "-c")
     phone.open()
-    phone.find(words["welcome_title"])
-    phone.shoot("welcome")
-    phone.tap(words["welcome_later"])
+    see_introduction(phone, words, allows=not dark)
+    grant()
+    adb("input", "keyevent", "HOME")
+    time.sleep(2)
+    phone.open()
     phone.tap(words["tab_settings"], last=True)
     phone.shoot("settings")
     phone.scroll_to(words["settings_theme"])

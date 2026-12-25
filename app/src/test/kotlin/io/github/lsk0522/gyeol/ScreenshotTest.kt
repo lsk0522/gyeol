@@ -15,7 +15,10 @@ import io.github.lsk0522.gyeol.core.auto.Style
 import io.github.lsk0522.gyeol.library.FakeGallery
 import io.github.lsk0522.gyeol.library.LibraryPermissions
 import io.github.lsk0522.gyeol.ui.License
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 
 /** Every screen but the editor's. */
@@ -69,17 +72,64 @@ class ScreenshotTest(name: String, qualifiers: String, fontScale: Float) : Scree
     }
 
     @Test
+    fun introduction() {
+        prepare()
+        seeTheIntroduction("intro")
+    }
+
+    @Test
+    fun introductionInAWideWindow() {
+        prepare()
+        RuntimeEnvironment.setQualifiers("+land")
+        seeTheIntroduction("intro_wide")
+    }
+
+    private fun seeTheIntroduction(name: String) {
+        settings = AppSettings()
+        rule.setContent { App() }
+        // Its pictures come from another thread, and the name turns only once they are there.
+        awaitPhotos()
+        shoot("${name}_1_question")
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(2_400)
+        shoot("${name}_1_turning")
+        rule.mainClock.autoAdvance = true
+        rule.mainClock.advanceTimeBy(4_000)
+        shoot("${name}_1_answer")
+        tap(R.string.intro_next)
+        shoot("${name}_2_photo")
+        tap(R.string.intro_next)
+        tap(R.string.style_natural)
+        tap(R.string.style_vivid)
+        shoot("${name}_3_choose")
+        tap(R.string.intro_next)
+        shoot("${name}_4_adjust")
+        slide(R.string.adjust_exposure, -60f)
+        shoot("${name}_4_darker")
+        tap(R.string.intro_next)
+        shoot("${name}_5_allow")
+        tap(R.string.welcome_later)
+        shoot("${name}_6_start")
+        assertFalse(settings.welcomed)
+        tap(R.string.intro_start)
+        rule.waitForIdle()
+        assertTrue(settings.welcomed)
+    }
+
+    @Test
     fun galleryScreens() {
         prepare()
         gallery.fill()
         settings = AppSettings()
         rule.setContent { App() }
-        shoot("welcome")
+        tap(R.string.intro_skip)
 
         // Some photos allowed, then all of them.
         shadowOf(app).grantPermissions(READ_MEDIA_VISUAL_USER_SELECTED)
         app.library.refresh()
         tap(R.string.welcome_later)
+        shoot("intro_start_selected")
+        tap(R.string.intro_start)
         awaitPhotos()
         shoot("photo_selected")
         shadowOf(app).grantPermissions(*LibraryPermissions.toRequest)

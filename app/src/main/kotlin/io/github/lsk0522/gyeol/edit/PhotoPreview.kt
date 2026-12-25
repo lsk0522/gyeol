@@ -218,9 +218,15 @@ abstract class Preview(name: String) {
     open fun close() {
         handler.removeCallbacksAndMessages(null)
         handler.post {
+            val renderer = renderer
+            val context = context
+            // What was being drawn a moment ago may have asked for more, and that comes before the thread ends.
+            this.renderer = null
+            this.context = null
             discard()
             renderer?.forget()
             window?.let { context?.release(it) }
+            window = null
             context?.close()
             thread.quitSafely()
         }
